@@ -7,39 +7,6 @@ import Network
 /// carries the device id, name and kind. A UDP identity packet on port 1716
 /// is the fallback, for the networks where multicast does not get through.
 public final class PeerDiscovery: @unchecked Sendable {
-    /// A phone we found on the network.
-    public struct DiscoveredDevice: Sendable, Equatable {
-        /// The device id. The phone uses the same id for the Bonjour service
-        /// name and for the certificate.
-        public let id: String
-        /// The name the phone shows.
-        public let name: String
-        /// The kind of device.
-        public let type: String
-        /// The protocol version the phone speaks.
-        public let protocolVersion: Int
-        /// The address the phone listens on.
-        public let host: String
-        /// The TCP port the phone listens on.
-        public let port: UInt16
-
-        public init(
-            id: String,
-            name: String,
-            type: String,
-            protocolVersion: Int,
-            host: String,
-            port: UInt16
-        ) {
-            self.id = id
-            self.name = name
-            self.type = type
-            self.protocolVersion = protocolVersion
-            self.host = host
-            self.port = port
-        }
-    }
-
     /// Something the discovery reports.
     public enum Event: Sendable {
         /// A phone is on the network.

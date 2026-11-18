@@ -260,14 +260,22 @@ extension NetworkPacket: Codable {
 }
 
 extension NetworkPacket {
-    /// The packet as one line of JSON, with the trailing newline.
-    public var serialized: Data {
+    /// The packet as JSON, with no line terminator.
+    ///
+    /// The TCP framing puts a newline after every packet. The UDP identity
+    /// packet has no framing, so it goes out as plain JSON.
+    public var json: Data {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.withoutEscapingSlashes]
         guard let data = try? encoder.encode(self) else {
-            return Data(#"{"id":0,"type":"kdeconnect.error","body":{}}"#.utf8) + Data([0x0A])
+            return Data(#"{"id":0,"type":"kdeconnect.error","body":{}}"#.utf8)
         }
-        return data + Data([0x0A])
+        return data
+    }
+
+    /// The packet as one line of JSON, with the trailing newline.
+    public var serialized: Data {
+        json + Data([0x0A])
     }
 
     /// Reads a packet from one line of the wire format.

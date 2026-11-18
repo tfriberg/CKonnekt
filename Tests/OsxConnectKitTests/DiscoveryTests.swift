@@ -6,10 +6,10 @@ import Testing
 /// Collects what the discovery reports.
 private final class DiscoveryLog: @unchecked Sendable {
     private let lock = NSLock()
-    private var devices: [PeerDiscovery.DiscoveredDevice] = []
+    private var devices: [DiscoveredDevice] = []
     private var waiters: [CheckedContinuation<Void, Never>] = []
 
-    func record(_ device: PeerDiscovery.DiscoveredDevice) {
+    func record(_ device: DiscoveredDevice) {
         lock.lock()
         devices.append(device)
         let toResume = waiters
@@ -31,7 +31,7 @@ private final class DiscoveryLog: @unchecked Sendable {
         }
     }
 
-    var found: [PeerDiscovery.DiscoveredDevice] {
+    var found: [DiscoveredDevice] {
         lock.lock()
         defer { lock.unlock() }
         return devices
