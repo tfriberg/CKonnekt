@@ -1,0 +1,462 @@
+# Stories
+
+OsxConnect. A native macOS KDE Connect client. Screens will be captured from
+the reference app during the `clone` milestone and referenced here by name
+once they exist.
+
+## Milestones
+
+1. **M1 Connect**: find the phone over the local network, pair, and see it
+   on the dashboard. End to end, survives a restart.
+2. **M2 Converse**: SMS threads and mirrored notifications, with reply.
+3. **M3 Move**: file transfer both ways, clipboard sync, menu bar drop target.
+4. **M4 Polish**: contacts, settings, icon, empty states, light and dark.
+
+---
+
+## M1 Connect
+
+### S-001 Discover the phone on the local network
+As the user, I open OsxConnect and the phone appears in the device list
+without me typing an address.
+Screens: 01-dashboard.png, 02-discover.png
+Acceptance:
+- [self] The browser finds a device advertising `_kdeconnect._udp` in `local.`
+  and lists its id, name and type from the TXT record.
+- [self] A UDP broadcast identity packet on port 1716 also discovers a device
+  that does not answer mDNS.
+- [manual] The phone appears in the list within two seconds of the app
+  opening, with the phone on the same WiFi.
+- [unit] A TXT record missing `protocol` is treated as protocol version 0 and
+  does not crash the parser.
+UX:
+- Flow: Open OsxConnect -> Dashboard -> Find Phone -> a list of discovered
+  phones -> click a phone -> pairing sheet
+- Surface: sidebar page, the Dashboard (a place people come back to)
+- States: empty "No phone connected" with a "Find Phone" button; loading
+  "Looking for phones..." with a Cancel; error "Unable to look for phones on
+  this network." with a "Open Network Settings" button
+- Words: "Find Phone", "Looking for phones...", "No phone connected"
+- Access: the list is a standard list, arrow keys move, Return pairs,
+  Escape closes the sheet
+Status: todo
+
+### S-002 Pair with the phone
+As the user, I choose the phone and approve it, so the two devices trust each
+other from then on.
+Screens: 02-discover.png, 03-pairing.png
+Depends: S-001
+Acceptance:
+- [self] The app sends a `kdeconnect.pair` packet with `pair: true` and waits
+  for the phone's reply.
+- [self] A reply with `pair: false` leaves the device unpaired and shows
+  "Pairing was rejected on the phone".
+- [self] The peer's certificate is pinned in the Keychain on success, keyed
+  by device id.
+- [unit] A certificate whose CN does not match the claimed device id is
+  rejected and the connection is aborted.
+- [manual] The phone shows a pairing prompt, and accepting it pairs both
+  ways.
+UX:
+- Flow: Dashboard -> Find Phone -> click a phone -> pairing sheet shows
+  "Waiting for approval on your phone" -> the phone is accepted -> sheet
+  closes -> the phone appears on the Dashboard
+- Surface: sheet (one short task that must finish or cancel before going on)
+- States: waiting "Waiting for approval on your phone" with a Cancel button;
+  rejected "Pairing was rejected on your phone" with a "Try Again" button;
+  error "Unable to pair with this phone." with a "Try Again" button
+- Words: "Waiting for approval on your phone", "Pairing was rejected on your
+  phone", "Try Again", "Cancel"
+- Access: Escape cancels the sheet, Cancel cancels it, VoiceOver reads
+  "Waiting for approval on your phone"
+Status: todo
+
+### S-003 See the phone on the dashboard
+As the user, I open the dashboard and see whether my phone is connected.
+Screens: 01-dashboard.png
+Depends: S-002
+Acceptance:
+- [snap] The dashboard shows a device card with the phone name, a connection
+  state, a battery pill and a last-seen time.
+- [snap] The empty state reads "No phone connected" with a "Find Phone"
+  button, in light and dark mode.
+- [self] The connection state reads Connected, Connecting or Offline and
+  changes when the link drops.
+- [manual] Unplugging the phone's WiFi flips the state to Offline within ten
+  seconds.
+UX:
+- Flow: Open OsxConnect -> the Dashboard shows the phone card -> the card
+  reads Connected, Connecting or Offline
+- Surface: inline on the Dashboard, a status card (changes one value that is
+  already on screen)
+- States: connected "Connected"; connecting "Connecting..." with a spinner;
+  offline "Offline" with the last-seen time below it
+- Words: "Connected", "Connecting...", "Offline", "Last seen just now"
+- Access: the status is a text label, so VoiceOver reads it and the state is
+  never conveyed by color alone
+Status: todo
+
+### S-004 Keep the connection alive
+As the user, I leave the app running and it reconnects when the network
+comes back.
+Screens: 01-dashboard.png
+Depends: S-002
+Acceptance:
+- [self] A dropped link retries with exponential backoff, starting at one
+  second and capping at thirty.
+- [self] TCP keepalive is set to 30 seconds idle, 10 second interval, 3
+  probes, so a phone that vanishes is noticed in about a minute.
+- [self] The paired device and its pinned certificate survive an app restart.
+- [manual] Walking out of WiFi range and back restores the connection
+  without touching the app.
+UX:
+- Flow: no user action, the app reconnects on its own -> the Dashboard
+  status changes from Offline to Connecting to Connected
+- Surface: inline on the Dashboard, same status card as S-003
+- States: offline "Offline" with "Last seen 2 minutes ago"; reconnecting
+  "Connecting..."
+- Words: "Reconnecting...", "Last seen 2 minutes ago"
+- Access: status changes announce through VoiceOver without stealing focus
+Status: todo
+
+### S-005 Show the phone's battery
+As the user, I see how much battery my phone has without picking it up.
+Screens: 01-dashboard.png
+Depends: S-002
+Acceptance:
+- [self] A `kdeconnect.battery` packet updates the battery percent and the
+  charging state on the dashboard.
+- [snap] The battery pill shows a filled or empty glyph and a percentage, and
+  uses the charging glyph when the phone is charging.
+- [unit] A battery packet with a negative charge is ignored.
+UX:
+- Flow: no user action, the Dashboard battery pill updates as the phone
+  reports
+- Surface: inline on the Dashboard, a pill inside the phone card
+- States: charging shows the charging glyph and "Charging 82%"; on battery
+  shows a battery glyph and "82%"; unknown shows "Battery unknown"
+- Words: "Battery unknown", tooltip on the pill "Battery level of your
+  phone"
+- Access: the pill carries a label and a value, so VoiceOver reads "Battery
+  level, 82 percent", and the charging state is a glyph plus text, not
+  color
+Status: todo
+
+---
+
+## M2 Converse
+
+### S-006 List SMS threads
+As the user, I see my conversations in a list, newest first.
+Screens: 04-messages.png
+Depends: S-003
+Acceptance:
+- [self] The app sends `kdeconnect.sms.request_conversations` and renders one
+  row per thread with the contact name, last message preview and timestamp.
+- [snap] The list shows an empty state reading "Messages will appear here
+  when received".
+- [snap] Unread threads show an unread dot, and the count appears in the
+  sidebar.
+- [unit] Threads are ordered by their newest message date, descending.
+Status: todo
+
+### S-007 Read a conversation
+As the user, I open a thread and read it the way I read Messages on a Mac.
+Screens: 05-conversation.png
+Depends: S-006
+Acceptance:
+- [self] Opening a thread sends `kdeconnect.sms.request_conversation` with
+  the thread id.
+- [snap] Messages render as blue bubbles on the right for sent and grey
+  bubbles on the left for received, with timestamps.
+- [snap] Consecutive messages from the same side group together, and the
+  avatar appears only on the first of a group.
+- [unit] A message body is truncated to three lines in the list preview and
+  full in the thread.
+- [manual] Scrolling a long thread stays smooth with 500 messages.
+Status: todo
+
+### S-008 Send a text
+As the user, I type and send from the Mac.
+Screens: 05-conversation.png, 06-compose.png
+Depends: S-007
+Acceptance:
+- [self] Sending posts a `kdeconnect.sms.messages` packet with one message
+  whose `event` is 1 and `threadId` matches the thread.
+- [self] The sent bubble appears immediately with a sending state, then
+  becomes confirmed when the phone echoes it back.
+- [self] Command-Return sends, Shift-Command-Return inserts a newline.
+- [unit] An empty message is not sent.
+- [snap] The compose sheet is a native Mac sheet over the conversation, with
+  the recipient and a send button.
+- [manual] A text sent from OsxConnect arrives on the phone.
+Status: todo
+
+### S-009 See mirrored notifications
+As the user, I get my phone's notifications in Notification Center.
+Screens: 07-notifications.png
+Depends: S-003
+Acceptance:
+- [self] A `kdeconnect.notification` packet becomes a
+  `UNNotificationRequest` carrying app name, title, text and timestamp.
+- [manual] A WhatsApp message shows on the Mac within a second of arriving
+  on the phone.
+- [snap] The notification shows the app name as the subtitle and the body as
+  the text.
+- [unit] A packet with `isCancel: true` removes the notification instead of
+  showing it.
+Status: todo
+
+### S-010 Reply to a notification inline
+As the user, I type a reply in the notification popup and send it.
+Screens: 07-notifications.png
+Depends: S-009
+Acceptance:
+- [self] A notification carrying `requestReplyId` gets a
+  `UNTextInputNotificationAction` named Reply.
+- [self] Replying sends `kdeconnect.notification.reply` with the
+  `requestReplyId` and the typed message.
+- [manual] A reply typed in the Mac notification appears on the phone.
+- [unit] A notification with no `requestReplyId` gets no reply action.
+Status: todo
+
+### S-011 Dismiss on the Mac, cleared on the phone
+As the user, I dismiss a notification on the Mac and it disappears from the
+phone too.
+Screens: 07-notifications.png
+Depends: S-009
+Acceptance:
+- [self] Dismissing the Mac notification sends a `kdeconnect.notification`
+  packet with `isCancel: true` and the same id.
+- [self] A `isCancel` packet from the phone removes the delivered Mac
+  notification by identifier.
+- [manual] Dismissing on the Mac removes it in the phone's notification
+  shade.
+Status: todo
+
+### S-012 Trigger notification actions
+As the user, I tap a notification action, such as Mark as read, and it
+happens on the phone.
+Screens: 07-notifications.png
+Depends: S-009
+Acceptance:
+- [self] A notification's `actions` array becomes notification actions in
+  order.
+- [self] Tapping one sends `kdeconnect.notification.action` with the
+  notification id and the action title.
+- [unit] An action list longer than three is truncated to three, with the
+  rest in the notification body.
+Status: todo
+
+### S-013 Filter noisy apps
+As the user, I stop one app from reaching my Mac.
+Screens: 08-settings-notifications.png
+Depends: S-009
+Acceptance:
+- [self] A blocked app name drops its notifications before they are
+  presented.
+- [snap] The settings screen lists the apps seen so far with a toggle each.
+- [self] The block list survives an app restart.
+- [unit] Blocking an app does not block its notification dismissals.
+Status: todo
+
+---
+
+## M3 Move
+
+### S-014 Send a file to the phone
+As the user, I send a file from the Mac and it lands on the phone.
+Screens: 09-files.png
+Depends: S-003
+Acceptance:
+- [self] Sending posts a `kdeconnect.share.request` with `filename` and a
+  payload, and opens a second TLS socket on a port in the payload transfer
+  range.
+- [self] Progress arrives through `kdeconnect.share.request.update`.
+- [snap] The Files screen shows one row per transfer with the filename, a
+  progress bar and a cancel button.
+- [manual] A file sent from the Mac opens on the phone.
+- [unit] A transfer for a file that no longer exists fails with a message
+  instead of a crash.
+Status: todo
+
+### S-015 Receive a file from the phone
+As the user, I pull a file from the phone onto my Mac.
+Screens: 09-files.png
+Depends: S-014
+Acceptance:
+- [self] An incoming `kdeconnect.share.request` with a payload starts a
+  download into a chosen folder.
+- [self] The download writes to a temporary file and renames it on
+  completion, so a partial file never appears as finished.
+- [manual] A file shared from the phone appears in the Mac's Downloads
+  folder.
+- [unit] A download with no payload shows an error and no empty file.
+Status: todo
+
+### S-016 Drop a file on the menu bar
+As the user, I drag a file onto the menu bar icon and it sends to the phone.
+Screens: 10-menubar.png
+Depends: S-014
+Acceptance:
+- [manual] Dragging a file onto the menu bar icon highlights it and sends
+  the file on drop.
+- [manual] Dragging a folder sends every file inside it.
+- [self] The drop target is an `NSStatusItem` view, so it accepts drops
+  where a `MenuBarExtra` would not.
+- [unit] A drag of more than 50 files is refused with a message.
+Status: todo
+
+### S-017 Copy on the Mac, paste on the phone
+As the user, I copy text on the Mac and it is on the phone's clipboard.
+Screens: 11-clipboard.png
+Depends: S-003
+Acceptance:
+- [self] A change in `NSPasteboard.general.changeCount` sends
+  `kdeconnect.clipboard` with the text.
+- [self] A `kdeconnect.clipboard` packet from the phone is written to the Mac
+  pasteboard.
+- [self] The sync pauses when the Mac pasteboard holds something the app did
+  not put there, so the two sides do not fight.
+- [snap] The Clipboard screen shows the last twenty entries with a Copy
+  button on each.
+- [manual] Text copied on the Mac can be pasted on the phone within a second.
+Status: todo
+
+### S-018 Copy an image to the phone
+As the user, I copy an image on the Mac and it reaches the phone.
+Screens: 11-clipboard.png
+Depends: S-017
+Acceptance:
+- [self] An image on the pasteboard sends `kdeconnect.clipboard.file` with
+  the image as payload.
+- [unit] A clipboard entry with no text and no image is not sent.
+- [manual] An image copied on the Mac can be pasted into a chat on the phone.
+Status: todo
+
+### S-019 Send the clipboard on demand
+As the user, I send the clipboard to the phone from the menu bar, right now.
+Screens: 10-menubar.png
+Depends: S-017
+Acceptance:
+- [manual] Choosing "Send Clipboard Now" in the menu bar sends the current
+  clipboard immediately.
+- [self] The action is disabled with a tooltip when the pasteboard is empty.
+- [snap] The menu bar dropdown shows the phone name, the battery pill, the
+  Send Clipboard Now action and the Open OsxConnect action.
+Status: todo
+
+### S-020 Ring the phone
+As the user, I make my phone ring, to find it in the room.
+Screens: 01-dashboard.png
+Depends: S-003
+Acceptance:
+- [self] A Ring action sends `kdeconnect.findmyphone.request`.
+- [manual] The phone rings and the action shows a success state.
+- [unit] A second Ring within five seconds is ignored.
+Status: todo
+
+---
+
+## M4 Polish
+
+### S-021 Browse the phone's files
+As the user, I browse the phone's folders from the Mac and pull a photo.
+Screens: 12-file-browser.png
+Depends: S-015
+Acceptance:
+- [self] The app sends `kdeconnect.sftp` with `startBrowsing: true` and
+  receives `ip`, `port`, `user` and `password`.
+- [self] The browser lists directories over SFTP with those credentials.
+- [snap] The file browser shows a column of folders with a back button and a
+  sidebar of common places such as DCIM and Downloads.
+- [manual] A photo in DCIM/Camera can be pulled to the Mac.
+Status: todo
+
+### S-022 Search contacts and dial
+As the user, I find a contact and call them from the Mac.
+Screens: 13-contacts.png
+Depends: S-003
+Acceptance:
+- [self] The app requests contact uids and timestamps, then vCards by uid.
+- [snap] The Contacts screen has a search field and a list showing names and
+  numbers.
+- [manual] Choosing Call places the call on the phone, which still handles
+  the audio.
+- [unit] A contact with no number shows "No phone number" instead of a Call
+  button.
+Status: todo
+
+### S-023 Show incoming calls
+As the user, I see who is calling on the Mac.
+Screens: 14-call-alert.png
+Depends: S-003
+Acceptance:
+- [self] A `kdeconnect.telephony` packet with `event: ringing` raises a
+  notification with the contact name and number.
+- [self] A packet with `event: missedCall` raises a different notification.
+- [snap] The alert has no Accept or Decline buttons, because the protocol has
+  no way to act on them.
+- [unit] A `talking` event raises no notification.
+Status: todo
+
+### S-024 Start at login
+As the user, I have OsxConnect running when I sit down at the Mac.
+Screens: 08-settings-general.png
+Depends: S-004
+Acceptance:
+- [self] `SMAppService.mainApp.register()` is called from a settings toggle
+  and the state is reflected in the toggle.
+- [manual] After a restart the app is running and the phone reconnects.
+Status: todo
+
+### S-025 Set up the app
+As the user, I control what the app does and what it looks like.
+Screens: 08-settings-general.png, 08-settings-notifications.png
+Depends: S-013
+Acceptance:
+- [snap] Settings has a General section and a Notifications section, as
+  separate sidebar pages.
+- [snap] A toggle switches the app between light and dark appearance, and
+  the change applies immediately.
+- [self] Settings are stored per app and survive a restart.
+- [snap] The app icon renders at 16, 32, 128, 256 and 512 pixels, with a
+  distinct silhouette at 16 pixels.
+Status: todo
+
+### S-026 Open the app from the menu bar
+As the user, I open the main window from the menu bar when I want it.
+Screens: 10-menubar.png
+Depends: S-003
+Acceptance:
+- [manual] Choosing Open OsxConnect in the menu bar brings the window
+  forward and focuses it.
+- [snap] The app has a Dock icon and a sidebar window, unlike the menu bar
+  only KDE Connect build.
+- [self] The app shows no Dock icon in the background, and shows one when
+  the window is open.
+Status: todo
+
+---
+
+## Dropped
+
+- Accounts, sign in, cloud sync
+- Sharing the app with other users
+- Analytics or telemetry reporting
+- Upgrade prompts or in-app purchase
+- Analytics of the phone's battery health, only the percentage is shown
+- Wallpaper sync
+- Media remote control
+- Chrome extension, Safari extension
+- Call audio routing to the Mac
+
+## Later
+
+- Transfer resume, over the raw payload socket, since the protocol has no
+  resume token
+- Dual-SIM picker, once the phone reports a subscription id
+- Finder Services entry, "Send to phone"
+- URL scheme `osxconnect` for Safari and Shortcuts
+- A CLI, `osxconnect-cli`, for scripting
+- iCloud sync between two Macs
