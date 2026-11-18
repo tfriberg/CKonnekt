@@ -78,7 +78,11 @@ public final class CertificateStore: @unchecked Sendable {
     public func pinnedCertificate(for deviceId: String) -> Data? {
         lock.lock()
         defer { lock.unlock() }
-        return cachedPeerCertificates[deviceId] ?? loadPinnedCertificate(deviceId: deviceId)
+        if let cached = cachedPeerCertificates[deviceId] { return cached }
+        guard let loaded = loadPinnedCertificate(deviceId: deviceId) else { return nil }
+        // Keep it, so the keychain is only asked once per device.
+        cachedPeerCertificates[deviceId] = loaded
+        return loaded
     }
 
     /// Remembers the certificate a peer presented.

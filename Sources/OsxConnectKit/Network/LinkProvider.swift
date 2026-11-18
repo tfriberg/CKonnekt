@@ -1,0 +1,204 @@
+import Foundation
+import NIOCore
+import NIOPosix
+
+/// Opens the connections to phones.
+///
+/// This app listens on a TCP port in the range the protocol reserves, so a
+/// phone can connect to it, and it can also connect out to a phone it found
+/// on the network. Both directions end up as a `PeerLink`.
+public final class LinkProvider: @unchecked Sendable {
+    /// Something the provider reports.
+    public enum Event: Sendable {
+        /// The listener is up and the phone can reach us on this port.
+        case listening(UInt16)
+        /// A phone is on the line.
+        case link(PeerLink)
+        /// Something went wrong.
+        case failure(LinkError)
+    }
+
+    /// The address the listener binds to.
+    ///
+    /// The IPv6 wildcard covers IPv4 too, because the socket is opened
+    /// dual stack. One bind therefore serves the whole local network.
+    private static let bindAddress = "::"
+
+    /// How long a connection may sit idle before the first keepalive probe.
+    private static let keepAliveIdleSeconds = 30
+    /// How long to wait between keepalive probes.
+    private static let keepAliveIntervalSeconds = 10
+    /// How many unanswered probes mean the phone is gone.
+    private static let keepAliveProbeCount = 3
+
+    private let identity: DeviceIdentity
+    private let tlsContext: TLSContext
+    private let certificateStore: CertificateStore
+    private let group: EventLoopGroup
+    private let onEvent: @Sendable (Event) -> Void
+
+    private let lock = NSLock()
+    private var serverChannel: Channel?
+
+    public init(
+        identity: DeviceIdentity,
+        tlsContext: TLSContext,
+        certificateStore: CertificateStore,
+        eventLoopGroup: EventLoopGroup,
+        onEvent: @escaping @Sendable (Event) -> Void
+    ) {
+        self.identity = identity
+        self.tlsContext = tlsContext
+        self.certificateStore = certificateStore
+        self.group = eventLoopGroup
+        self.onEvent = onEvent
+    }
+
+    // MARK: - Listening
+
+    /// Binds a port and starts accepting connections.
+    ///
+    /// The protocol reserves a range of ports. The first one that is free is
+    /// taken, and that is the port the app advertises.
+    ///
+    /// - Returns: The port the listener is on.
+    @discardableResult
+    public func startListening() async throws -> UInt16 {
+        let bootstrap = ServerBootstrap(group: group)
+            .serverChannelOption(.backlog, value: 256)
+            .serverChannelOption(.socketOption(.so_reuseaddr), value: 1)
+            .childChannelOption(.socketOption(.so_keepalive), value: 1)
+            .childChannelOption(Self.keepAliveIdle, value: Int32(Self.keepAliveIdleSeconds))
+            .childChannelOption(Self.keepAliveInterval, value: Int32(Self.keepAliveIntervalSeconds))
+            .childChannelOption(Self.keepAliveProbes, value: Int32(Self.keepAliveProbeCount))
+            .childChannelInitializer { [self] channel in
+                // The phone opened the connection, so it is the TLS client and
+                // we learn its name from the plaintext identity it sends.
+                let box = LinkBox()
+                let link = PeerLink(
+                    role: .responder,
+                    identity: identity,
+                    tlsContext: tlsContext,
+                    expectedDeviceId: nil,
+                    pinnedCertificate: { [certificateStore] deviceId in
+                        certificateStore.pinnedCertificate(for: deviceId)
+                    },
+                    onEvent: { event in
+                        guard case .state = event, let link = box.link else { return }
+                        self.onEvent(.link(link))
+                    }
+                )
+                box.set(link)
+                return channel.pipeline.addHandler(link)
+            }
+
+        var lastFailure: Error?
+        for port in LanProtocol.minimumTCPPort...LanProtocol.maximumTCPPort {
+            do {
+                let channel = try await bootstrap.bind(host: Self.bindAddress, port: Int(port)).get()
+                lock.withLock { serverChannel = channel }
+                onEvent(.listening(port))
+                return port
+            } catch {
+                // The port is taken, or the network is not ready. Try the
+                // next one in the range.
+                lastFailure = error
+            }
+        }
+
+        onEvent(.failure(.transport(
+            lastFailure?.localizedDescription ?? "No free port in the protocol range."
+        )))
+        throw lastFailure ?? LinkError.transport("No free port in the protocol range.")
+    }
+
+    /// Stops listening.
+    public func stopListening() {
+        let channel = lock.withLock { () -> Channel? in
+            let channel = serverChannel
+            serverChannel = nil
+            return channel
+        }
+        channel?.close(promise: nil)
+    }
+
+    // MARK: - Connecting
+
+    /// Connects to a phone we found on the network.
+    ///
+    /// We opened the connection, so we are the TLS server and the phone is
+    /// the TLS client.
+    public func connect(host: String, port: UInt16, deviceId: String) async throws -> PeerLink {
+        let box = LinkBox()
+
+        let bootstrap = ClientBootstrap(group: group)
+            .channelOption(.socketOption(.so_keepalive), value: 1)
+            .channelOption(Self.keepAliveIdle, value: Int32(Self.keepAliveIdleSeconds))
+            .channelOption(Self.keepAliveInterval, value: Int32(Self.keepAliveIntervalSeconds))
+            .channelOption(Self.keepAliveProbes, value: Int32(Self.keepAliveProbeCount))
+            .channelInitializer { [self] channel in
+                let link = PeerLink(
+                    role: .initiator,
+                    identity: identity,
+                    tlsContext: tlsContext,
+                    expectedDeviceId: deviceId,
+                    pinnedCertificate: { [certificateStore] id in
+                        certificateStore.pinnedCertificate(for: id)
+                    },
+                    onEvent: { event in
+                        guard case .state = event, let link = box.link else { return }
+                        self.onEvent(.link(link))
+                    }
+                )
+                box.set(link)
+                return channel.pipeline.addHandler(link)
+            }
+
+        do {
+            _ = try await bootstrap.connect(host: host, port: Int(port)).get()
+        } catch {
+            onEvent(.failure(.transport(error.localizedDescription)))
+            throw error
+        }
+
+        guard let link = box.link else {
+            throw LinkError.transport("The connection was made without a link.")
+        }
+        return link
+    }
+
+    // MARK: - Keepalive options
+
+    /// The socket option that sets how long a connection may sit idle.
+    ///
+    /// These are the TCP level options. The socket level `SO_KEEPALIVE` has
+    /// to be on for them to mean anything.
+    static let keepAliveIdle = ChannelOptions.Types.SocketOption(
+        level: IPPROTO_TCP,
+        name: TCP_KEEPALIVE
+    )
+    /// The socket option that sets the gap between keepalive probes.
+    static let keepAliveInterval = ChannelOptions.Types.SocketOption(
+        level: IPPROTO_TCP,
+        name: TCP_KEEPINTVL
+    )
+    /// The socket option that sets how many probes mean the peer is gone.
+    static let keepAliveProbes = ChannelOptions.Types.SocketOption(
+        level: IPPROTO_TCP,
+        name: TCP_KEEPCNT
+    )
+}
+
+/// Carries a link out of the channel initializer.
+private final class LinkBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored: PeerLink?
+
+    func set(_ link: PeerLink) {
+        lock.withLock { stored = link }
+    }
+
+    var link: PeerLink? {
+        lock.withLock { stored }
+    }
+}

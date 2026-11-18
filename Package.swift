@@ -15,10 +15,15 @@ let package = Package(
         .package(url: "https://github.com/apple/swift-nio-ssl.git", from: "2.37.6"),
     ],
     targets: [
+        // A thin wrapper around Bonjour service registration. The app has to
+        // advertise a port it already bound, which Network framework cannot
+        // do, so the registration goes through dns_sd directly.
+        .target(name: "OsxConnectDNS"),
         // Rules and data logic with no SwiftUI, so tests run without the app.
         .target(
             name: "OsxConnectKit",
             dependencies: [
+                "OsxConnectDNS",
                 .product(name: "NIOCore", package: "swift-nio"),
                 .product(name: "NIOPosix", package: "swift-nio"),
                 .product(name: "NIOSSL", package: "swift-nio-ssl"),
