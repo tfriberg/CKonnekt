@@ -91,6 +91,11 @@ public enum DER {
 
     /// An object identifier from its dotted form.
     public static func objectIdentifier(_ dotted: String) -> Data {
+        element(tag: objectIdentifierTag, contents: objectIdentifierContent(dotted))
+    }
+
+    /// The content bytes of an object identifier, without its tag and length.
+    public static func objectIdentifierContent(_ dotted: String) -> Data {
         let parts = dotted.split(separator: ".").compactMap { Int($0) }
         precondition(parts.count >= 2, "An object identifier needs at least two parts")
         var bytes: [UInt8] = [UInt8(parts[0] * 40 + parts[1])]
@@ -103,7 +108,7 @@ public enum DER {
             }
             bytes.append(contentsOf: group)
         }
-        return element(tag: objectIdentifierTag, contents: Data(bytes))
+        return Data(bytes)
     }
 
     /// A UTF-8 string.
