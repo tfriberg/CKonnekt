@@ -1,0 +1,129 @@
+import Foundation
+
+/// The identity this app presents to a phone, and the one it reads from one.
+///
+/// The phone checks that the certificate common name matches the device id in
+/// the identity packet, so the two must agree.
+public struct DeviceIdentity: Sendable, Equatable {
+    /// The kind of device.
+    public enum DeviceType: String, Sendable {
+        case desktop, laptop, phone, tablet, tv
+    }
+
+    /// The device id. The phone accepts 32 to 38 characters of letters,
+    /// digits, underscore and dash.
+    public let id: String
+    /// The name shown on the other device.
+    public let name: String
+    /// The kind of device.
+    public let type: DeviceType
+    /// The protocol version.
+    public let protocolVersion: Int
+    /// The packet types this device accepts.
+    public let incomingCapabilities: Set<String>
+    /// The packet types this device sends.
+    public let outgoingCapabilities: Set<String>
+
+    public init(
+        id: String,
+        name: String,
+        type: DeviceType = .desktop,
+        protocolVersion: Int = NetworkPacket.protocolVersion,
+        incomingCapabilities: Set<String> = NetworkPacket.incomingCapabilities,
+        outgoingCapabilities: Set<String> = NetworkPacket.outgoingCapabilities
+    ) {
+        self.id = id
+        self.name = name
+        self.type = type
+        self.protocolVersion = protocolVersion
+        self.incomingCapabilities = incomingCapabilities
+        self.outgoingCapabilities = outgoingCapabilities
+    }
+
+    /// The identity packet sent in the clear, before TLS starts.
+    ///
+    /// It carries the TCP port so the phone knows where to reach us.
+    public func discoveryPacket(tcpPort: Int) -> NetworkPacket {
+        NetworkPacket(
+            type: .identity,
+            body: [
+                "deviceId": .string(id),
+                "deviceName": .string(name),
+                "protocolVersion": .number(Double(protocolVersion)),
+                "tcpPort": .number(Double(tcpPort)),
+            ]
+        )
+    }
+
+    /// The identity packet sent inside the encrypted channel.
+    public func secureIdentityPacket() -> NetworkPacket {
+        NetworkPacket(
+            type: .identity,
+            body: [
+                "deviceId": .string(id),
+                "deviceName": .string(name),
+                "deviceType": .string(type.rawValue),
+                "protocolVersion": .number(Double(protocolVersion)),
+                "incomingCapabilities": .array(incomingCapabilities.sorted().map { .string($0) }),
+                "outgoingCapabilities": .array(outgoingCapabilities.sorted().map { .string($0) }),
+            ]
+        )
+    }
+
+    /// The identity packet sent to one specific peer over TCP.
+    public func connectionPacket(targetDeviceId: String, targetProtocolVersion: Int) -> NetworkPacket {
+        NetworkPacket(
+            type: .identity,
+            body: [
+                "deviceId": .string(id),
+                "deviceName": .string(name),
+                "protocolVersion": .number(Double(protocolVersion)),
+                "targetDeviceId": .string(targetDeviceId),
+                "targetProtocolVersion": .number(Double(targetProtocolVersion)),
+            ]
+        )
+    }
+
+    /// Reads an identity from an identity packet.
+    public init?(packet: NetworkPacket) {
+        guard packet.type == NetworkPacket.PacketType.identity.rawValue,
+              let id = packet.string("deviceId"),
+              let name = packet.string("deviceName"),
+              !name.isEmpty
+        else { return nil }
+        self.id = id
+        self.name = name
+        type = packet.string("deviceType").flatMap(DeviceType.init(rawValue:)) ?? .desktop
+        protocolVersion = packet.int("protocolVersion") ?? 0
+        incomingCapabilities = Set(packet.strings("incomingCapabilities") ?? [])
+        outgoingCapabilities = Set(packet.strings("outgoingCapabilities") ?? [])
+    }
+}
+
+/// The rules for a valid device id.
+public enum DeviceId {
+    /// The pattern the phone enforces on an identity packet.
+    public static let pattern = "^[a-zA-Z0-9_-]{32,38}$"
+
+    /// True when the id passes the phone's check.
+    public static func isValid(_ id: String) -> Bool {
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return false }
+        let range = NSRange(id.startIndex..., in: id)
+        return regex.firstMatch(in: id, range: range) != nil
+    }
+
+    /// A fresh device id that passes the phone's check.
+    ///
+    /// It uses only letters and digits, so it is also a safe file name and a
+    /// safe mDNS instance name.
+    public static func generate() -> String {
+        var id = UUID().uuidString.replacingOccurrences(of: "-", with: "")
+        // A UUID without dashes is 32 characters, which is the shortest the
+        // phone accepts. Add a little more entropy in case a future phone
+        // wants more.
+        while id.count < 38 {
+            id += UUID().uuidString.replacingOccurrences(of: "-", with: "").prefix(6)
+        }
+        return String(id.prefix(38))
+    }
+}
