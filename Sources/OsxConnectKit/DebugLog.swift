@@ -11,9 +11,10 @@ public enum DebugLog {
     /// Writes one line.
     public static func write(_ message: String) {
         #if DEBUG
-        print(message)
-        let line = message + "\n"
-        guard let data = line.data(using: .utf8) else { return }
+        let stamp = Clock.stamp.string(from: Date())
+        let line = "[\(stamp)] \(message)"
+        print(line)
+        let data = (line + "\n").data(using: .utf8) ?? Data()
         let url = URL(fileURLWithPath: path)
         if let handle = try? FileHandle(forWritingTo: url) {
             handle.seekToEndOfFile()
@@ -23,5 +24,17 @@ public enum DebugLog {
             try? data.write(to: url)
         }
         #endif
+    }
+
+    /// The clock on each line.
+    ///
+    /// The time since midnight is enough to see the order of two events that
+    /// happen within the same second.
+    private enum Clock {
+        static let stamp: DateFormatter = {
+            let formatter = DateFormatter()
+            formatter.dateFormat = "HH:mm:ss.SSS"
+            return formatter
+        }()
     }
 }

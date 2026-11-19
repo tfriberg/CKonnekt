@@ -444,12 +444,19 @@ public final class ConnectionManager: @unchecked Sendable {
         let needsConnect = lock.withLock { () -> Bool in
             if let peer = peers[found.id] {
                 // We already know it. The address may have changed.
+                let addressChanged = peer.device.host != found.host
+                    || peer.device.port != found.port
                 peer.device.host = found.host
                 peer.device.port = found.port
                 peer.device.name = found.name
                 peer.device.type = found.type == "unknown" ? peer.device.type : found.type
                 peer.device.protocolVersion = found.protocolVersion
-                return false
+                // A phone whose address changed needs a new link, unless
+                // there is one in use or one on its way.
+                return addressChanged
+                    && peer.link == nil
+                    && peer.pendingLink == nil
+                    && !found.host.isEmpty
             }
 
             let device = Device(
@@ -464,7 +471,10 @@ public final class ConnectionManager: @unchecked Sendable {
                 lastSeen: Date()
             )
             peers[found.id] = Peer(device: device)
-            return true
+            // A phone without an address is still worth listing. The
+            // address arrives later, or the phone opens a connection to this
+            // Mac, which carries the address with it.
+            return !found.host.isEmpty
         }
 
         publishDevices()
@@ -588,12 +598,14 @@ public final class ConnectionManager: @unchecked Sendable {
     }
 
     /// A short description of a link, for the debug log.
+    ///
+    /// The role says which side opened the connection, and the address says
+    /// which one it is when both sides opened one.
     private static func describe(_ link: PeerLink?) -> String {
         guard let link else { return "none" }
         let role = link.role == .initiator ? "out" : "in"
         return "\(role)@\(link.remoteHost ?? "?")"
     }
-
     /// The link changed state.
     private func handle(state: PeerLink.State, on link: PeerLink) {
         DebugLog.write(

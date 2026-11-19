@@ -14,26 +14,30 @@ private final class DiscoveryLog: @unchecked Sendable {
         lock.unlock()
     }
 
-    /// Waits until a device shows up, or the time runs out.
+    /// Waits until a device shows up with an address, or the time runs out.
     ///
     /// The wait is a loop instead of a continuation, so a cancelled test
     /// ends instead of waiting for a promise that nobody will keep.
     ///
     /// The device is picked by its id, because other services on the network
-    /// can turn up first.
+    /// can turn up first. The address is part of the wait, because the
+    /// identity of a device can arrive before the address does.
     func waitForDevice(id: String, timeout: Duration) async throws {
         let clock = ContinuousClock()
         let deadline = clock.now.advanced(by: timeout)
         while clock.now < deadline {
-            if found.contains(where: { $0.id == id }) { return }
+            if found.contains(where: { $0.id == id && !$0.host.isEmpty }) { return }
             try await Task.sleep(for: .milliseconds(50))
         }
         throw LinkError.timedOut
     }
 
     /// The device with the given id, if it has turned up.
+    ///
+    /// The last sighting wins, because the address can arrive after the
+    /// identity.
     func device(id: String) -> DiscoveredDevice? {
-        found.first { $0.id == id }
+        found.last { $0.id == id }
     }
 
     var found: [DiscoveredDevice] {

@@ -69,6 +69,7 @@ Patterns: a menu bar presence is expected from this category. A real window is t
 6. Use `UNUserNotificationCenter` for mirrored notifications, with `UNTextInputNotificationAction` for inline reply and a `removeDeliveredNotifications` call for dismissal sync. [V]
 7. Talk to mDNSResponder through the raw `dns_sd` API, not through Network.framework. Network.framework evaluates the Local Network privacy policy and refuses to send, while mDNSResponder keeps working. [V]
 8. Keep the credentials in the app's own folder, not in the login Keychain. An ad-hoc signature changes with every build, and the Keychain then asks for permission on every launch. [V]
+9. Resolve the address of a phone before connecting, and try the addresses in the order that works: IPv4 first, then a global IPv6 address, then a link-local IPv6 address with its interface. [V]
 
 ## What we learned the hard way
 
@@ -119,6 +120,40 @@ The phone's `_kdeconnect._udp` service keeps its PTR record but loses the
 SRV and TXT records, and sometimes the PTR as well. The service comes and
 goes while the phone stays reachable. The UDP identity broadcast on 1716
 does not go stale, so it is the path that keeps the app working. [V]
+
+The identity record and the address record do not always arrive together.
+The identity is reported as soon as the TXT record arrives, even when the
+SRV record is missing, and the device is reported again when the address
+turns up. A phone without an address is still worth listing: the phone
+opens a connection to this Mac when it hears the broadcast, and that
+connection carries the address. [V]
+
+### The phone answers the broadcast, it does not send one
+
+The Android app sends its identity broadcast when it starts and when the
+network changes, but it does not repeat it on a clock the way the desktop
+client does. The way to find an Android phone is the other way round: this
+Mac broadcasts its own identity every thirty seconds, and the phone opens a
+connection to the port in that broadcast. [V]
+
+So the UDP receiver in this app is mostly of use against the desktop
+client, which does broadcast on a clock.
+
+### A link-local address needs its interface
+
+The address of the phone can be a link-local IPv6 address, and a connect to
+such an address fails when the interface is not part of it. The name of the
+phone answers with both a link-local IPv6 address and an IPv4 address, and
+the order they come in is not the order that works. [V]
+
+The address is resolved here and the addresses are tried in turn: IPv4
+first, then a global IPv6 address, and a link-local IPv6 address last. A
+link-local address carries the name of its interface after it, which is
+found by the prefix when the answer does not bring one. [V]
+
+Before this, the connect went to the link-local address and failed with
+`NIOSSL.NIOSSLError error 0`, because the socket had nowhere to send the
+packets. [V]
 
 ## Open questions
 

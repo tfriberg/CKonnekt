@@ -61,6 +61,10 @@ Sources:
   moment is enough to turn the order around when the two handshakes
   overlap, so the choice cannot be made by the order the identities
   arrive. It is made by the order the handshakes finish. [V]
+- The phone opens a connection to this Mac every time it hears the identity
+  broadcast. The socket therefore gets replaced about every thirty seconds,
+  which is what the desktop client does as well, and both sides cope with
+  it by swapping the socket inside the link. [V]
 
 ### Plugin packet types
 

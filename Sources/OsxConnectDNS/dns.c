@@ -40,6 +40,10 @@ struct OsxConnectDNSLookup {
     int haveAddress;
     /// True when the text record has arrived.
     int haveText;
+    /// True when the service has been reported once.
+    int reported;
+    /// True when the service has been reported with an address.
+    int reportedAddress;
     /// The query that is being answered.
     DNSServiceRef query;
     /// The next lookup in the list.
@@ -281,9 +285,13 @@ static int OsxConnectDNSParsesrv(
 /// Reports the answer to a record query.
 ///
 /// The query asks for every record of the service at once, so the address
-/// and the text record arrive in the same batch. The service is reported
-/// when both are there, because one without the other is not enough to
-/// reach the phone.
+/// and the text record arrive in the same batch.
+///
+/// The text record holds the identity of the device, so the service is
+/// reported as soon as that arrives, even when the address does not. A
+/// phone whose address record has gone stale is still worth reporting:
+/// the phone opens a connection to this Mac when it hears the broadcast,
+/// and that connection carries the address.
 static void OsxConnectDNSQueryReply(
     DNSServiceRef sdref,
     DNSServiceFlags flags,
@@ -327,22 +335,38 @@ static void OsxConnectDNSQueryReply(
         }
     }
 
-    if (!lookup->haveAddress || !lookup->haveText) {
+    if (!lookup->haveText) {
         return;
     }
 
-    // The service is known now. The query has done its work, so it stops.
-    OsxConnectDNSForgetLookup(browse, lookup);
-    OsxConnectDNSReport(
-        browse,
-        OsxConnectDNSBrowseFound,
-        lookup->name,
-        lookup->host,
-        lookup->port,
-        lookup->txt,
-        lookup->txtLength
-    );
+    // The identity is known. Report the service, with the address when it
+    // is there. The address can arrive after this, and then the service is
+    // reported again with the address.
+    int shouldReport = !lookup->reported
+        || (lookup->haveAddress && !lookup->reportedAddress);
+    if (shouldReport) {
+        lookup->reported = 1;
+        if (lookup->haveAddress) {
+            lookup->reportedAddress = 1;
+        }
+        OsxConnectDNSReport(
+            browse,
+            OsxConnectDNSBrowseFound,
+            lookup->name,
+            lookup->host,
+            lookup->port,
+            lookup->txt,
+            lookup->txtLength
+        );
+    }
 
+    if (!lookup->haveAddress) {
+        // The query stays open until the address arrives.
+        return;
+    }
+
+    // Everything is known now. The query has done its work, so it stops.
+    OsxConnectDNSForgetLookup(browse, lookup);
     free(lookup->host);
     free(lookup->txt);
     free(lookup->name);

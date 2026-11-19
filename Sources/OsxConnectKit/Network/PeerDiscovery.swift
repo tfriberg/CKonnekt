@@ -127,16 +127,28 @@ public final class PeerDiscovery: @unchecked Sendable {
             port: port
         )
 
-        let isNew = lock.withLock { () -> Bool in
-            let isNew = known[device.id] == nil
+        // What changed about the device, if anything.
+        let change = lock.withLock { () -> DeviceSighting.Change in
+            let previous = known[device.id]
             known[device.id] = device
-            return isNew
+            return DeviceSighting.change(previous: previous, current: device)
         }
-        if isNew {
+
+        switch change {
+        case .new:
             DebugLog.write(
                 "[OsxConnect] found \(device.id) \(device.name) at \(device.host):\(device.port)"
             )
             onEvent(.found(device))
+        case .addressChanged:
+            // The address of a phone can arrive after its identity, because
+            // the record that holds the address sometimes goes stale.
+            DebugLog.write(
+                "[OsxConnect] address for \(device.id) is now \(device.host):\(device.port)"
+            )
+            onEvent(.found(device))
+        case .unchanged:
+            break
         }
     }
 

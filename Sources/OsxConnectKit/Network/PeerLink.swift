@@ -330,6 +330,9 @@ public final class PeerLink: ChannelDuplexHandler, @unchecked Sendable {
             // arrived last. Recording the moment lets this side make the
             // same choice, so both sides end up on the same connection.
             handshakeCompletedAt = DispatchTime.now().uptimeNanoseconds
+            DebugLog.write(
+                "[OsxConnect] handshake done for \(deviceId ?? "?") as \(role == .initiator ? "server" : "client")"
+            )
 
             let packet = identity.secureIdentityPacket()
             context.writeAndFlush(wrapOutboundOut(ByteBuffer(bytes: packet.serialized)), promise: nil)

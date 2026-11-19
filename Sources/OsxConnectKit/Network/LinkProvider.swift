@@ -135,7 +135,41 @@ public final class LinkProvider: @unchecked Sendable {
     ///
     /// We opened the connection, so we are the TLS server and the phone is
     /// the TLS client.
+    ///
+    /// The name of the phone can answer with more than one address. Each of
+    /// them is tried in turn, the best one first, until one of them takes.
+    /// A phone that answers with a link-local IPv6 address and an IPv4
+    /// address is reached over IPv4, because the link-local one only works
+    /// on the interface it came from.
     public func connect(host: String, port: UInt16, deviceId: String) async throws -> PeerLink {
+        let candidates = HostResolver.candidates(for: host)
+        let addresses = candidates.isEmpty ? [host] : candidates.map(\.address)
+
+        var lastError: Error?
+        for address in addresses {
+            do {
+                return try await connect(
+                    to: address,
+                    port: port,
+                    deviceId: deviceId
+                )
+            } catch {
+                lastError = error
+                DebugLog.write("[OsxConnect] connect to \(address) failed: \(error.localizedDescription)")
+            }
+        }
+
+        let error = lastError ?? LinkError.transport("The phone could not be reached at \(host).")
+        onEvent(.failure(.transport(error.localizedDescription)))
+        throw error
+    }
+
+    /// Opens one connection to one address.
+    private func connect(
+        to address: String,
+        port: UInt16,
+        deviceId: String
+    ) async throws -> PeerLink {
         let box = LinkBox()
 
         let bootstrap = ClientBootstrap(group: group)
@@ -163,9 +197,10 @@ public final class LinkProvider: @unchecked Sendable {
             }
 
         do {
-            _ = try await bootstrap.connect(host: host, port: Int(port)).get()
+            _ = try await bootstrap.connect(host: address, port: Int(port)).get()
         } catch {
-            onEvent(.failure(.transport(error.localizedDescription)))
+            // The caller reports the failure once, after every address has
+            // been tried.
             throw error
         }
 
