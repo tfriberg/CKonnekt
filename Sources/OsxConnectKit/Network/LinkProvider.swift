@@ -12,8 +12,14 @@ public final class LinkProvider: @unchecked Sendable {
     public enum Event: Sendable {
         /// The listener is up and the phone can reach us on this port.
         case listening(UInt16)
-        /// A phone is on the line.
-        case link(PeerLink)
+        /// A phone is on the line. The link has just been created.
+        ///
+        /// The device id is known when we opened the connection. It is nil
+        /// when the phone opened it, because then the id comes with the
+        /// identity packet.
+        case link(PeerLink, deviceId: String?)
+        /// The link reported something.
+        case linkEvent(PeerLink, PeerLink.Event)
         /// Something went wrong.
         case failure(LinkError)
     }
@@ -84,11 +90,12 @@ public final class LinkProvider: @unchecked Sendable {
                         certificateStore.pinnedCertificate(for: deviceId)
                     },
                     onEvent: { event in
-                        guard case .state = event, let link = box.link else { return }
-                        self.onEvent(.link(link))
+                        guard let link = box.link else { return }
+                        self.onEvent(.linkEvent(link, event))
                     }
                 )
                 box.set(link)
+                self.onEvent(.link(link, deviceId: nil))
                 return channel.pipeline.addHandler(link)
             }
 
@@ -146,11 +153,12 @@ public final class LinkProvider: @unchecked Sendable {
                         certificateStore.pinnedCertificate(for: id)
                     },
                     onEvent: { event in
-                        guard case .state = event, let link = box.link else { return }
-                        self.onEvent(.link(link))
+                        guard let link = box.link else { return }
+                        self.onEvent(.linkEvent(link, event))
                     }
                 )
                 box.set(link)
+                self.onEvent(.link(link, deviceId: deviceId))
                 return channel.pipeline.addHandler(link)
             }
 

@@ -84,6 +84,15 @@ public final class PeerLink: ChannelDuplexHandler, @unchecked Sendable {
     /// The phone's certificate, once the handshake finishes.
     public private(set) var peerCertificate: PeerCertificate?
 
+    /// The address of the phone at the other end of the socket.
+    ///
+    /// It is nil until the socket is up. It is the phone's own address, not
+    /// the one it listens on, so it only helps when the phone connected to
+    /// us.
+    public var remoteHost: String? {
+        channel?.remoteAddress?.ipAddress
+    }
+
     private var channel: Channel?
     private var tlsHandler: NIOSSLHandler?
     private var expectedDeviceId: String?

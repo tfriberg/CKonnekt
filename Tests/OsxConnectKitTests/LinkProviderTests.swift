@@ -60,7 +60,7 @@ struct LinkProviderTests {
             certificateStore: CertificateStore(),
             eventLoopGroup: group,
             onEvent: { event in
-                if case .link(let link) = event { accepted.set(link) }
+                if case .link(let link, _) = event { accepted.set(link) }
             }
         )
 

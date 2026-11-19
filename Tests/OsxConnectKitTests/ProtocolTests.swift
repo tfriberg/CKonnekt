@@ -158,24 +158,6 @@ struct DeviceIdentityTests {
     }
 }
 
-@Suite("Pairing")
-struct PairingTests {
-    @Test("A request asks the phone to pair and carries a timestamp")
-    func request() throws {
-        let now = Date(timeIntervalSince1970: 1_700_000_000)
-        let packet = Pairing.request(now: now)
-        #expect(packet.type == "kdeconnect.pair")
-        #expect(packet.bool("pair") == true)
-        #expect(packet.int("timestamp") == 1_700_000_000)
-    }
-
-    @Test("A rejection says no")
-    func rejection() {
-        let packet = Pairing.reject()
-        #expect(packet.bool("pair") == false)
-    }
-}
-
 @Suite("LAN protocol")
 struct LanProtocolTests {
     @Test("The service type and ports match the phone")

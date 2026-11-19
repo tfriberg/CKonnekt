@@ -14,4 +14,6 @@
 <key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
 <key>NSHighResolutionCapable</key><true/>
 <key>NSPrincipalClass</key><string>NSApplication</string>
+<key>NSLocalNetworkUsageDescription</key><string>OsxConnect looks for your phone on the local network so the two can talk to each other.</string>
+<key>NSBonjourServices</key><array><string>_kdeconnect._udp</string></array>
 </dict></plist>
