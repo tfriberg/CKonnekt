@@ -23,40 +23,39 @@ private final class EventLog: @unchecked Sendable {
     private let lock = NSLock()
     private var events: [PeerLink.Event] = []
     private var settled = false
-    private var waiters: [CheckedContinuation<Void, Never>] = []
+    private var link: PeerLink?
+
+    /// Keeps the link, so a test can look at its state.
+    func hold(_ link: PeerLink) {
+        lock.lock()
+        self.link = link
+        lock.unlock()
+    }
+
+    /// The moment the TLS handshake finished, if it has.
+    var handshakeCompletedAt: UInt64? {
+        lock.lock()
+        defer { lock.unlock() }
+        return link?.handshakeCompletedAt
+    }
 
     func record(_ event: PeerLink.Event) {
         lock.lock()
         events.append(event)
-
-        var toResume: [CheckedContinuation<Void, Never>] = []
         switch event {
         case .state(.ready), .state(.failed), .state(.closed):
-            if !settled {
-                settled = true
-                toResume = waiters
-                waiters = []
-            }
+            settled = true
         default:
             break
         }
         lock.unlock()
-
-        for waiter in toResume { waiter.resume() }
     }
 
-    /// Waits until the link reaches a final state.
-    func waitForOutcome() async {
-        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            lock.lock()
-            if settled {
-                lock.unlock()
-                continuation.resume()
-            } else {
-                waiters.append(continuation)
-                lock.unlock()
-            }
-        }
+    /// True once the link has reached a final state.
+    var reachedFinalState: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return settled
     }
 
     var all: [PeerLink.Event] {
@@ -105,16 +104,17 @@ struct StartTLSTests {
     }
 
     /// Waits for a link to settle, but not forever.
+    ///
+    /// The wait is a loop instead of a continuation, so a cancelled test
+    /// ends instead of waiting for a promise that nobody will keep.
     private func waitForOutcome(_ log: EventLog) async throws {
-        try await withThrowingTaskGroup(of: Void.self) { group in
-            group.addTask { await log.waitForOutcome() }
-            group.addTask {
-                try await Task.sleep(for: .seconds(10))
-                throw LinkError.timedOut
-            }
-            try await group.next()
-            group.cancelAll()
+        let clock = ContinuousClock()
+        let deadline = clock.now.advanced(by: .seconds(10))
+        while clock.now < deadline {
+            if log.reachedFinalState { return }
+            try await Task.sleep(for: .milliseconds(20))
         }
+        throw LinkError.timedOut
     }
 
     /// Starts a phone on the loopback interface and connects to it as the Mac.
@@ -152,6 +152,7 @@ struct StartTLSTests {
                     pinnedCertificate: { _ in nil },
                     onEvent: { phoneLog.record($0) }
                 )
+                phoneLog.hold(link)
                 return channel.pipeline.addHandler(link)
             }
             .bind(host: "127.0.0.1", port: 0)
@@ -168,6 +169,7 @@ struct StartTLSTests {
                     pinnedCertificate: { _ in pinned },
                     onEvent: { macLog.record($0) }
                 )
+                macLog.hold(link)
                 return channel.pipeline.addHandler(link)
             }
             .connect(host: "127.0.0.1", port: port)
@@ -213,6 +215,12 @@ struct StartTLSTests {
         #expect(pair.phone.certificates.first?.der == pair.macCertificate)
         #expect(pair.mac.certificates.first?.commonName == pair.phoneId)
         #expect(pair.phone.certificates.first?.commonName == pair.macId)
+
+        // Both sides know when their handshake finished. That moment is what
+        // tells the two sides apart when they opened a connection at the
+        // same time, so both can keep the same one.
+        #expect(pair.mac.handshakeCompletedAt != nil)
+        #expect(pair.phone.handshakeCompletedAt != nil)
     }
 
     @Test("A certificate that is not the one we pinned is refused")

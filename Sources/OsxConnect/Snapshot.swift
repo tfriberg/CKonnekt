@@ -10,6 +10,11 @@ import SwiftUI
 /// APP_SNAPSHOT_PAGES=all,starred limits the pages. Add "settings" to include Settings.
 /// Add APP_ACCENT=<id> to see the pages in another accent.
 enum Snapshot {
+    /// True when the app was started to take screenshots.
+    static var isRunning: Bool {
+        !(ProcessInfo.processInfo.environment["APP_SNAPSHOT"] ?? "").isEmpty
+    }
+
     static func runIfRequested(model: AppModel, openSettings: OpenSettingsAction) {
         let env = ProcessInfo.processInfo.environment
         guard let dir = env["APP_SNAPSHOT"], !dir.isEmpty else { return }
@@ -38,6 +43,9 @@ enum Snapshot {
                     capture(to: "\(dir)/\(page.rawValue)-\(mode).png")
                 }
             }
+            if only == nil || only?.contains("sheets") == true {
+                await captureSheets(model: model, into: dir)
+            }
             if only == nil || only?.contains("settings") == true {
                 let main = NSApp.windows.first { $0.canBecomeMain && !$0.isSheet }
                 openSettings()
@@ -57,6 +65,34 @@ enum Snapshot {
             for window in NSApp.windows { if let sheet = window.attachedSheet { window.endSheet(sheet) } }
             NSApp.terminate(nil)
         }
+    }
+
+    /// Captures the sheets: the list of phones, and the pairing that follows.
+    private static func captureSheets(model: AppModel, into dir: String) async {
+        let main = NSApp.windows.first { $0.canBecomeMain && !$0.isSheet }
+        model.showFindPhone()
+        try? await Task.sleep(for: .seconds(1))
+        for mode in ["light", "dark"] {
+            NSApp.appearance = NSAppearance(named: mode == "light" ? .aqua : .darkAqua)
+            try? await Task.sleep(for: .seconds(0.6))
+            capture(to: "\(dir)/find-phone-\(mode).png", window: main?.attachedSheet)
+        }
+
+        // The pairing sheet, waiting for the phone to say yes.
+        model.pairing = PairingSheetState(
+            deviceId: SeedData.sampleDeviceId,
+            name: "Sample Phone",
+            phase: .waiting
+        )
+        try? await Task.sleep(for: .seconds(0.8))
+        for mode in ["light", "dark"] {
+            NSApp.appearance = NSAppearance(named: mode == "light" ? .aqua : .darkAqua)
+            try? await Task.sleep(for: .seconds(0.6))
+            capture(to: "\(dir)/pairing-\(mode).png", window: main?.attachedSheet)
+        }
+
+        model.isFindPhonePresented = false
+        try? await Task.sleep(for: .seconds(0.5))
     }
 
     /// Captures the real window with screencapture, so glass, sidebars, and

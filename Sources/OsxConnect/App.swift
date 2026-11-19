@@ -15,6 +15,7 @@ import SwiftUI
 struct OsxConnectApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @State private var model = AppModel(container: Store.makeContainer())
+    @ObservedObject private var menu = MenuState.shared
 
     var body: some Scene {
         Window("OsxConnect", id: "main") {
@@ -30,9 +31,13 @@ struct OsxConnectApp: App {
         .commands {
             SidebarCommands()
             ToolbarCommands()
-            CommandGroup(replacing: .newItem) {
-                Button("New Item") { model.addItem() }
-                    .keyboardShortcut("n")
+            CommandMenu("Phone") {
+                Button("Find Phone") { model.showFindPhone() }
+                    .keyboardShortcut("f")
+                Divider()
+                Button("Ring Phone") { ringThePhone() }
+                    .disabled(menu.canRing)
+                    .help("Make the phone ring, so you can find it")
             }
         }
 
@@ -43,10 +48,41 @@ struct OsxConnectApp: App {
         }
         .windowResizability(.contentSize)
     }
+
+    /// Makes the paired phone ring.
+    private func ringThePhone() {
+        guard let deviceId = menu.pairedDeviceId else { return }
+        model.ring(deviceId: deviceId)
+    }
+}
+
+/// What the menus need to know about the phone.
+///
+/// SwiftUI builds the menus outside the observation of the model, so the
+/// values the menus read are mirrored here. The App watches this object, so
+/// the menus redraw when the phone comes and goes.
+@MainActor final class MenuState: ObservableObject {
+    static let shared = MenuState()
+
+    /// The device id of the paired phone.
+    @Published private(set) var pairedDeviceId: String?
+    /// Whether there is a phone to ring.
+    @Published private(set) var canRing = false
+
+    func update(paired: LiveDevice?) {
+        let id = paired?.id
+        if pairedDeviceId != id { pairedDeviceId = id }
+        if canRing != (paired != nil) { canRing = paired != nil }
+    }
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
+        #if DEBUG
+        // Started from a terminal, the log is a file. Line buffering keeps it
+        // readable while the app runs.
+        setvbuf(stdout, nil, _IOLBF, 0)
+        #endif
         // Started from a terminal, the process is not a foreground app yet.
         NSApp.setActivationPolicy(.regular)
         NSApp.activate()
@@ -77,8 +113,16 @@ enum Store {
     }
 
     static func makeContainer() -> ModelContainer {
+        let schema = Schema([
+            Device.self,
+            MessageThread.self,
+            Message.self,
+            PhoneNotification.self,
+            ClipboardEntry.self,
+            Transfer.self,
+        ])
         do {
-            return try ModelContainer(for: Item.self, configurations: ModelConfiguration(url: url))
+            return try ModelContainer(for: schema, configurations: ModelConfiguration(url: url))
         } catch {
             fatalError("Could not open the database at \(url.path): \(error)")
         }

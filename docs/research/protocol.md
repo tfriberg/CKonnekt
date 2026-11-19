@@ -44,6 +44,24 @@ Sources:
 - For a known device the desktop sets the pinned certificate as the only CA and uses `VerifyPeer` with peer verify name = device id. For an unknown device it uses `QueryPeer` so the handshake completes and pairing can happen. [V](https://github.com/KDE/kdeconnect-kde/blob/master/core/backends/lan/lanlinkprovider.cpp)
 - The certificate is generated with OpenSSL on the C++ side, CN set explicitly, self-signed, with a validity window. [V](https://github.com/KDE/kdeconnect-kde/blob/master/core/sslhelper.cpp)
 
+### The link to one device
+
+- Both sides open a connection when they find each other, so there can be
+  two connections to one device for a moment. The phone keeps **one link per
+  device** and swaps the socket inside it. [V](https://github.com/KDE/kdeconnect-android/blob/master/src/main/java/org/kde/kdeconnect/backends/lan/LanLinkProvider.kt) [V](https://github.com/KDE/kdeconnect-android/blob/master/src/main/java/org/kde/kdeconnect/backends/lan/LanLink.kt)
+- The phone keeps the socket whose identity arrived **last**, and it closes
+  the one it replaces. A socket that is closed after it was replaced does
+  not take the link down: the phone compares the socket with the one in use
+  before it reports the loss. [V](https://github.com/KDE/kdeconnect-android/blob/master/src/main/java/org/kde/kdeconnect/backends/lan/LanLink.kt)
+- Every side sends its identity right after its handshake is done. So the
+  socket the phone keeps is the one whose handshake finished **last on the
+  other side**. Both sides have to make that same choice, or each side
+  closes the socket the other one is using, and the link never settles. [V]
+- The TLS client finishes its handshake a moment before the server. That
+  moment is enough to turn the order around when the two handshakes
+  overlap, so the choice cannot be made by the order the identities
+  arrive. It is made by the order the handshakes finish. [V]
+
 ### Plugin packet types
 
 | Plugin | Packet type | Key body fields | Source |
@@ -143,6 +161,8 @@ Patterns: users love the native Mac feel and drop-a-file-on-the-menu-bar trick. 
 4. Ship resume support as a later milestone. The protocol has no resume token, so it must be built at the application layer over the raw payload socket. [U] test with a forced disconnect on a 2 GB file.
 5. Use mDNS as the primary discovery path, with UDP broadcast on 1716 as a fallback, matching upstream. [V]
 6. Use `NWListener` and `NWBrowser`. The app must be able to bind a specific port from the 1716 to 1764 range, which the App Sandbox prevents. [K]
+7. Keep one connection per device and pick it the way the phone picks it: the connection whose handshake finished last. See "The link to one device" above. [V]
+8. Keep the identity and the pinned certificates in the app's own folder under Application Support, with the folder at 0700 and the files at 0600. The login Keychain asks for permission on every launch, because the app is signed ad hoc and the signature changes with every build. [V]
 
 ## Open questions
 
@@ -150,3 +170,9 @@ Patterns: users love the native Mac feel and drop-a-file-on-the-menu-bar trick. 
 - Does the phone expose a `kdeconnect.sftp` server that we can mount for the remote file browser? Test: send `kdeconnect.sftp` with `startBrowsing` and try an SFTP connection with the returned credentials.
 - Does the phone report `isClearable` and `actions` for third-party apps like WhatsApp and Telegram? Test: trigger a notification on the phone and inspect the packet.
 - Is the notification `text` field populated for apps that mark their content sensitive? Test: send a WhatsApp message and check for the "Sensitive notification content hidden" case.
+
+## Closed questions
+
+- Does the phone accept a connection that carries `targetDeviceId` and `targetProtocolVersion` in the plaintext identity? Yes, the phone checks the target and refuses a connection meant for another device. The desktop sends both when it opens a connection. [V]
+- Does the phone send `subscriptionId` on this device? Not answered yet, the phone was paired and the SMS plugin was not reached.
+- Is the UDP identity broadcast enough on its own? No. It finds the phone, but the mDNS path is what carries the host name. Both are needed, because the phone's Bonjour registration goes stale while its broadcast does not. [V]

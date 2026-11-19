@@ -7,8 +7,8 @@ Research for OsxConnect. Done 2026-11-18.
 
 | Capability | API | Entitlement / Info.plist | Notes |
 | --- | --- | --- | --- |
-| Bonjour discovery | `NWBrowser` with `.bonjour(type: "_kdeconnect._udp", domain: "local.")` | `NSLocalNetworkUsageDescription` | Browse does not need `NSBonjourServices`, advertise does |
-| Bonjour advertise | `NWListener` with `service: .init(name: deviceId, type: "_kdeconnect._udp", domain: "local.", port: port)` | `NSBonjourServices = ["_kdeconnect._udp"]` | Instance name must be the device id |
+| Bonjour discovery | `DNSServiceBrowse` from `dns_sd` | `NSLocalNetworkUsageDescription` | Network.framework is stopped by the Local Network check, `dns_sd` is not |
+| Bonjour advertise | `DNSServiceRegister` from `dns_sd` | `NSBonjourServices = ["_kdeconnect._udp"]` | Instance name must be the device id |
 | TLS with client cert | `NWProtocolTLS.Options` plus `sec_protocol_options_set_local_identity` | none | Identity comes from the Keychain |
 | Peer cert pinning | `sec_protocol_options_set_verify_block` | none | Compare the peer cert fingerprint to the pinned one |
 | Self-signed peer | custom verify block | none | macOS will not trust a self-signed cert by default |
@@ -67,10 +67,60 @@ Patterns: a menu bar presence is expected from this category. A real window is t
 4. Use a custom `verify_block` for TLS. We pin the peer certificate fingerprint, and we separately check that the certificate CN equals the device id from the identity packet. The second check catches a swapped certificate even if the fingerprint store is somehow wrong. [V]
 5. Poll `NSPasteboard.general.changeCount` on macOS 26 and use the async `pasteboardItems` sequence where available. Polling alone can miss a copy and paste cycle inside half a second. [K]
 6. Use `UNUserNotificationCenter` for mirrored notifications, with `UNTextInputNotificationAction` for inline reply and a `removeDeliveredNotifications` call for dismissal sync. [V]
+7. Talk to mDNSResponder through the raw `dns_sd` API, not through Network.framework. Network.framework evaluates the Local Network privacy policy and refuses to send, while mDNSResponder keeps working. [V]
+8. Keep the credentials in the app's own folder, not in the login Keychain. An ad-hoc signature changes with every build, and the Keychain then asks for permission on every launch. [V]
+
+## What we learned the hard way
+
+### The Local Network prompt is answered by the running process
+
+macOS records the answer per signing identity in
+`/Library/Preferences/com.apple.networkextension.plist`. A denied record
+looks like this:
+
+```
+DenyMulticast = true
+MulticastPreferenceSet = false
+```
+
+The catch is that a running process keeps the policy it started with. When
+the user allows access while the app is already running, the app has to be
+restarted before the new policy applies. Until then, Network.framework
+fails with `si_destination_compare: send failed: Invalid argument`.
+
+Raw `dns_sd` is not affected by the denial, which is why the advertisement
+and the browse both go through it. [V]
+
+`Local Network` has no `tccutil` service, so `tccutil reset LocalNetwork`
+fails. The records have to be removed by hand in System Settings, or by
+deleting the plist as root. [V]
+
+### `DNSServiceResolve` does not answer on a dispatch queue
+
+On macOS 26, `DNSServiceResolve` never calls its callback when the
+reference is scheduled with `DNSServiceSetDispatchQueue`. The same call
+works through the legacy socket loop, and `dns-sd -L` resolves in an
+instant, so the daemon has the answer. The modern API that does work is
+`DNSServiceQueryRecord` with `rrType` 255, which returns the TXT record and
+the SRV record in one batch. [V]
+
+Two more things about the record query:
+
+- mDNSResponder does not answer a record query for a service the same client
+  registered. A test that wants to find its own advertisement has to
+  register it from another process. [V]
+- The SRV record holds the port and the host. The host is written as labels
+  with a length in front of each one, and the port is the third and fourth
+  bytes, big endian. [V]
+
+### The phone's Bonjour registration goes stale
+
+The phone's `_kdeconnect._udp` service keeps its PTR record but loses the
+SRV and TXT records, and sometimes the PTR as well. The service comes and
+goes while the phone stays reachable. The UDP identity broadcast on 1716
+does not go stale, so it is the path that keeps the app working. [V]
 
 ## Open questions
 
-- Does `NWBrowser` on macOS return the TXT record of a `_kdeconnect._udp` service, or must we resolve each result separately? Test: browse and print the TXT dictionary for the phone.
-- Does `NWListener` with a Bonjour service work on macOS 26 without the multicast entitlement when the app is not sandboxed? Test: advertise and browse from the phone's perspective.
 - Does a `UNTextInputNotificationAction` in a menu bar app deliver the reply to the app delegate, or does it need a window? Test: present one and click Reply.
 - What is the exact `sec_protocol_options_set_verify_block` signature on macOS 26 for a client that both presents an identity and verifies a peer? Test: write the prototype.

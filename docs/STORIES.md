@@ -39,7 +39,11 @@ UX:
 - Words: "Find Phone", "Looking for phones...", "No phone connected"
 - Access: the list is a standard list, arrow keys move, Return pairs,
   Escape closes the sheet
-Status: todo
+Status: done. Both paths were tested against the real phone. The mDNS
+service of the phone goes stale now and then, so the UDP broadcast on 1716
+is what keeps the app finding it. The test for the browser advertises from a
+separate process, because mDNSResponder does not answer a record query for a
+service the same client registered.
 
 ### S-002 Pair with the phone
 As the user, I choose the phone and approve it, so the two devices trust each
@@ -51,8 +55,8 @@ Acceptance:
   for the phone's reply.
 - [self] A reply with `pair: false` leaves the device unpaired and shows
   "Pairing was rejected on the phone".
-- [self] The peer's certificate is pinned in the Keychain on success, keyed
-  by device id.
+- [self] The peer's certificate is pinned in the app's own credential folder
+  on success, keyed by device id.
 - [unit] A certificate whose CN does not match the claimed device id is
   rejected and the connection is aborted.
 - [manual] The phone shows a pairing prompt, and accepting it pairs both
@@ -69,7 +73,11 @@ UX:
   phone", "Try Again", "Cancel"
 - Access: Escape cancels the sheet, Cancel cancels it, VoiceOver reads
   "Waiting for approval on your phone"
-Status: todo
+Status: done. Tested against the real phone. The phone showed the prompt,
+accepted it, and the certificate was pinned. The pinned certificate is kept
+in the app's own folder under Application Support, with the folder at 0700
+and the file at 0600, because the login Keychain asks for permission on
+every launch when the app is signed ad hoc.
 
 ### S-003 See the phone on the dashboard
 As the user, I open the dashboard and see whether my phone is connected.
@@ -94,7 +102,9 @@ UX:
 - Words: "Connected", "Connecting...", "Offline", "Last seen just now"
 - Access: the status is a text label, so VoiceOver reads it and the state is
   never conveyed by color alone
-Status: todo
+Status: done. Tested against the real phone. The card reads "Sample Phone",
+"Connected", "Last seen just now" and the battery percentage, and the
+accessibility tree shows the same.
 
 ### S-004 Keep the connection alive
 As the user, I leave the app running and it reconnects when the network
@@ -117,7 +127,16 @@ UX:
   "Connecting..."
 - Words: "Reconnecting...", "Last seen 2 minutes ago"
 - Access: status changes announce through VoiceOver without stealing focus
-Status: todo
+Status: in progress. The backoff, the keepalive settings and the durable
+record of a paired phone are done, and the paired phone came back on its
+own after the app was restarted. What is left is the test that walks out of
+range and back with the phone.
+
+The link to one phone is kept the way the phone keeps it: the connection
+whose handshake finished last. Both sides open a connection when they find
+each other, so there are two for a moment. Picking the wrong one makes
+each side close the connection the other one is using, and the link never
+settles.
 
 ### S-005 Show the phone's battery
 As the user, I see how much battery my phone has without picking it up.
@@ -140,7 +159,8 @@ UX:
 - Access: the pill carries a label and a value, so VoiceOver reads "Battery
   level, 82 percent", and the charging state is a glyph plus text, not
   color
-Status: todo
+Status: done. Tested against the real phone. The packet arrives over the
+live link and the card shows the percentage and the charging state.
 
 ---
 

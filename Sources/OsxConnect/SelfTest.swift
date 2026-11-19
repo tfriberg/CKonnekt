@@ -26,25 +26,137 @@ enum SelfTest {
         Task {
             try? await Task.sleep(for: .seconds(0.5))
             let context = model.container.mainContext
-            func items() -> [Item] { (try? context.fetch(FetchDescriptor<Item>())) ?? [] }
 
-            let before = items().count
-            model.addItem()
-            check("New Item adds one item", items().count == before + 1)
-            check("the new item is selected", model.selection != nil)
-
-            if let item = items().first(where: { $0.id == model.selection }) {
-                item.isStarred.toggle()
-                check("starring an item marks it starred", item.isStarred)
-                context.delete(item)
-                try? context.save()
-                check("deleting the item removes it", items().count == before)
-            }
-            check("titles are cleaned", ItemTitle.clean("  Buy   milk ") == "Buy milk")
+            checkRelativeTime()
+            checkDeviceList(model: model)
+            checkStoredDevice(context: context)
+            checkPairingSheet(model: model)
+            checkStoredConversations(context: context)
+            checkStoredItems(context: context)
 
             print(failures == 0 ? "SELFTEST PASS \(count) checks" : "SELFTEST FAIL \(failures) of \(count) checks")
             finish(code: failures == 0 ? 0 : 1)
         }
+    }
+
+    /// The words the app uses for how long ago something was.
+    private static func checkRelativeTime() {
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
+        check("a moment ago reads as just now",
+              RelativeTime.describe(now.addingTimeInterval(-30), now: now) == "just now")
+        check("one minute stays singular",
+              RelativeTime.describe(now.addingTimeInterval(-60), now: now) == "1 minute ago")
+        check("minutes are counted",
+              RelativeTime.describe(now.addingTimeInterval(-180), now: now) == "3 minutes ago")
+        check("hours are counted",
+              RelativeTime.describe(now.addingTimeInterval(-7200), now: now) == "2 hours ago")
+        check("a day is counted",
+              RelativeTime.describe(now.addingTimeInterval(-86_400), now: now) == "1 day ago")
+        check("no date reads as never",
+              RelativeTime.describe(nil, now: now) == "never")
+    }
+
+    /// The phone list the dashboard shows.
+    private static func checkDeviceList(model: AppModel) {
+        model.showSampleDevices([
+            LiveDevice(id: "zebra", name: "Zebra", status: .connected),
+            LiveDevice(id: "anna", name: "Sample Phone", status: .connected, isPaired: true),
+        ])
+        check("the paired phone comes first", model.primaryDevice?.name == "Sample Phone")
+        check("both phones are known", model.devices.count == 2)
+        check("the phones are sorted by name",
+              model.devices.map(\.name) == ["Sample Phone", "Zebra"])
+    }
+
+    /// The phone the store keeps.
+    private static func checkStoredDevice(context: ModelContext) {
+        let record = Device(deviceId: "stored-device-0000000000000000", name: "Stored Phone", type: "phone")
+        record.batteryPercent = 55
+        record.isReachable = true
+        context.insert(record)
+        try? context.save()
+
+        let stored = (try? context.fetch(FetchDescriptor<Device>())) ?? []
+        let found = stored.first { $0.deviceId == record.deviceId }
+        check("the phone is stored", found != nil)
+        check("the battery is stored", found?.batteryPercent == 55)
+        check("the phone is stored as reachable", found?.isReachable == true)
+
+        if let found { context.delete(found) }
+        try? context.save()
+    }
+
+    /// The sheet that pairs with a phone.
+    private static func checkPairingSheet(model: AppModel) {
+        model.pairing = PairingSheetState(deviceId: "pixel", name: "Sample Phone", phase: .waiting)
+        check("the pairing sheet shows the phone", model.pairing?.name == "Sample Phone")
+        check("the pairing sheet starts by waiting", model.pairing?.phase == .waiting)
+
+        model.pairing?.phase = .rejected
+        check("a rejected pairing is shown", model.pairing?.phase == .rejected)
+
+        model.pairing?.phase = .failed("Unable to pair with this phone.")
+        check("a failed pairing keeps its reason",
+              model.pairing?.phase == .failed("Unable to pair with this phone."))
+
+        model.pairing = nil
+        check("the pairing sheet closes", model.pairing == nil)
+    }
+
+    /// The conversations the store keeps.
+    private static func checkStoredConversations(context: ModelContext) {
+        let thread = MessageThread(threadId: "thread-1", address: "+1 202 555 0100", contactName: "Alex")
+        let message = Message(messageId: "message-1", body: "Hello there")
+        message.thread = thread
+        context.insert(message)
+        context.insert(thread)
+        try? context.save()
+
+        let threads = (try? context.fetch(FetchDescriptor<MessageThread>())) ?? []
+        let found = threads.first { $0.threadId == "thread-1" }
+        check("the conversation is stored", found != nil)
+        check("the message belongs to the conversation", found?.messages.first?.body == "Hello there")
+
+        if let found { context.delete(found) }
+        try? context.save()
+    }
+
+    /// The alerts, the clipboard, and the transfers the store keeps.
+    private static func checkStoredItems(context: ModelContext) {
+        let notification = PhoneNotification(
+            notificationId: "notification-1",
+            appName: "Signal",
+            title: "Alex",
+            text: "Bring the good bread"
+        )
+        notification.replyId = "reply-1"
+        notification.actionTitles = ["Mark as Read", "Reply"]
+        context.insert(notification)
+
+        let clipboard = ClipboardEntry(kind: "text", content: "See you at seven", source: "phone")
+        context.insert(clipboard)
+
+        let transfer = Transfer(transferId: "transfer-1", filename: "holiday-photo.jpg", direction: "toPhone")
+        transfer.bytesSent = 1024
+        transfer.state = "running"
+        context.insert(transfer)
+        try? context.save()
+
+        let notifications = (try? context.fetch(FetchDescriptor<PhoneNotification>())) ?? []
+        check("the alert is stored", notifications.first?.appName == "Signal")
+        check("the alert keeps its reply id", notifications.first?.replyId == "reply-1")
+
+        let clips = (try? context.fetch(FetchDescriptor<ClipboardEntry>())) ?? []
+        check("the clipboard entry is stored", clips.first?.content == "See you at seven")
+
+        let transfers = (try? context.fetch(FetchDescriptor<Transfer>())) ?? []
+        check("the transfer is stored", transfers.first?.filename == "holiday-photo.jpg")
+        check("the transfer keeps its progress", transfers.first?.bytesSent == 1024)
+
+        context.delete(notification)
+        context.delete(clipboard)
+        context.delete(transfer)
+        try? context.save()
     }
 
     private static func check(_ name: String, _ ok: Bool, _ detail: String = "") {

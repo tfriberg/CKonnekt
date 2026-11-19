@@ -6,15 +6,18 @@ struct ContentView: View {
     @Environment(\.openSettings) private var openSettings
 
     var body: some View {
+        @Bindable var model = model
         NavigationSplitView {
             sidebar
-        } content: {
-            ItemList(page: model.sidebar ?? .all)
-                .navigationSplitViewColumnWidth(min: 260, ideal: 320)
         } detail: {
-            ItemDetail()
+            page
+        }
+        .sheet(isPresented: $model.isFindPhonePresented) {
+            FindPhoneSheet()
+                .environment(model)
         }
         .task {
+            model.start()
             SeedData.insertIfRequested(into: model)
             SelfTest.runIfRequested(model: model)
             Snapshot.runIfRequested(model: model, openSettings: openSettings)
@@ -29,63 +32,65 @@ struct ContentView: View {
         }
         .navigationSplitViewColumnWidth(min: 180, ideal: 212)
     }
+
+    /// The page the sidebar has on it.
+    @ViewBuilder
+    private var page: some View {
+        switch model.sidebar ?? .dashboard {
+        case .dashboard:
+            DashboardView()
+        case .messages:
+            PlaceholderPage(
+                title: "Messages",
+                symbol: "bubble.left.and.bubble.right",
+                message: "Messages will appear here when received"
+            )
+        case .calls:
+            PlaceholderPage(
+                title: "Calls",
+                symbol: "phone.down",
+                message: "Call history will appear here"
+            )
+        case .notifications:
+            PlaceholderPage(
+                title: "Notifications",
+                symbol: "bell",
+                message: "Notifications will appear here when received"
+            )
+        case .clipboard:
+            PlaceholderPage(
+                title: "Clipboard",
+                symbol: "doc.on.clipboard",
+                message: "Clipboard history will appear here"
+            )
+        case .files:
+            PlaceholderPage(
+                title: "Files",
+                symbol: "folder",
+                message: "Transfers will appear here"
+            )
+        case .contacts:
+            PlaceholderPage(
+                title: "Contacts",
+                symbol: "person.crop.circle",
+                message: "Contacts will appear here"
+            )
+        }
+    }
 }
 
-struct ItemList: View {
-    @Environment(AppModel.self) private var model
-    @Environment(\.modelContext) private var context
-    @Query(sort: \Item.createdAt, order: .reverse) private var items: [Item]
-    let page: SidebarItem
-
-    private var visible: [Item] {
-        page == .starred ? items.filter(\.isStarred) : items
-    }
+/// A page that has no data to show yet.
+struct PlaceholderPage: View {
+    let title: String
+    let symbol: String
+    let message: String
 
     var body: some View {
-        @Bindable var model = model
-        List(visible, selection: $model.selection) { item in
-            Label(item.title, systemImage: item.isStarred ? "star.fill" : "circle")
-                .tag(item.id)
-                .contextMenu {
-                    Button("Delete", role: .destructive) { context.delete(item) }
-                }
+        ContentUnavailableView {
+            Label(title, systemImage: symbol)
+        } description: {
+            Text(message)
         }
-        .overlay {
-            if visible.isEmpty {
-                ContentUnavailableView(
-                    "No Items",
-                    systemImage: page.symbol,
-                    description: Text("Press Command-N to add one.")
-                )
-            }
-        }
-        .navigationTitle(page.title)
-        .toolbar {
-            ToolbarItem {
-                Button("New Item", systemImage: "plus") { model.addItem() }
-                    .help("Add an item (Command-N)")
-            }
-        }
-    }
-}
-
-struct ItemDetail: View {
-    @Environment(AppModel.self) private var model
-    @Query private var items: [Item]
-
-    var body: some View {
-        if let item = items.first(where: { $0.id == model.selection }) {
-            @Bindable var item = item
-            Form {
-                TextField("Title", text: $item.title)
-                Toggle("Starred", isOn: $item.isStarred)
-                TextField("Notes", text: $item.notes, axis: .vertical)
-                    .lineLimit(4...)
-            }
-            .formStyle(.grouped)
-            } else {
-            ContentUnavailableView("No Selection", systemImage: "sidebar.right")
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                }
+        .navigationTitle(title)
     }
 }

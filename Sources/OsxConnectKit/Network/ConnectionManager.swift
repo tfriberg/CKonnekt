@@ -97,6 +97,8 @@ public final class ConnectionManager: @unchecked Sendable {
         case pairingFinished(deviceId: String, result: PairingResult)
         /// A packet arrived from a phone.
         case packet(deviceId: String, packet: NetworkPacket)
+        /// The search for phones on the network failed.
+        case discoveryFailed(LinkError)
         /// Something went wrong.
         case failure(LinkError)
     }
@@ -104,8 +106,17 @@ public final class ConnectionManager: @unchecked Sendable {
     /// One phone, and the work around it.
     private final class Peer {
         var device: Device
+        /// The link the phone and this Mac talk over.
         var link: PeerLink?
+        /// A link that was opened but has not identified itself yet.
+        ///
+        /// The phone may open a connection to this Mac at the same time as
+        /// this Mac opens one to the phone. The link waits here until the
+        /// phone has said who it is, so the two can be told apart.
+        var pendingLink: PeerLink?
         var pairing = Pairing()
+        /// A pairing request that is waiting for the link to come up.
+        var pendingPairPacket: NetworkPacket?
         /// How many times the link has been retried.
         var attempt = 0
         /// The task that waits before the next try.
@@ -288,7 +299,7 @@ public final class ConnectionManager: @unchecked Sendable {
     /// The phone shows a prompt. The answer comes back as a pairing packet.
     public func pair(with deviceId: String) {
         let peer = lock.withLock { peers[deviceId] }
-        guard let peer, let link = peer.link else {
+        guard let peer else {
             onEvent(.pairingFinished(deviceId: deviceId, result: .failed(
                 "The phone is not connected."
             )))
@@ -296,7 +307,14 @@ public final class ConnectionManager: @unchecked Sendable {
         }
 
         let packet = lock.withLock { peer.pairing.startRequesting() }
-        link.send(packet)
+
+        // The phone may still be connecting. The request goes out as soon as
+        // the link is ready to carry it.
+        if peer.link?.state == .ready {
+            peer.link?.send(packet)
+        } else {
+            lock.withLock { peer.pendingPairPacket = packet }
+        }
 
         // The phone does not answer forever.
         let timeout = Task { [weak self] in
@@ -350,9 +368,18 @@ public final class ConnectionManager: @unchecked Sendable {
     }
 
     /// Sends a packet to a phone.
+    ///
+    /// The packet is dropped when the link is not ready. A link that is still
+    /// handshaking would put the bytes on the wire in the clear.
     public func send(_ packet: NetworkPacket, to deviceId: String) {
         let peer = lock.withLock { peers[deviceId] }
-        peer?.link?.send(packet)
+        guard let link = peer?.link, link.state == .ready else { return }
+        link.send(packet)
+    }
+
+    /// Makes the phone ring, so it can be found in the room.
+    public func ring(deviceId: String) {
+        send(NetworkPacket(type: .findMyPhone), to: deviceId)
     }
 
     // MARK: - Events from the network
@@ -364,9 +391,12 @@ public final class ConnectionManager: @unchecked Sendable {
         case .link(let link, let deviceId):
             // The phone opened the connection to us. We learn its id from
             // the identity packet it sends. When we opened the connection,
-            // the id is already known, so the link is recorded right away.
+            // the id is already known, but the link is not the one we talk
+            // over until the phone has said who it is. It waits as the
+            // pending link, because the phone may open a connection to us at
+            // the same time.
             guard let deviceId else { return }
-            lock.withLock { peers[deviceId]?.link = link }
+            lock.withLock { peers[deviceId]?.pendingLink = link }
         case .linkEvent(let link, let linkEvent):
             handle(linkEvent: linkEvent, on: link)
         case .failure(let error):
@@ -381,7 +411,7 @@ public final class ConnectionManager: @unchecked Sendable {
         case .lost(let id):
             deviceLost(id)
         case .failure(let error):
-            onEvent(.failure(error))
+            onEvent(.discoveryFailed(error))
         }
     }
 
@@ -390,7 +420,7 @@ public final class ConnectionManager: @unchecked Sendable {
         case .found(let device):
             deviceFound(device)
         case .failure(let error):
-            onEvent(.failure(error))
+            onEvent(.discoveryFailed(error))
         }
     }
 
@@ -444,9 +474,11 @@ public final class ConnectionManager: @unchecked Sendable {
     /// A phone left the network.
     private func deviceLost(_ id: String) {
         // The phone may still be reachable over the other path, so the link
-        // decides. Here we only forget the address.
+        // decides. A live link keeps its address, because the link is what
+        // the phone talks over. Only an idle phone forgets where it was.
         lock.withLock {
             guard let peer = peers[id] else { return }
+            guard peer.link == nil else { return }
             peer.device.host = ""
         }
         publishDevices()
@@ -469,8 +501,11 @@ public final class ConnectionManager: @unchecked Sendable {
                     port: found.port,
                     deviceId: found.id
                 )
+                // The link is not the one we talk to until the phone has
+                // told us who it is. Until then it waits, because the phone
+                // may open a connection to us at the same time.
                 self.lock.withLock {
-                    self.peers[found.id]?.link = link
+                    self.peers[found.id]?.pendingLink = link
                 }
             } catch {
                 self.lock.withLock {
@@ -485,11 +520,48 @@ public final class ConnectionManager: @unchecked Sendable {
 
     /// The phone told us who it is.
     private func identityArrived(_ identity: DeviceIdentity, on link: PeerLink) {
+        // The phone may have opened a connection to us while we were opening
+        // one to it. The phone keeps the connection whose identity arrived
+        // last, and our identity goes out right after our handshake is done.
+        // The connection whose handshake finished last is therefore the one
+        // the phone keeps, and it is the one this side keeps too. Both sides
+        // end up on the same connection, and the other one is closed.
+        var stale: PeerLink?
+        var kept: PeerLink?
         lock.withLock {
-            guard let peer = peers[identity.id] else {
+            if let peer = peers[identity.id] {
+                if peer.pendingLink === link {
+                    peer.pendingLink = nil
+                }
+
+                if let current = peer.link, current !== link {
+                    if LinkChoice.replaces(
+                        current: current.handshakeCompletedAt,
+                        newcomer: link.handshakeCompletedAt
+                    ) {
+                        stale = current
+                        kept = link
+                        peer.link = link
+                    } else {
+                        // The connection we already talk over is the newer
+                        // one, so the phone is on it as well.
+                        stale = link
+                        kept = current
+                    }
+                } else {
+                    kept = link
+                    peer.link = link
+                }
+
+                peer.device.name = identity.name
+                peer.device.type = identity.type.rawValue
+                peer.device.status = .connected
+                peer.device.lastSeen = Date()
+                peer.device.isPaired = certificateStore.pinnedCertificate(for: identity.id) != nil
+            } else {
                 // A phone we did not find yet, for example one that connected
                 // to us on its own.
-                peers[identity.id] = Peer(device: Device(
+                let device = Device(
                     id: identity.id,
                     name: identity.name,
                     type: identity.type.rawValue,
@@ -497,42 +569,75 @@ public final class ConnectionManager: @unchecked Sendable {
                     status: .connected,
                     isPaired: certificateStore.pinnedCertificate(for: identity.id) != nil,
                     lastSeen: Date()
-                ))
-                return
+                )
+                let peer = Peer(device: device)
+                peer.link = link
+                kept = link
+                peers[identity.id] = peer
             }
-            peer.link = link
-            peer.device.name = identity.name
-            peer.device.type = identity.type.rawValue
-            peer.device.status = .connected
-            peer.device.lastSeen = Date()
-            peer.device.isPaired = certificateStore.pinnedCertificate(for: identity.id) != nil
-            peer.attempt = 0
+            peers[identity.id]?.attempt = 0
         }
         publishDevices()
+
+        // The connection that was not kept is closed now that the one that
+        // is kept is in place. The phone does the same on its side.
+        DebugLog.write(
+            "[OsxConnect] identity for \(identity.id): kept \(Self.describe(kept)) closing \(Self.describe(stale))"
+        )
+        stale?.close()
+    }
+
+    /// A short description of a link, for the debug log.
+    private static func describe(_ link: PeerLink?) -> String {
+        guard let link else { return "none" }
+        let role = link.role == .initiator ? "out" : "in"
+        return "\(role)@\(link.remoteHost ?? "?")"
     }
 
     /// The link changed state.
     private func handle(state: PeerLink.State, on link: PeerLink) {
+        DebugLog.write(
+            "[OsxConnect] link \(link.deviceId ?? "?") \(Self.describe(link)) state: \(state)"
+        )
         switch state {
         case .ready:
-            break
+            // The link can carry packets now. A pairing request that was
+            // waiting for it goes out.
+            guard let id = owner(of: link) else { return }
+            flushPendingPairRequest(deviceId: id)
         case .failed(let error):
             guard let id = owner(of: link) else { return }
-            lock.withLock {
-                guard let peer = peers[id] else { return }
+            // A link that never became the one we talk to does not change
+            // anything. The phone may have opened a connection to us while
+            // we were opening one to it, and the spare one failing must not
+            // take the working one down.
+            let isEstablished = lock.withLock { () -> Bool in
+                guard let peer = peers[id] else { return false }
+                if peer.pendingLink === link {
+                    peer.pendingLink = nil
+                }
+                guard peer.link === link else { return false }
                 peer.device.status = .offline
                 peer.device.lastSeen = peer.device.lastSeen ?? Date()
+                return true
             }
+            guard isEstablished else { return }
             publishDevices()
             if error != .closed { onEvent(.failure(error)) }
             scheduleRetry(for: id)
         case .closed:
             guard let id = owner(of: link) else { return }
-            lock.withLock {
-                guard let peer = peers[id] else { return }
+            let isEstablished = lock.withLock { () -> Bool in
+                guard let peer = peers[id] else { return false }
+                if peer.pendingLink === link {
+                    peer.pendingLink = nil
+                }
+                guard peer.link === link else { return false }
                 peer.device.status = .offline
                 peer.link = nil
+                return true
             }
+            guard isEstablished else { return }
             publishDevices()
             scheduleRetry(for: id)
         case .connecting, .handshaking:
@@ -543,6 +648,7 @@ public final class ConnectionManager: @unchecked Sendable {
     /// A packet arrived from a phone.
     private func packetArrived(_ packet: NetworkPacket, on link: PeerLink) {
         guard let id = owner(of: link) else { return }
+        DebugLog.write("[OsxConnect] packet from \(id): \(packet.type) \(packet.body)")
 
         if packet.type == NetworkPacket.PacketType.pair.rawValue {
             handle(pairPacket: packet, from: id)
@@ -604,6 +710,19 @@ public final class ConnectionManager: @unchecked Sendable {
         publishDevices()
     }
 
+    /// Sends the pairing request that was waiting for the link.
+    private func flushPendingPairRequest(deviceId: String) {
+        let peer = lock.withLock { peers[deviceId] }
+        guard let peer else { return }
+        let packet = lock.withLock { () -> NetworkPacket? in
+            let packet = peer.pendingPairPacket
+            peer.pendingPairPacket = nil
+            return packet
+        }
+        guard let packet, let link = peer.link, link.state == .ready else { return }
+        link.send(packet)
+    }
+
     /// The phone did not answer the pairing request in time.
     private func pairingTimedOut(deviceId: String) {
         let peer = lock.withLock { peers[deviceId] }
@@ -661,7 +780,7 @@ public final class ConnectionManager: @unchecked Sendable {
     /// The device id a link belongs to.
     private func owner(of link: PeerLink) -> String? {
         lock.withLock {
-            peers.values.first { $0.link === link }?.device.id
+            peers.values.first { $0.link === link || $0.pendingLink === link }?.device.id
         }
     }
 

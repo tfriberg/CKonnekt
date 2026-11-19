@@ -1,3 +1,5 @@
+import Foundation
+import OsxConnectKit
 import SwiftUI
 
 /// The Settings window (Command-Comma). One tab per topic, at most about
@@ -54,11 +56,26 @@ enum SettingsTab: String, CaseIterable, Identifiable {
 }
 
 struct GeneralSettings: View {
-    @AppStorage("confirmDelete") private var confirmDelete = true
+    @Environment(AppModel.self) private var model
 
     var body: some View {
-        Section("Items") {
-            Toggle("Ask before deleting items", isOn: $confirmDelete)
+        Section("This Mac") {
+            LabeledContent("Name", value: Host.current().localizedName ?? "Mac")
+            LabeledContent("Protocol version", value: "\(NetworkPacket.protocolVersion)")
+            if let device = model.primaryDevice {
+                LabeledContent("Phone", value: device.name)
+                LabeledContent("Phone status", value: status(device))
+            }
+        }
+    }
+
+    /// The state of the link to the phone, in the words the dashboard uses.
+    private func status(_ device: LiveDevice) -> String {
+        switch device.status {
+        case .connected: "Connected"
+        case .connecting: "Connecting..."
+        case .discovered: "Connecting..."
+        case .offline: "Offline"
         }
     }
 }

@@ -205,6 +205,10 @@ public final class UdpDiscovery: @unchecked Sendable {
               device.id != ownDeviceId
         else { return }
 
+        DebugLog.write(
+            "[OsxConnect] udp identity from \(device.id) at \(address.ipAddress ?? "?")"
+        )
+
         // The phone has to speak the protocol version this app speaks.
         guard device.protocolVersion >= NetworkPacket.protocolVersion else { return }
 

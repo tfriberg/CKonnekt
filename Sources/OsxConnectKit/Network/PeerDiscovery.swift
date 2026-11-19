@@ -1,11 +1,16 @@
 import Foundation
-import Network
+import OsxConnectDNS
 
 /// Finds the phones on the local network.
 ///
-/// Two paths lead to the same place. Bonjour is the primary one, because it
-/// carries the device id, name and kind. A UDP identity packet on port 1716
-/// is the fallback, for the networks where multicast does not get through.
+/// The search goes through the Bonjour API directly. The app advertises
+/// itself the same way, so one API does both halves of the job. It also
+/// keeps working on a Mac where the local network privacy check has not been
+/// answered, which is where a Network framework browse stops before it sends
+/// a query.
+///
+/// A UDP identity packet on port 1716 is the fallback, for the networks where
+/// multicast does not get through. That one lives in `UdpDiscovery`.
 public final class PeerDiscovery: @unchecked Sendable {
     /// Something the discovery reports.
     public enum Event: Sendable {
@@ -19,13 +24,10 @@ public final class PeerDiscovery: @unchecked Sendable {
 
     private let ownDeviceId: String
     private let onEvent: @Sendable (Event) -> Void
-    private let queue = DispatchQueue(label: "com.ckonnekt.osxconnect.discovery")
 
     private let lock = NSLock()
-    private var browser: NWBrowser?
-    private var resolvers: [String: NWConnection] = [:]
+    private var browse: OpaquePointer?
     private var known: [String: DiscoveredDevice] = [:]
-    private var udpListener: NWConnection?
 
     public init(
         ownDeviceId: String,
@@ -35,136 +37,94 @@ public final class PeerDiscovery: @unchecked Sendable {
         self.onEvent = onEvent
     }
 
-    // MARK: - Bonjour
+    // MARK: - Lifecycle
 
     /// Starts looking for phones.
     public func start() {
-        let parameters = NWParameters()
-        parameters.includePeerToPeer = false
-
-        let browser = NWBrowser(
-            for: .bonjourWithTXTRecord(
-                type: LanProtocol.serviceType,
-                domain: LanProtocol.domain
-            ),
-            using: parameters
+        DebugLog.write("[OsxConnect] browse starts for \(LanProtocol.serviceType)")
+        let context = Unmanaged.passUnretained(self).toOpaque()
+        let browse = OsxConnectDNSBrowseServices(
+            LanProtocol.serviceType,
+            LanProtocol.domain,
+            context,
+            { context, event, name, host, port, txt, txtLength in
+                guard let context else { return }
+                let discovery = Unmanaged<PeerDiscovery>.fromOpaque(context)
+                    .takeUnretainedValue()
+                discovery.serviceFound(
+                    event: event,
+                    name: name.map { String(cString: $0) },
+                    host: host.map { String(cString: $0) },
+                    port: port,
+                    txt: txt,
+                    txtLength: txtLength
+                )
+            },
+            { _, error in
+                DebugLog.write("[OsxConnect] browse error: \(error)")
+            }
         )
 
-        browser.stateUpdateHandler = { [weak self] state in
-            guard let self else { return }
-            switch state {
-            case .failed(let error):
-                self.onEvent(.failure(.transport(error.localizedDescription)))
-            case .ready:
-                self.resolveAll(browser.browseResults)
-            default:
-                break
-            }
+        guard let browse else {
+            onEvent(.failure(.transport("The search for phones could not be started.")))
+            return
         }
-
-        browser.browseResultsChangedHandler = { [weak self] results, changes in
-            guard let self else { return }
-            for change in changes {
-                switch change {
-                case .added(let result):
-                    self.resolve(result)
-                case .removed(let result):
-                    self.forget(result)
-                case .changed(_, let new, _):
-                    self.resolve(new)
-                case .identical:
-                    break
-                @unknown default:
-                    break
-                }
-            }
-            _ = results
-        }
-
-        lock.withLock { self.browser = browser }
-        browser.start(queue: queue)
+        lock.withLock { self.browse = browse }
     }
 
     /// Stops looking for phones.
     public func stop() {
-        let (browser, resolvers, listener) = lock.withLock { () -> (NWBrowser?, [String: NWConnection], NWConnection?) in
-            let browser = self.browser
-            let resolvers = self.resolvers
-            let listener = self.udpListener
-            self.browser = nil
-            self.resolvers = [:]
-            self.udpListener = nil
+        let browse = lock.withLock { () -> OpaquePointer? in
+            let browse = self.browse
+            self.browse = nil
             self.known = [:]
-            return (browser, resolvers, listener)
+            return browse
         }
-        browser?.cancel()
-        for resolver in resolvers.values { resolver.cancel() }
-        listener?.cancel()
+        guard let browse else { return }
+        OsxConnectDNSBrowseStop(browse)
     }
 
-    /// Turns a browse result into a device with an address.
+    // MARK: - What the browse found
+
+    /// Handles one service from the browse.
     ///
-    /// The browse result carries the name and the TXT record, but not the
-    /// address. A throwaway datagram connection resolves the service, which
-    /// gives the address and the port, and then goes away.
-    private func resolve(_ result: NWBrowser.Result) {
-        guard case .service(let name, _, _, _) = result.endpoint else { return }
-        guard name != ownDeviceId else { return }
-
-        guard lock.withLock({ resolvers[name] == nil }) else { return }
-
-        let resolver = NWConnection(to: result.endpoint, using: .udp)
-        resolver.stateUpdateHandler = { [weak self] state in
-            guard let self else { return }
-            switch state {
-            case .ready:
-                self.finishResolve(name: name, result: result, resolver: resolver)
-            case .failed(let error):
-                self.onEvent(.failure(.transport(error.localizedDescription)))
-                self.dropResolver(name: name)
-            default:
-                break
-            }
-        }
-        lock.withLock { resolvers[name] = resolver }
-        resolver.start(queue: queue)
-    }
-
-    /// Resolves every result the browser knows about.
-    private func resolveAll(_ results: Set<NWBrowser.Result>) {
-        for result in results { resolve(result) }
-    }
-
-    /// Reads the address out of a resolved connection.
-    private func finishResolve(
-        name: String,
-        result: NWBrowser.Result,
-        resolver: NWConnection
+    /// The callbacks come from the Bonjour queue, so the state is behind a
+    /// lock and the findings are handed on.
+    private func serviceFound(
+        event: Int32,
+        name: String?,
+        host: String?,
+        port: UInt16,
+        txt: UnsafePointer<UInt8>?,
+        txtLength: UInt16
     ) {
-        defer { dropResolver(name: name) }
+        guard let name else { return }
 
-        guard case .hostPort(let host, let port) = resolver.currentPath?.remoteEndpoint else {
+        if event == OsxConnectDNSBrowseRemoved.rawValue {
+            // The service went away.
+            let wasKnown = lock.withLock { () -> Bool in
+                known.removeValue(forKey: name) != nil
+            }
+            if wasKnown {
+                onEvent(.lost(id: name))
+            }
             return
         }
-        guard let address = Self.address(of: host) else { return }
+
+        guard name != ownDeviceId else { return }
 
         // The TXT record holds the details. A record without a protocol
         // version means an old device, which is reported as version zero.
-        var txt: [String: String] = [:]
-        if case .bonjour(let record) = result.metadata {
-            for entry in record.dictionary {
-                txt[entry.key] = entry.value
-            }
-        }
+        let entries = Self.parseTXTRecord(bytes: txt, length: txtLength)
+        let details = LanProtocol.TXTRecord(txtRecord: entries)
 
-        let details = LanProtocol.TXTRecord(txtRecord: txt)
         let device = DiscoveredDevice(
             id: details?.id ?? name,
             name: details?.name ?? name,
             type: details?.type ?? "unknown",
             protocolVersion: details?.protocolVersion ?? 0,
-            host: address,
-            port: port.rawValue
+            host: host ?? "",
+            port: port
         )
 
         let isNew = lock.withLock { () -> Bool in
@@ -173,45 +133,37 @@ public final class PeerDiscovery: @unchecked Sendable {
             return isNew
         }
         if isNew {
+            DebugLog.write(
+                "[OsxConnect] found \(device.id) \(device.name) at \(device.host):\(device.port)"
+            )
             onEvent(.found(device))
         }
     }
 
-    /// Forgets a phone that left the network.
-    private func forget(_ result: NWBrowser.Result) {
-        guard case .service(let name, _, _, _) = result.endpoint else { return }
-        dropResolver(name: name)
-        let wasKnown = lock.withLock { () -> Bool in
-            let wasKnown = known.removeValue(forKey: name) != nil
-            return wasKnown
-        }
-        if wasKnown {
-            onEvent(.lost(id: name))
-        }
-    }
-
-    private func dropResolver(name: String) {
-        let resolver = lock.withLock { () -> NWConnection? in
-            let resolver = resolvers.removeValue(forKey: name)
-            return resolver
-        }
-        resolver?.cancel()
-    }
-
-    /// The address of a resolved service, as text.
+    /// Reads the TXT record.
     ///
-    /// IPv4 comes first, because that is what the other KDE Connect apps
-    /// prefer on a local network.
-    private static func address(of host: NWEndpoint.Host) -> String? {
-        switch host {
-        case .ipv4(let address):
-            return address.debugDescription
-        case .ipv6(let address):
-            return address.debugDescription
-        case .name(let name, _):
-            return name
-        @unknown default:
-            return nil
+    /// The record is a list of entries. Each entry starts with a length byte,
+    /// and the bytes after it are `key=value`.
+    private static func parseTXTRecord(
+        bytes: UnsafePointer<UInt8>?,
+        length: UInt16
+    ) -> [String: String] {
+        guard let bytes, length > 0 else { return [:] }
+        var entries: [String: String] = [:]
+        var index = 0
+        let count = Int(length)
+        while index < count {
+            let size = Int(bytes[index])
+            index += 1
+            guard size > 0, index + size <= count else { break }
+            let slice = UnsafeBufferPointer(start: bytes + index, count: size)
+            index += size
+            let text = String(decoding: slice, as: UTF8.self)
+            guard let separator = text.firstIndex(of: "=") else { continue }
+            let key = String(text[text.startIndex..<separator])
+            let value = String(text[text.index(after: separator)...])
+            entries[key] = value
         }
+        return entries
     }
 }

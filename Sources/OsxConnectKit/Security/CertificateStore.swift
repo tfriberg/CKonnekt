@@ -7,6 +7,12 @@ import Security
 /// The phone pins the certificate it sees when pairing and refuses a device
 /// that later shows a different one. The same rule applies here: a peer's
 /// certificate is remembered by device id and compared byte for byte.
+///
+/// The files live in the app's own folder under Application Support, with
+/// owner-only permissions. The login keychain was the first choice, but an
+/// item there asks the user for permission every time the app is rebuilt,
+/// because an ad hoc signature changes with every build. A file that only
+/// the user can read never asks anything.
 public final class CertificateStore: @unchecked Sendable {
     /// This Mac's own identity.
     public struct HostIdentity: Sendable {
@@ -33,30 +39,37 @@ public final class CertificateStore: @unchecked Sendable {
         }
     }
 
-    /// The keychain service the app's items live under.
-    private static let service = "com.ckonnekt.osxconnect"
-    /// The account name for the host identity.
-    private static let hostAccount = "host-identity"
-    /// The label for our own certificate in the keychain.
-    public static let hostCertificateLabel = "OsxConnect Host Certificate"
-    /// The label for a peer's pinned certificate in the keychain.
-    public static func peerLabel(deviceId: String) -> String {
-        "OsxConnect Peer \(deviceId)"
+    /// The folder the credentials live in.
+    ///
+    /// It is `~/Library/Application Support/OsxConnect/credentials`.
+    public static func defaultDirectory() -> URL {
+        URL.applicationSupportDirectory
+            .appending(path: "OsxConnect", directoryHint: .isDirectory)
+            .appending(path: "credentials", directoryHint: .isDirectory)
     }
+
+    /// The name of the file that holds this Mac's own identity.
+    private static let identityFile = "identity.json"
+    /// The name of the folder that holds the pinned certificates.
+    private static let peersFolder = "peers"
 
     private let lock = NSLock()
     private var cachedHostIdentity: HostIdentity?
     private var cachedPeerCertificates: [String: Data] = [:]
+    private let directory: URL
 
     /// The shared store.
     public static let shared = CertificateStore()
 
-    public init() {}
+    /// - Parameter directory: Where the credentials are kept. The tests
+    ///   point this at a folder of their own.
+    public init(directory: URL = CertificateStore.defaultDirectory()) {
+        self.directory = directory
+    }
 
     /// This Mac's own identity, generated on first use.
     ///
-    /// The identity stays in the keychain between launches, so the phone
-    /// keeps recognising us.
+    /// The identity stays between launches, so the phone keeps recognising us.
     public func hostIdentity() throws -> HostIdentity {
         lock.lock()
         defer { lock.unlock() }
@@ -80,7 +93,7 @@ public final class CertificateStore: @unchecked Sendable {
         defer { lock.unlock() }
         if let cached = cachedPeerCertificates[deviceId] { return cached }
         guard let loaded = loadPinnedCertificate(deviceId: deviceId) else { return nil }
-        // Keep it, so the keychain is only asked once per device.
+        // Keep it, so the file is only read once per device.
         cachedPeerCertificates[deviceId] = loaded
         return loaded
     }
@@ -108,11 +121,7 @@ public final class CertificateStore: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         cachedPeerCertificates[deviceId] = nil
-        let query: [CFString: Any] = [
-            kSecClass: kSecClassCertificate,
-            kSecAttrLabel: Self.peerLabel(deviceId: deviceId),
-        ]
-        SecItemDelete(query as CFDictionary)
+        try? FileManager.default.removeItem(at: peerFile(deviceId))
     }
 
     // MARK: - Building the host identity
@@ -135,7 +144,7 @@ public final class CertificateStore: @unchecked Sendable {
         return host
     }
 
-    // MARK: - Keychain
+    // MARK: - The files
 
     /// The stored form of the host identity.
     private struct StoredIdentity: Codable {
@@ -145,17 +154,20 @@ public final class CertificateStore: @unchecked Sendable {
         let privateKey: String
     }
 
+    /// The file that holds this Mac's identity.
+    private var identityFile: URL {
+        directory.appending(path: Self.identityFile)
+    }
+
+    /// The file that holds the certificate of one peer.
+    private func peerFile(_ deviceId: String) -> URL {
+        directory
+            .appending(path: Self.peersFolder, directoryHint: .isDirectory)
+            .appending(path: "\(deviceId).der")
+    }
+
     private func loadHostIdentity() -> HostIdentity? {
-        let query: [CFString: Any] = [
-            kSecClass: kSecClassGenericPassword,
-            kSecAttrService: Self.service,
-            kSecAttrAccount: Self.hostAccount,
-            kSecReturnData: true,
-            kSecMatchLimit: kSecMatchLimitOne,
-        ]
-        var item: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess,
-              let data = item as? Data,
+        guard let data = try? Data(contentsOf: identityFile),
               let stored = try? JSONDecoder().decode(StoredIdentity.self, from: data),
               stored.version == 1,
               let certificateData = Data(base64Encoded: stored.certificate),
@@ -179,61 +191,37 @@ public final class CertificateStore: @unchecked Sendable {
             privateKey: identity.privateKey.rawRepresentation.base64EncodedString()
         )
         let data = try JSONEncoder().encode(stored)
-
-        let query: [CFString: Any] = [
-            kSecClass: kSecClassGenericPassword,
-            kSecAttrService: Self.service,
-            kSecAttrAccount: Self.hostAccount,
-        ]
-        let attributes: [CFString: Any] = [
-            kSecValueData: data,
-            kSecAttrAccessible: kSecAttrAccessibleAfterFirstUnlock,
-        ]
-
-        let updateStatus = SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
-        if updateStatus == errSecSuccess { return }
-        guard updateStatus == errSecItemNotFound else {
-            throw CertificateError.keychainFailure(status: updateStatus)
-        }
-
-        var add = query
-        add.merge(attributes) { _, new in new }
-        let addStatus = SecItemAdd(add as CFDictionary, nil)
-        guard addStatus == errSecSuccess else {
-            throw CertificateError.keychainFailure(status: addStatus)
-        }
+        try write(data, to: identityFile)
     }
 
     private func loadPinnedCertificate(deviceId: String) -> Data? {
-        let query: [CFString: Any] = [
-            kSecClass: kSecClassCertificate,
-            kSecAttrLabel: Self.peerLabel(deviceId: deviceId),
-            kSecReturnRef: true,
-            kSecMatchLimit: kSecMatchLimitOne,
-        ]
-        var item: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess,
-              let item,
-              CFGetTypeID(item) == SecCertificateGetTypeID()
-        else { return nil }
-        let certificate = unsafeDowncast(item, to: SecCertificate.self)
-        return SecCertificateCopyData(certificate) as Data
+        try? Data(contentsOf: peerFile(deviceId))
     }
 
-    private func savePinnedCertificate(_ certificateData: Data, deviceId: String) throws {
-        guard let certificate = SecCertificateCreateWithData(nil, certificateData as CFData) else {
-            throw CertificateError.certificateNotUsable
-        }
-        let add: [CFString: Any] = [
-            kSecClass: kSecClassCertificate,
-            kSecAttrLabel: Self.peerLabel(deviceId: deviceId),
-            kSecValueRef: certificate,
-        ]
-        SecItemDelete(add as CFDictionary)
-        let status = SecItemAdd(add as CFDictionary, nil)
-        guard status == errSecSuccess else {
-            throw CertificateError.keychainFailure(status: status)
-        }
+    private func savePinnedCertificate(_ certificate: Data, deviceId: String) throws {
+        try write(certificate, to: peerFile(deviceId))
+    }
+
+    /// Writes a file that only the user can read.
+    ///
+    /// The write goes to a temporary file first and is then moved into place,
+    /// so a crash halfway through never leaves half an identity behind.
+    private func write(_ data: Data, to url: URL) throws {
+        let folder = url.deletingLastPathComponent()
+        try FileManager.default.createDirectory(
+            at: folder,
+            withIntermediateDirectories: true
+        )
+        // The folder holds the private key, so only the user may read it.
+        // The attributes are set every time, because a folder that already
+        // exists keeps the permissions it was made with.
+        try FileManager.default.setAttributes(
+            [.posixPermissions: 0o700],
+            ofItemAtPath: folder.path
+        )
+
+        try data.write(to: url, options: .atomic)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
     }
 }
 
@@ -241,8 +229,8 @@ public final class CertificateStore: @unchecked Sendable {
 public enum CertificateError: LocalizedError {
     /// The certificate could not be made usable.
     case certificateNotUsable
-    /// The keychain refused an item.
-    case keychainFailure(status: OSStatus)
+    /// The credentials could not be written.
+    case storageFailure(String)
     /// A paired device showed a different certificate than before.
     case certificateChanged(deviceId: String)
 
@@ -250,8 +238,8 @@ public enum CertificateError: LocalizedError {
         switch self {
         case .certificateNotUsable:
             "The certificate could not be created."
-        case .keychainFailure(let status):
-            "The keychain refused the certificate (status \(status))."
+        case .storageFailure(let reason):
+            "The certificate could not be saved: \(reason)"
         case .certificateChanged:
             "This device showed a different certificate than before."
         }

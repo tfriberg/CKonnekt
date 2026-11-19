@@ -7,28 +7,33 @@ import Testing
 private final class DiscoveryLog: @unchecked Sendable {
     private let lock = NSLock()
     private var devices: [DiscoveredDevice] = []
-    private var waiters: [CheckedContinuation<Void, Never>] = []
 
     func record(_ device: DiscoveredDevice) {
         lock.lock()
         devices.append(device)
-        let toResume = waiters
-        waiters = []
         lock.unlock()
-        for waiter in toResume { waiter.resume() }
     }
 
-    func waitForDevice() async {
-        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            lock.lock()
-            if !devices.isEmpty {
-                lock.unlock()
-                continuation.resume()
-            } else {
-                waiters.append(continuation)
-                lock.unlock()
-            }
+    /// Waits until a device shows up, or the time runs out.
+    ///
+    /// The wait is a loop instead of a continuation, so a cancelled test
+    /// ends instead of waiting for a promise that nobody will keep.
+    ///
+    /// The device is picked by its id, because other services on the network
+    /// can turn up first.
+    func waitForDevice(id: String, timeout: Duration) async throws {
+        let clock = ContinuousClock()
+        let deadline = clock.now.advanced(by: timeout)
+        while clock.now < deadline {
+            if found.contains(where: { $0.id == id }) { return }
+            try await Task.sleep(for: .milliseconds(50))
         }
+        throw LinkError.timedOut
+    }
+
+    /// The device with the given id, if it has turned up.
+    func device(id: String) -> DiscoveredDevice? {
+        found.first { $0.id == id }
     }
 
     var found: [DiscoveredDevice] {
@@ -45,10 +50,28 @@ struct DiscoveryTests {
     /// This proves the whole path: the service is registered with the port
     /// the app already owns, the browser finds it, the address resolves, and
     /// the TXT record comes back readable.
+    ///
+    /// The service is registered by a separate process, because the daemon
+    /// does not answer a record query for a service the same client
+    /// registered. `dns-sd` is the tool that ships with macOS, so the test
+    /// needs nothing extra.
     @Test("A phone that advertises itself is found with its port")
     func findsAnAdvertisedPhone() async throws {
         let deviceId = DeviceId.generate()
         let port: UInt16 = 1716
+
+        // The advertiser runs beside the test, the way a phone does.
+        let advertiser = Process()
+        advertiser.executableURL = URL(fileURLWithPath: "/usr/bin/dns-sd")
+        advertiser.arguments = [
+            "-R", deviceId, "_kdeconnect._udp", "local.", String(port),
+            "id=\(deviceId)", "name=Test Phone", "type=phone",
+            "protocol=\(NetworkPacket.protocolVersion)",
+        ]
+        advertiser.standardOutput = FileHandle.nullDevice
+        advertiser.standardError = FileHandle.nullDevice
+        try advertiser.run()
+        defer { advertiser.terminate() }
 
         let log = DiscoveryLog()
         let discovery = PeerDiscovery(ownDeviceId: "not-this-one") { event in
@@ -57,30 +80,9 @@ struct DiscoveryTests {
         discovery.start()
         defer { discovery.stop() }
 
-        let advertiser = BonjourAdvertiser { _ in }
-        advertiser.start(
-            name: deviceId,
-            port: port,
-            record: .init(
-                id: deviceId,
-                name: "Test Phone",
-                type: "phone",
-                protocolVersion: NetworkPacket.protocolVersion
-            )
-        )
-        defer { advertiser.stop() }
+        try await log.waitForDevice(id: deviceId, timeout: .seconds(20))
 
-        try await withThrowingTaskGroup(of: Void.self) { group in
-            group.addTask { await log.waitForDevice() }
-            group.addTask {
-                try await Task.sleep(for: .seconds(15))
-                throw LinkError.timedOut
-            }
-            try await group.next()
-            group.cancelAll()
-        }
-
-        let device = try #require(log.found.first)
+        let device = try #require(log.device(id: deviceId))
         #expect(device.id == deviceId)
         #expect(device.name == "Test Phone")
         #expect(device.type == "phone")

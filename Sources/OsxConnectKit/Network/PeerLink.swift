@@ -93,6 +93,14 @@ public final class PeerLink: ChannelDuplexHandler, @unchecked Sendable {
         channel?.remoteAddress?.ipAddress
     }
 
+    /// The moment the TLS handshake finished, in nanoseconds.
+    ///
+    /// It is nil until the handshake is done. Two links to the same phone are
+    /// told apart by this, because the phone keeps the connection whose
+    /// identity arrived last, and the identity goes out right after the
+    /// handshake.
+    public private(set) var handshakeCompletedAt: UInt64?
+
     private var channel: Channel?
     private var tlsHandler: NIOSSLHandler?
     private var expectedDeviceId: String?
@@ -315,6 +323,14 @@ public final class PeerLink: ChannelDuplexHandler, @unchecked Sendable {
         if let event = event as? TLSUserEvent, case .handshakeCompleted = event {
             // The handshake is done. Send our identity inside the encrypted
             // channel, the same way the phone does.
+            //
+            // The moment the handshake finishes is the moment the phone
+            // receives our identity. When both sides opened a connection at
+            // the same time, the phone keeps the connection whose identity
+            // arrived last. Recording the moment lets this side make the
+            // same choice, so both sides end up on the same connection.
+            handshakeCompletedAt = DispatchTime.now().uptimeNanoseconds
+
             let packet = identity.secureIdentityPacket()
             context.writeAndFlush(wrapOutboundOut(ByteBuffer(bytes: packet.serialized)), promise: nil)
 
