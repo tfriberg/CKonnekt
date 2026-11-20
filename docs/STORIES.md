@@ -219,13 +219,17 @@ Depends: S-003
 Acceptance:
 - [self] A `kdeconnect.notification` packet becomes a
   `UNNotificationRequest` carrying app name, title, text and timestamp.
+- [self] The Mac asks the phone for the alerts it is showing when the link
+  comes up, so the list is not empty after a restart.
 - [manual] A WhatsApp message shows on the Mac within a second of arriving
   on the phone.
 - [snap] The notification shows the app name as the subtitle and the body as
   the text.
 - [unit] A packet with `isCancel: true` removes the notification instead of
   showing it.
-Status: todo
+Status: done. The packet is read, the notification is shown, and an alert
+the phone takes away is taken off the desktop. The list in the app keeps the
+same alerts, newest first. What is left is the test with the real phone.
 
 ### S-010 Reply to a notification inline
 As the user, I type a reply in the notification popup and send it.
@@ -238,7 +242,7 @@ Acceptance:
   `requestReplyId` and the typed message.
 - [manual] A reply typed in the Mac notification appears on the phone.
 - [unit] A notification with no `requestReplyId` gets no reply action.
-Status: todo
+Status: done, except the test with the real phone.
 
 ### S-011 Dismiss on the Mac, cleared on the phone
 As the user, I dismiss a notification on the Mac and it disappears from the
@@ -246,13 +250,20 @@ phone too.
 Screens: 07-notifications.png
 Depends: S-009
 Acceptance:
-- [self] Dismissing the Mac notification sends a `kdeconnect.notification`
-  packet with `isCancel: true` and the same id.
+- [self] Taking an alert away on the Mac sends a
+  `kdeconnect.notification.request` packet with `cancel` and the same id.
 - [self] A `isCancel` packet from the phone removes the delivered Mac
   notification by identifier.
+- [self] The alert can also be taken away from the list in the app.
 - [manual] Dismissing on the Mac removes it in the phone's notification
   shade.
-Status: todo
+Status: done, except the test with the real phone.
+
+The story first said the Mac sends `kdeconnect.notification` with
+`isCancel: true`. That is the other way round: the phone sets `isCancel`
+when the user dismisses an alert there. The Mac asks the phone to take an
+alert away with `kdeconnect.notification.request` and the `cancel` field.
+Both the phone and the desktop client read it that way.
 
 ### S-012 Trigger notification actions
 As the user, I tap a notification action, such as Mark as read, and it
@@ -266,7 +277,7 @@ Acceptance:
   notification id and the action title.
 - [unit] An action list longer than three is truncated to three, with the
   rest in the notification body.
-Status: todo
+Status: done, except the test with the real phone.
 
 ### S-013 Filter noisy apps
 As the user, I stop one app from reaching my Mac.

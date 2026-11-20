@@ -117,6 +117,8 @@ public final class ConnectionManager: @unchecked Sendable {
         var pairing = Pairing()
         /// A pairing request that is waiting for the link to come up.
         var pendingPairPacket: NetworkPacket?
+        /// True when the phone has been asked for the alerts it is showing.
+        var didAskForNotifications = false
         /// How many times the link has been retried.
         var attempt = 0
         /// The task that waits before the next try.
@@ -382,6 +384,29 @@ public final class ConnectionManager: @unchecked Sendable {
         send(NetworkPacket(type: .findMyPhone), to: deviceId)
     }
 
+    /// Sends a reply to an alert on the phone.
+    ///
+    /// The reply id is the one the phone put in the alert.
+    public func reply(to deviceId: String, replyId: String, message: String) {
+        send(NotificationRequests.reply(replyId: replyId, message: message), to: deviceId)
+    }
+
+    /// Triggers one of the actions the phone offered on an alert.
+    ///
+    /// The phone looks the action up by its title, so the title is what
+    /// goes over the wire.
+    public func trigger(action: String, notificationId: String, on deviceId: String) {
+        send(
+            NotificationRequests.action(notificationId: notificationId, title: action),
+            to: deviceId
+        )
+    }
+
+    /// Takes an alert away on the phone.
+    public func clearNotification(notificationId: String, on deviceId: String) {
+        send(NotificationRequests.clear(notificationId: notificationId), to: deviceId)
+    }
+
     // MARK: - Events from the network
 
     private func handle(providerEvent event: LinkProvider.Event) {
@@ -614,9 +639,11 @@ public final class ConnectionManager: @unchecked Sendable {
         switch state {
         case .ready:
             // The link can carry packets now. A pairing request that was
-            // waiting for it goes out.
+            // waiting for it goes out, and the phone is asked for the alerts
+            // it is showing.
             guard let id = owner(of: link) else { return }
             flushPendingPairRequest(deviceId: id)
+            requestNotifications(from: id)
         case .failed(let error):
             guard let id = owner(of: link) else { return }
             // A link that never became the one we talk to does not change
@@ -733,6 +760,26 @@ public final class ConnectionManager: @unchecked Sendable {
         }
         guard let packet, let link = peer.link, link.state == .ready else { return }
         link.send(packet)
+    }
+
+    /// Asks the phone for the alerts it is showing right now.
+    ///
+    /// The phone keeps its alerts, and sends them when it is asked. This is
+    /// what fills the list after the app starts, and after the phone comes
+    /// back. It is asked once per phone, because the phone pushes the new
+    /// ones as they arrive.
+    private func requestNotifications(from deviceId: String) {
+        let peer = lock.withLock { peers[deviceId] }
+        guard let peer, let link = peer.link, link.state == .ready else { return }
+
+        let alreadyAsked = lock.withLock { () -> Bool in
+            guard peer.didAskForNotifications == false else { return true }
+            peer.didAskForNotifications = true
+            return false
+        }
+        guard alreadyAsked == false else { return }
+
+        link.send(NotificationRequests.currentAlerts())
     }
 
     /// The phone did not answer the pairing request in time.

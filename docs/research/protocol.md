@@ -68,6 +68,29 @@ Sources:
 
 ### Plugin packet types
 
+#### Notifications
+
+- The phone sends `kdeconnect.notification` for every alert it shows. The
+  fields are `id`, `appName`, `title`, `text`, `time`, `isClearable`,
+  `silent`, `actions` and sometimes `requestReplyId` and `conversation`.
+  [V](https://github.com/KDE/kdeconnect-android/blob/master/src/main/java/org/kde/kdeconnect/plugins/notifications/NotificationsPlugin.kt)
+- The time is a string of milliseconds since the epoch. [V]
+- The icon of the app comes as a binary payload on a second connection. The
+  text of the alert is always in the packet, so the payload can be skipped
+  and the alert still shows. [V](https://raw.githubusercontent.com/KDE/kdeconnect-kde/master/core/backends/lan/landevicelink.cpp)
+- The Mac asks the phone for the alerts it is showing with
+  `kdeconnect.notification.request` and `request: true`. The phone then
+  sends every alert in its shade. [V]
+- A reply is `kdeconnect.notification.reply` with `requestReplyId` and
+  `message`. [V](https://raw.githubusercontent.com/KDE/kdeconnect-kde/master/plugins/notifications/notificationsplugin.cpp)
+- An action is `kdeconnect.notification.action` with `key` and `action`.
+  The phone looks the action up by its **title**, so the title is what goes
+  over the wire. [V]
+- The two directions of a dismissal use different fields. The phone sets
+  `isCancel: true` when the user dismisses an alert there. The Mac asks the
+  phone to take an alert away with `kdeconnect.notification.request` and the
+  `cancel` field. [V]
+
 | Plugin | Packet type | Key body fields | Source |
 | --- | --- | --- | --- |
 | Identity | `kdeconnect.identity` | see above | [V](https://github.com/KDE/kdeconnect-kde/blob/master/core/deviceinfo.h) |

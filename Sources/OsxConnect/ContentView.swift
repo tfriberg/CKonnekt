@@ -52,11 +52,7 @@ struct ContentView: View {
                 message: "Call history will appear here"
             )
         case .notifications:
-            PlaceholderPage(
-                title: "Notifications",
-                symbol: "bell",
-                message: "Notifications will appear here when received"
-            )
+            NotificationsView()
         case .clipboard:
             PlaceholderPage(
                 title: "Clipboard",

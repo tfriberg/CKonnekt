@@ -106,6 +106,8 @@ final class Message {
 final class PhoneNotification {
     /// The phone's id for the alert.
     var notificationId: String
+    /// The id of the phone the alert came from.
+    var deviceId: String = ""
     /// The app the alert came from.
     var appName: String = ""
     /// The title of the alert.
@@ -121,8 +123,9 @@ final class PhoneNotification {
     /// A stable id for links, sync, and the agent CLI.
     var uid: UUID = UUID()
 
-    init(notificationId: String, appName: String = "", title: String = "", text: String = "") {
+    init(notificationId: String, deviceId: String = "", appName: String = "", title: String = "", text: String = "") {
         self.notificationId = notificationId
+        self.deviceId = deviceId
         self.appName = appName
         self.title = title
         self.text = text
@@ -260,6 +263,8 @@ final class AppModel {
     private(set) var discoveryError: String?
 
     @ObservationIgnored private let certificateStore: CertificateStore
+    /// Shows the phone's alerts in Notification Center.
+    @ObservationIgnored private let presenter = NotificationPresenter()
     /// The connection to the phones on the network.
     ///
     /// It is made on first use, so the closure that takes its events can
@@ -280,6 +285,27 @@ final class AppModel {
     init(container: ModelContainer, certificateStore: CertificateStore = .shared) {
         self.container = container
         self.certificateStore = certificateStore
+        // What the user does with a notification goes back to the phone.
+        presenter.onReply = { [weak self] id, text in
+            guard let self, let alert = self.alerts().first(where: { $0.notificationId == id })
+            else { return }
+            self.reply(to: alert, text: text)
+        }
+        presenter.onAction = { [weak self] id, title in
+            guard let self, let alert = self.alerts().first(where: { $0.notificationId == id })
+            else { return }
+            self.trigger(action: title, on: alert)
+        }
+        presenter.onDismiss = { [weak self] id in
+            guard let self, let alert = self.alerts().first(where: { $0.notificationId == id })
+            else { return }
+            self.clear(alert)
+        }
+        presenter.onOpen = { [weak self] id in
+            guard let self else { return }
+            self.sidebar = .notifications
+            self.selection = nil
+        }
         loadKnownDevices()
     }
 
@@ -293,6 +319,9 @@ final class AppModel {
         guard SelfTest.requested == false, Snapshot.isRunning == false else { return }
         started = true
         Task { await manager.start() }
+        // The phone's alerts show up in Notification Center, so the app
+        // needs permission for that. macOS asks once.
+        Task { await presenter.requestPermission() }
     }
 
     /// Stops the connection.
@@ -389,14 +418,101 @@ final class AppModel {
             isFindPhonePresented = true
         case .pairingFinished(let deviceId, let result):
             finishPairing(deviceId: deviceId, result: result)
-        case .packet:
-            // The plugins pick these up in the next milestone.
-            break
+        case .packet(let deviceId, let packet):
+            handle(packet, from: deviceId)
         case .discoveryFailed(let error):
             discoveryError = error.errorDescription
         case .failure(let error):
             discoveryError = error.errorDescription
         }
+    }
+
+    /// A packet arrived from a phone.
+    private func handle(_ packet: NetworkPacket, from deviceId: String) {
+        switch packet.type {
+        case NetworkPacket.PacketType.notification.rawValue:
+            guard let alert = PhoneAlert.parse(packet) else { return }
+            record(alert, from: deviceId)
+            Task { await presenter.present(alert) }
+        default:
+            // The other plugins pick their packets up in their own story.
+            break
+        }
+    }
+
+    /// Keeps an alert in the store.
+    ///
+    /// The store is the record of what the phone has shown. An alert that
+    /// the phone takes away is taken out of the store as well.
+    ///
+    /// This is not private, because the self-test feeds it an alert from the
+    /// phone and looks at what the store kept.
+    func record(_ alert: PhoneAlert, from deviceId: String = "") {
+        let context = container.mainContext
+        let stored = (try? context.fetch(FetchDescriptor<PhoneNotification>())) ?? []
+        let existing = stored.first { $0.notificationId == alert.id }
+
+        if alert.isCancelled {
+            guard let existing else { return }
+            context.delete(existing)
+            try? context.save()
+            return
+        }
+
+        let record = existing ?? PhoneNotification(notificationId: alert.id)
+        if existing == nil {
+            context.insert(record)
+        }
+        if deviceId.isEmpty == false {
+            record.deviceId = deviceId
+        }
+        record.appName = alert.appName
+        record.title = alert.title
+        record.text = alert.text
+        record.timestamp = alert.timestamp ?? Date.now
+        record.actionTitles = alert.actionTitles
+        record.replyId = alert.replyId
+        try? context.save()
+    }
+
+    /// The alerts the phone has shown, newest first.
+    func alerts() -> [PhoneNotification] {
+        let stored = (try? container.mainContext.fetch(
+            FetchDescriptor<PhoneNotification>(
+                sortBy: [SortDescriptor(\PhoneNotification.timestamp, order: .reverse)]
+            )
+        )) ?? []
+        return stored
+    }
+
+    /// Sends a reply to an alert on the phone.
+    func reply(to alert: PhoneNotification, text: String) {
+        guard let replyId = alert.replyId, text.isEmpty == false else { return }
+        guard let deviceId = deviceId(for: alert) else { return }
+        manager.reply(to: deviceId, replyId: replyId, message: text)
+    }
+
+    /// Triggers one of the actions the phone offered on an alert.
+    func trigger(action: String, on alert: PhoneNotification) {
+        guard let deviceId = deviceId(for: alert) else { return }
+        manager.trigger(action: action, notificationId: alert.notificationId, on: deviceId)
+    }
+
+    /// Takes an alert away on the phone, and in the app.
+    func clear(_ alert: PhoneNotification) {
+        if let deviceId = deviceId(for: alert) {
+            manager.clearNotification(notificationId: alert.notificationId, on: deviceId)
+        }
+        let context = container.mainContext
+        context.delete(alert)
+        try? context.save()
+        Task { await presenter.remove(alert.notificationId) }
+    }
+
+    /// The phone an alert came from.
+    private func deviceId(for alert: PhoneNotification) -> String? {
+        if alert.deviceId.isEmpty == false { return alert.deviceId }
+        return pairedDevice?.id
     }
 
     /// A pairing attempt ended.

@@ -32,6 +32,7 @@ enum SelfTest {
             checkStoredDevice(context: context)
             checkPairingSheet(model: model)
             checkStoredConversations(context: context)
+            checkMirroredAlerts(model: model, context: context)
             checkStoredItems(context: context)
 
             print(failures == 0 ? "SELFTEST PASS \(count) checks" : "SELFTEST FAIL \(failures) of \(count) checks")
@@ -119,6 +120,43 @@ enum SelfTest {
 
         if let found { context.delete(found) }
         try? context.save()
+    }
+
+    /// The alerts that come in from the phone.
+    private static func checkMirroredAlerts(model: AppModel, context: ModelContext) {
+        var packet = NetworkPacket(type: .notification, body: [
+            "id": .string("mirrored-1"),
+            "appName": .string("Signal"),
+            "title": .string("Alex"),
+            "text": .string("Bring the good bread"),
+            "time": .string("1795108634821"),
+            "isClearable": .bool(true),
+        ])
+        guard let alert = PhoneAlert.parse(packet) else {
+            check("the alert from the phone is read", false)
+            return
+        }
+        check("the alert from the phone is read", true)
+        model.record(alert)
+
+        let stored = (try? context.fetch(FetchDescriptor<PhoneNotification>())) ?? []
+        let kept = stored.first { $0.notificationId == "mirrored-1" }
+        check("the alert from the phone is kept", kept != nil)
+        check("the alert keeps its title", kept?.title == "Alex")
+        check("the alert keeps its body", kept?.text == "Bring the good bread")
+
+        // The phone takes the alert away.
+        packet.body["isCancel"] = .bool(true)
+        guard let dismissed = PhoneAlert.parse(packet) else {
+            check("a dismissed alert is read", false)
+            return
+        }
+        check("a dismissed alert is read", dismissed.isCancelled)
+        model.record(dismissed)
+
+        let after = (try? context.fetch(FetchDescriptor<PhoneNotification>())) ?? []
+        check("an alert the phone took away is gone",
+              after.first { $0.notificationId == "mirrored-1" } == nil)
     }
 
     /// The alerts, the clipboard, and the transfers the store keeps.

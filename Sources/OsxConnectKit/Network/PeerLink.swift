@@ -352,6 +352,7 @@ public final class PeerLink: ChannelDuplexHandler, @unchecked Sendable {
     /// Sends a packet over the encrypted channel.
     public func send(_ packet: NetworkPacket) {
         guard let channel else { return }
+        DebugLog.write("[OsxConnect] sending \(packet.type) \(packet.body)")
         channel.writeAndFlush(ByteBuffer(bytes: packet.serialized), promise: nil)
     }
 
