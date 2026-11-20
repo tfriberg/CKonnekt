@@ -31,9 +31,10 @@ struct MessagesView: View {
             .help("Start a new conversation")
         }
         .sheet(isPresented: $model.isComposePresented) {
-            ComposeSheet { address, text in
-                model.sendText(text, to: model.conversation(with: address))
-                selectedThreadId = address
+            ComposeSheet(model: model, preset: model.composePreset) { address, text in
+                let thread = model.conversation(with: address)
+                model.sendText(text, to: thread)
+                selectedThreadId = thread.threadId
                 model.isComposePresented = false
             } onCancel: {
                 model.isComposePresented = false
@@ -336,46 +337,279 @@ private struct MessageBubble: View {
 }
 
 /// The sheet for starting a conversation with a number that has none yet.
+///
+/// The recipient field looks up the phone's contacts as the user types, and
+/// offers the conversations they had lately when the field is empty. Both
+/// fields have a label of their own and are left aligned, the way a compose
+/// sheet on a Mac is.
 private struct ComposeSheet: View {
+    /// The app's model, for the contacts and the conversations.
+    let model: AppModel
+    /// What the recipient field starts with.
+    ///
+    /// The snapshot mode puts a name in here, so the sheet can be seen with
+    /// its list of matches.
+    let preset: String
     let onSend: (String, String) -> Void
     let onCancel: () -> Void
     @State private var address = ""
     @State private var text = ""
+    /// The name of the contact that was picked.
+    @State private var pickedName = ""
+    /// The number of the contact that was picked.
+    @State private var pickedNumber = ""
+    /// The row the arrow keys are on.
+    @State private var highlighted = 0
     @FocusState private var focus: Field?
 
     private enum Field { case address, text }
+
+    /// How many people the list holds.
+    private static let recentCount = 4
+    private static let matchCount = 6
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.lg) {
             Text("New Message")
                 .font(.title3.weight(.semibold))
-            Form {
-                TextField("To", text: $address, prompt: Text("Phone number"))
-                    .focused($focus, equals: .address)
-                TextField("Message", text: $text, axis: .vertical)
-                    .lineLimit(3...8)
-                    .focused($focus, equals: .text)
-            }
-            .formStyle(.grouped)
-            .fitsContent()
-            HStack {
-                Spacer()
-                Button("Cancel", role: .cancel) { onCancel() }
-                    .keyboardShortcut(.cancelAction)
-                Button("Send") { onSend(address, text) }
-                    .buttonStyle(.borderedProminent)
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(canSend == false)
-            }
+            recipient
+            recipientList
+            message
+            buttons
         }
         .padding(Space.xl)
-        .frame(width: 420)
+        .frame(width: 480)
         .noInitialFocus()
-        .onAppear { focus = .address }
+        .onAppear {
+            address = preset
+            focus = .address
+        }
+    }
+
+    /// The field for who the text is to.
+    private var recipient: some View {
+        VStack(alignment: .leading, spacing: Space.xs) {
+            Text("To")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            TextField("To", text: $address, prompt: Text("Name or number"))
+                .focused($focus, equals: .address)
+                .onChange(of: address) { _, value in
+                    highlighted = 0
+                    // Typing over a picked contact starts the search again.
+                    if pickedNumber.isEmpty == false, value != pickedNumber {
+                        pickedNumber = ""
+                        pickedName = ""
+                    }
+                }
+                .onKeyPress(keys: [.downArrow, .upArrow], phases: .down) { press in
+                    handle(press)
+                }
+                .onSubmit { submit() }
+            if recipientName.isEmpty == false {
+                Text(recipientName)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .accessibilityLabel("Recipient \(recipientName)")
+            }
+        }
+    }
+
+    /// The name of the person the text is going to.
+    ///
+    /// It is shown under the field, so a number is never sent without the
+    /// person behind it being seen.
+    private var recipientName: String {
+        if pickedName.isEmpty == false { return pickedName }
+        let number = resolvedAddress
+        guard number.isEmpty == false else { return "" }
+        return model.nameOfContact(with: number)
+    }
+
+    /// The people who can be texted.
+    ///
+    /// The phone knows a thousand contacts, and most of them are not who the
+    /// user is writing to. An empty field offers the conversations they had
+    /// lately, and a field with something in it offers the contacts that
+    /// fit, the best ones first.
+    private var recipients: [SmsRecipient] {
+        // A contact that was picked is set: the list is out of the way.
+        guard pickedName.isEmpty else { return [] }
+        let query = address.trimmingCharacters(in: .whitespacesAndNewlines)
+        if query.isEmpty {
+            return model.recentRecipients(limit: Self.recentCount)
+        }
+        return model.contactRecipients(for: query, limit: Self.matchCount)
+    }
+
+    /// The list of people under the recipient field.
+    @ViewBuilder
+    private var recipientList: some View {
+        if recipients.isEmpty == false {
+            VStack(alignment: .leading, spacing: Space.xs) {
+                Text(address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Recent" : "Matches")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                VStack(spacing: 0) {
+                    ForEach(Array(recipients.enumerated()), id: \.element.id) { index, recipient in
+                        RecipientRow(
+                            name: recipient.name,
+                            number: recipient.number,
+                            isHighlighted: index == highlighted
+                        ) {
+                            pick(recipient)
+                        }
+                    }
+                }
+                .padding(.vertical, Space.xs)
+                .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 8))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 8)
+                        .stroke(Color(nsColor: .separatorColor), lineWidth: 1)
+                }
+            }
+        }
+    }
+
+    /// The field for the text.
+    private var message: some View {
+        VStack(alignment: .leading, spacing: Space.xs) {
+            Text("Message")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            TextField("Message", text: $text, axis: .vertical)
+                .lineLimit(3...8)
+                .focused($focus, equals: .text)
+                .onKeyPress(.return, phases: .down) { press in
+                    // Shift-Return starts a new line; Return sends, the way
+                    // the conversation does it.
+                    if press.modifiers.contains(.shift) {
+                        text += "\n"
+                        return .handled
+                    }
+                    send()
+                    return .handled
+                }
+        }
+    }
+
+    /// The buttons at the bottom.
+    private var buttons: some View {
+        HStack {
+            Spacer()
+            Button("Cancel", role: .cancel) { onCancel() }
+                .keyboardShortcut(.cancelAction)
+            Button("Send") { send() }
+                .buttonStyle(.borderedProminent)
+                .keyboardShortcut(.return, modifiers: [.command])
+                .disabled(canSend == false)
+        }
+    }
+
+    /// The arrow keys walk the list, and the highlighted row is the one
+    /// that is on.
+    private func handle(_ press: KeyPress) -> KeyPress.Result {
+        let rows = recipients
+        switch press.key {
+        case .downArrow:
+            guard rows.isEmpty == false else { return .ignored }
+            highlighted = min(highlighted + 1, rows.count - 1)
+            return .handled
+        case .upArrow:
+            guard rows.isEmpty == false else { return .ignored }
+            highlighted = max(highlighted - 1, 0)
+            return .handled
+        default:
+            return .ignored
+        }
+    }
+
+    /// What Return does in the recipient field.
+    ///
+    /// A name that was written takes the person from the list, so a text
+    /// never goes to a name. A number that was written is used as it is,
+    /// and the writing of the text starts.
+    private func submit() {
+        let typed = address.trimmingCharacters(in: .whitespacesAndNewlines)
+        if PhoneNumber.digits(typed).isEmpty == false {
+            if canSend {
+                send()
+            } else {
+                focus = .text
+            }
+            return
+        }
+        let rows = recipients
+        guard rows.isEmpty == false else { return }
+        pick(rows[min(highlighted, rows.count - 1)])
+    }
+
+    /// Sends the text, when there is a person to send it to.
+    private func send() {
+        guard canSend else { return }
+        onSend(resolvedAddress, text)
+    }
+
+    /// Takes a person from the list.
+    private func pick(_ recipient: SmsRecipient) {
+        address = recipient.number
+        pickedNumber = recipient.number
+        pickedName = recipient.name
+        highlighted = 0
+        focus = .text
+    }
+
+    /// The number the text goes to.
+    ///
+    /// A contact that was picked has a number. A number that was written is
+    /// used as it is. A name that was written is looked up in the phone's
+    /// contacts, so a text never goes to a name.
+    private var resolvedAddress: String {
+        if pickedNumber.isEmpty == false { return pickedNumber }
+        let typed = address.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard typed.isEmpty == false else { return "" }
+        if PhoneNumber.digits(typed).isEmpty == false { return typed }
+        return model.contactNumber(named: typed)
     }
 
     private var canSend: Bool {
-        SmsCompose.canSend(text)
-            && address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
+        SmsCompose.canSend(text) && resolvedAddress.isEmpty == false
+    }
+}
+
+/// One person in the list under the recipient field.
+private struct RecipientRow: View {
+    let name: String
+    let number: String
+    let isHighlighted: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: Space.md) {
+                PersonAvatar(name: name, size: 24)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(name)
+                        .font(.body)
+                        .lineLimit(1)
+                    if number.isEmpty == false, number != name {
+                        Text(number)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                }
+                Spacer(minLength: Space.md)
+            }
+            .padding(.horizontal, Space.sm)
+            .padding(.vertical, Space.xs)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .background(
+            isHighlighted ? Color.accentColor.opacity(0.12) : Color.clear,
+            in: RoundedRectangle(cornerRadius: 4)
+        )
+        .accessibilityLabel(number.isEmpty ? name : "\(name), \(number)")
     }
 }

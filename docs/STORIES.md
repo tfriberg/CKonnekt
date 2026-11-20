@@ -223,8 +223,16 @@ Acceptance:
   waiting forever, and it can be sent again from the bubble.
 - [self] Command-Return sends, Shift-Command-Return inserts a newline.
 - [unit] An empty message is not sent.
+- [self] The recipient field looks up the phone's contacts as the user
+  types, by name and by number, and puts the best fits first.
+- [self] One letter or two digits are not a search, and the list holds a
+  few people, not the whole book.
+- [self] The conversations the user had lately are offered when the field
+  is empty, and a name that is written is looked up, so a text never goes
+  to a name instead of a number.
 - [snap] The compose sheet is a native Mac sheet over the conversation, with
-  the recipient and a send button.
+  the recipient and a send button. The To and Message fields have a label
+  of their own and are left aligned.
 - [manual] A text sent from OsxConnect arrives on the phone.
 Status: done, except the test with the real phone. The bubble shows at once
 with a sending state and the phone's echo confirms it instead of adding a
@@ -232,8 +240,11 @@ second one. Return sends, Shift-Return starts a new line, and Command-Return
 sends. The bubble no longer waits forever: a packet that never went out is
 called failed at once, and a text the phone never echoes is called failed
 after half a minute, because the phone never says that a text did not go out.
-On the real phone the text did not go out at all, so the phone's own records
-have no row for it: the phone most likely has no "send SMS" permission.
+The recipient field looks up the contacts of the phone by name and by number,
+needs two letters or three digits before it looks, and offers the best fits
+first, so the book of a thousand contacts is never shown at once. On the real
+phone the text did not go out at all, so the phone's own records have no row
+for it: the phone most likely has no "send SMS" permission.
 
 ### S-009 See mirrored notifications
 As the user, I get my phone's notifications in Notification Center.

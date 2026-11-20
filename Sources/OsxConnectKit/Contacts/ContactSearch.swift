@@ -1,0 +1,207 @@
+import Foundation
+
+/// A contact the search looks through.
+public struct ContactEntry: Sendable, Equatable {
+    /// The phone's id for the contact.
+    public let id: String
+    /// The name the phone shows.
+    public let name: String
+    /// The numbers the contact has.
+    public let numbers: [String]
+
+    public init(id: String, name: String, numbers: [String]) {
+        self.id = id
+        self.name = name
+        self.numbers = numbers
+    }
+}
+
+/// One contact that can be picked for a text.
+public struct ContactSuggestion: Sendable, Equatable, Identifiable {
+    /// The phone's id for the contact.
+    public let id: String
+    /// The name the phone shows.
+    public let name: String
+    /// The number to text.
+    public let number: String
+    /// How well the suggestion fits what was typed. Bigger is better.
+    public let score: Int
+
+    public init(id: String, name: String, number: String, score: Int) {
+        self.id = id
+        self.name = name
+        self.number = number
+        self.score = score
+    }
+
+    /// The suggestion as a person who can be texted.
+    public var recipient: SmsRecipient {
+        SmsRecipient(id: id, name: name.isEmpty ? number : name, number: number)
+    }
+}
+
+/// Someone who can be texted.
+public struct SmsRecipient: Sendable, Equatable, Identifiable {
+    /// What tells this person from another.
+    public let id: String
+    /// The name to show.
+    public let name: String
+    /// The number to text.
+    public let number: String
+
+    public init(id: String, name: String, number: String) {
+        self.id = id
+        self.name = name
+        self.number = number
+    }
+}
+
+/// Finds the contacts that fit what the user is typing.
+///
+/// The phone knows a thousand contacts, and most of them are not who the
+/// user is writing to. The search therefore does not offer the whole book:
+/// it needs enough of a word or a number to be worth looking for, it puts
+/// the best fits first, and it shows only a few.
+public enum ContactSearch {
+    /// How many suggestions to show at once.
+    public static let limit = 8
+    /// The shortest word worth searching for.
+    ///
+    /// One letter is in half the names in the book, so it is not a search.
+    public static let minimumNameLength = 2
+    /// The shortest number worth searching for.
+    ///
+    /// Three digits are in a lot of numbers, but not in all of them.
+    public static let minimumNumberLength = 3
+
+    /// The contacts that fit the query, the best first.
+    ///
+    /// - Parameters:
+    ///   - query: what the user has typed
+    ///   - contacts: the contacts on the phone
+    ///   - limit: how many suggestions to give
+    public static func suggestions(
+        query: String,
+        in contacts: [ContactEntry],
+        limit: Int = limit
+    ) -> [ContactSuggestion] {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.isEmpty == false else { return [] }
+
+        let foldedQuery = folded(trimmed)
+        let queryDigits = PhoneNumber.digits(trimmed)
+        guard isWorthSearching(foldedQuery: foldedQuery, digits: queryDigits) else { return [] }
+
+        var scored: [ContactSuggestion] = []
+        for contact in contacts {
+            let numbers = contact.numbers.filter { $0.isEmpty == false }
+            guard numbers.isEmpty == false else { continue }
+
+            var best = 0
+            var bestNumber = numbers[0]
+
+            let name = folded(contact.name)
+            if name.isEmpty == false {
+                let score = nameScore(query: foldedQuery, name: name)
+                if score > best {
+                    best = score
+                    bestNumber = numbers[0]
+                }
+            }
+
+            for number in numbers {
+                let score = numberScore(queryDigits: queryDigits, number: number)
+                if score > best {
+                    best = score
+                    bestNumber = number
+                }
+            }
+
+            guard best > 0 else { continue }
+            scored.append(ContactSuggestion(
+                id: contact.id,
+                name: contact.name,
+                number: bestNumber,
+                score: best
+            ))
+        }
+
+        return scored.sorted { first, second in
+            if first.score != second.score { return first.score > second.score }
+            // The shorter name is the more specific one.
+            if first.name.count != second.name.count { return first.name.count < second.name.count }
+            // Then the shorter number.
+            if first.number.count != second.number.count { return first.number.count < second.number.count }
+            return first.name.localizedStandardCompare(second.name) == .orderedAscending
+        }
+        .prefix(limit)
+        .map { $0 }
+    }
+
+    /// True when the query is worth looking for.
+    ///
+    /// A word needs two letters and a number needs three digits. One letter
+    /// or one digit is in half the book, and a list of half the book is not
+    /// a list of answers.
+    private static func isWorthSearching(foldedQuery: String, digits: String) -> Bool {
+        let letters = foldedQuery.filter { $0.isLetter }
+        if letters.isEmpty == false {
+            return letters.count >= minimumNameLength
+        }
+        return digits.count >= minimumNumberLength
+    }
+
+    /// How well a name fits the query.
+    ///
+    /// The whole name is the best fit, then a name that starts with the
+    /// word, then a name that has the word at the start of one of its
+    /// words, and last a name that has the word somewhere in it.
+    private static func nameScore(query: String, name: String) -> Int {
+        guard query.isEmpty == false else { return 0 }
+        if name == query { return 100 }
+        if name.hasPrefix(query) { return 90 }
+        let words = name.split(separator: " ")
+        if words.contains(where: { $0.hasPrefix(query) }) { return 80 }
+        if name.contains(query) { return 60 }
+        return 0
+    }
+
+    /// How well a number fits the query.
+    ///
+    /// A person writes a number the way they dial it and the phone writes it
+    /// the way the network gives it, so both ways are looked for. The end of
+    /// a number is the part that is the same in both, and the beginning is
+    /// where a country code lives.
+    private static func numberScore(queryDigits: String, number: String) -> Int {
+        let digits = PhoneNumber.digits(number)
+        guard digits.isEmpty == false, queryDigits.isEmpty == false else { return 0 }
+
+        let numbers = [digits, PhoneNumber.normalized(number)]
+        let queries = [queryDigits, PhoneNumber.normalized(queryDigits)]
+        var best = 0
+        for query in queries where query.isEmpty == false {
+            for candidate in numbers where candidate.isEmpty == false {
+                if candidate == query {
+                    best = max(best, 100)
+                } else if candidate.hasSuffix(query) || query.hasSuffix(candidate) {
+                    best = max(best, 85)
+                } else if candidate.hasPrefix(query) || query.hasPrefix(candidate) {
+                    best = max(best, 80)
+                } else if query.count >= 4, candidate.contains(query) {
+                    // A few digits inside a number is a weak fit, and only a
+                    // few digits are specific enough to be worth showing.
+                    best = max(best, 65)
+                }
+            }
+        }
+        return best
+    }
+
+    /// The text without its case and its accents.
+    ///
+    /// A name is written the way the phone has it, so "Asa" is found by
+    /// "asa".
+    private static func folded(_ text: String) -> String {
+        text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
+    }
+}

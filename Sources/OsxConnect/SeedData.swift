@@ -251,6 +251,19 @@ enum SeedData {
 
         let reception = Contact(uid: "contact-reception", name: "Reception")
         context.insert(reception)
+
+        let annika = Contact(uid: "contact-annika", name: "Robin Sample", number: "+1 202 555 0102")
+        context.insert(annika)
+
+        let anders = Contact(
+            uid: "contact-anders",
+            name: "Casey Sample",
+            numbers: ["+1 202 555 0103", "+1 202 555 0104"]
+        )
+        context.insert(anders)
+
+        let receptionNorth = Contact(uid: "contact-reception-north", name: "Reception North")
+        context.insert(receptionNorth)
     }
 
     /// The calls the phone has reported.

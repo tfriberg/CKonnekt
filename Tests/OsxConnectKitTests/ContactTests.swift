@@ -393,7 +393,8 @@ struct PhoneNumberTests {
 }
 
 @Suite("Dialling a contact")
-struct DialActionTests {    @Test("A number is dialled with a tel link")
+struct DialActionTests {
+    @Test("A number is dialled with a tel link")
     func telLink() throws {
         let url = try #require(DialAction.url(for: "+12025550100"))
         #expect(url.scheme == "tel")

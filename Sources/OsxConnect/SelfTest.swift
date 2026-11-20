@@ -783,6 +783,31 @@ enum SelfTest {
         check("a contact that changed is asked for again",
               changed == ["uid-phone"])
 
+        // The recipient field of the sheet for a new text looks up the
+        // contacts of the phone, so a person can be found by name and by
+        // number.
+        let byName = model.contactRecipients(for: "anna")
+        check("the recipient field finds a contact by name",
+              byName.first?.name == "Alex Sample")
+        let byNumber = model.contactRecipients(for: "02025550100")
+        check("the recipient field finds a contact by number",
+              byNumber.first?.number == "+1 202 555 0100")
+        check("the best fit comes first",
+              byName.first?.name == "Alex Sample")
+        check("one letter is not a search",
+              model.contactRecipients(for: "a").isEmpty)
+        check("two digits are not a search",
+              model.contactRecipients(for: "07").isEmpty)
+        check("the list of matches is short",
+              model.contactRecipients(for: "anna", limit: 1).count == 1)
+
+        // A name that was written is looked up, so a text never goes to a
+        // name instead of a number.
+        check("a name is looked up in the contacts",
+              model.contactNumber(named: "anna lind") == "+1 202 555 0100")
+        check("a name that nobody has is not a number",
+              model.contactNumber(named: "nobody at all").isEmpty)
+
         // A conversation with the number gets the name of the contact, even
         // when the number is written in another way.
         let thread = MessageThread(threadId: "0700000001", address: "+46700000001")
@@ -793,6 +818,11 @@ enum SelfTest {
         let named = (try? context.fetch(FetchDescriptor<MessageThread>())) ?? []
         check("a conversation gets the name of the contact",
               named.first { $0.threadId == "0700000001" }?.contactName == "Alex Sample")
+
+        // The conversations the user had lately are the people a text is
+        // usually for.
+        check("the conversations they had lately are offered",
+              model.recentRecipients().contains { $0.number == "+46700000001" })
 
         // The test leaves the store as it found it.
         if let kept { context.delete(kept) }

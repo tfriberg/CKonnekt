@@ -249,6 +249,13 @@ final class Contact {
     }
 }
 
+extension Contact {
+    /// The contact as the search for a recipient looks at it.
+    var entry: ContactEntry {
+        ContactEntry(id: uid, name: name, numbers: numbers.isEmpty ? [number] : numbers)
+    }
+}
+
 /// One call the phone has reported.
 ///
 /// The protocol has no packet for the phone's call log. The phone reports
@@ -427,6 +434,11 @@ final class AppModel {
     var isFindPhonePresented = false
     /// True while the sheet for a new text is open. Snapshot mode uses it.
     var isComposePresented = false
+    /// What the sheet for a new text starts with.
+    ///
+    /// The snapshot mode puts a name in here, so the sheet can be seen with
+    /// its list of matches.
+    var composePreset = ""
     /// The phone being paired with. Nil while the sheet lists phones.
     var pairing: PairingSheetState?
     /// Why the search for phones failed, when it did.
@@ -1176,6 +1188,66 @@ final class AppModel {
             }
         }
         return ""
+    }
+
+    /// The contacts that fit what the user is typing.
+    ///
+    /// The recipient field of the sheet for a new text offers these, the
+    /// best fits first. The whole book is never offered: the search needs
+    /// enough of a name or a number to be worth looking for.
+    func contactRecipients(for query: String, limit: Int = 6) -> [SmsRecipient] {
+        let stored = (try? container.mainContext.fetch(FetchDescriptor<Contact>())) ?? []
+        return ContactSearch.suggestions(
+            query: query,
+            in: stored.map(\.entry),
+            limit: limit
+        ).map(\.recipient)
+    }
+
+    /// The conversations the user had lately.
+    ///
+    /// These are the people a text is usually for, so the recipient field
+    /// offers them before anything else.
+    func recentRecipients(limit: Int = 4) -> [SmsRecipient] {
+        let context = container.mainContext
+        let stored = (try? context.fetch(FetchDescriptor<MessageThread>(
+            sortBy: [SortDescriptor(\MessageThread.lastMessageDate, order: .reverse)]
+        ))) ?? []
+        return stored.prefix(limit).compactMap { thread in
+            guard thread.address.isEmpty == false else { return nil }
+            return SmsRecipient(id: thread.threadId, name: thread.title, number: thread.address)
+        }
+    }
+
+    /// The number of the contact with this name, when the phone's contacts
+    /// have it.
+    ///
+    /// The name is written the way a person writes it, so the case and the
+    /// accents are put aside before the names are compared.
+    func contactNumber(named name: String) -> String {
+        let wanted = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard wanted.isEmpty == false else { return "" }
+        let folded = wanted.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
+        let stored = (try? container.mainContext.fetch(FetchDescriptor<Contact>())) ?? []
+        for contact in stored {
+            let contactName = contact.name.folding(
+                options: [.caseInsensitive, .diacriticInsensitive],
+                locale: .current
+            )
+            guard contactName == folded else { continue }
+            let numbers = contact.numbers.isEmpty ? [contact.number] : contact.numbers
+            if let number = numbers.first(where: { $0.isEmpty == false }) { return number }
+        }
+        return ""
+    }
+
+    /// The name of the contact with this number, when the phone's contacts
+    /// have it.
+    ///
+    /// The sheet for a new text shows it under the recipient field, so the
+    /// person can see who the text is going to.
+    func nameOfContact(with number: String) -> String {
+        contactName(for: number)
     }
 
     /// Puts the conversations that are the same number into one.

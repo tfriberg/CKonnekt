@@ -130,25 +130,6 @@ private struct ContactRow: View {
     /// The circle with the first letters of the name.
     @ViewBuilder
     private var avatar: some View {
-        if contact.name.isEmpty {
-            Image(systemName: "person.crop.circle")
-                .font(.title3)
-                .foregroundStyle(.secondary)
-                .frame(width: 28, height: 28)
-                .accessibilityHidden(true)
-        } else {
-            Text(initials)
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(Palette.accentText)
-                .frame(width: 28, height: 28)
-                .background(Palette.accent.opacity(0.15), in: Circle())
-                .accessibilityHidden(true)
-        }
-    }
-
-    /// The first letters of the name, for the circle.
-    private var initials: String {
-        let letters = contact.name.split(separator: " ").prefix(2).compactMap(\.first)
-        return letters.isEmpty ? "#" : String(letters).uppercased()
+        PersonAvatar(name: contact.name)
     }
 }

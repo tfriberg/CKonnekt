@@ -105,9 +105,11 @@ enum Snapshot {
         model.isFindPhonePresented = false
         try? await Task.sleep(for: .seconds(0.5))
 
-        // The sheet for a new text, over the Messages page.
+        // The sheet for a new text, over the Messages page. The recipient
+        // field starts with a name, so the list of matches is there to see.
         let page = model.sidebar
         model.sidebar = .messages
+        model.composePreset = "an"
         model.isComposePresented = true
         try? await Task.sleep(for: .seconds(1))
         for mode in ["light", "dark"] {
@@ -116,6 +118,7 @@ enum Snapshot {
             capture(to: "\(dir)/compose-\(mode).png", window: main?.attachedSheet)
         }
         model.isComposePresented = false
+        model.composePreset = ""
         model.sidebar = page
         try? await Task.sleep(for: .seconds(0.5))
     }
