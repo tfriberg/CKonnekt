@@ -49,6 +49,13 @@ struct OsxConnectApp: App {
         // The settings window reads the same store as the main window.
         .modelContainer(model.container)
         .windowResizability(.contentSize)
+
+        // The one action worth reaching without the window.
+        MenuBarExtra("OsxConnect", systemImage: "iphone.gen3") {
+            MenuBarMenu()
+                .environment(model)
+        }
+        .menuBarExtraStyle(.menu)
     }
 
     /// Makes the paired phone ring.

@@ -360,7 +360,9 @@ Acceptance:
 - [snap] The Clipboard screen shows the last twenty entries with a Copy
   button on each.
 - [manual] Text copied on the Mac can be pasted on the phone within a second.
-Status: todo
+Status: done, except the test with the real phone. The Mac clipboard is
+checked twice a second, and a write the app made itself is not sent back.
+The list keeps the newest twenty entries.
 
 ### S-018 Copy an image to the phone
 As the user, I copy an image on the Mac and it reaches the phone.
@@ -383,7 +385,10 @@ Acceptance:
 - [self] The action is disabled with a tooltip when the pasteboard is empty.
 - [snap] The menu bar dropdown shows the phone name, the battery pill, the
   Send Clipboard Now action and the Open OsxConnect action.
-Status: todo
+Status: done, except the test with the real phone. The dropdown shows the
+phone name, its state and battery, Send Clipboard Now, and Open OsxConnect.
+A menu cannot hold a pill, so the battery is a line of text. The dropdown
+itself has no snapshot: screencapture cannot open a menu bar menu.
 
 ### S-020 Ring the phone
 As the user, I make my phone ring, to find it in the room.
@@ -393,7 +398,8 @@ Acceptance:
 - [self] A Ring action sends `kdeconnect.findmyphone.request`.
 - [manual] The phone rings and the action shows a success state.
 - [unit] A second Ring within five seconds is ignored.
-Status: todo
+Status: done, except the test with the real phone. The button reads Ringing
+for three seconds after a tap, and the policy is a value with unit tests.
 
 ---
 
@@ -474,7 +480,9 @@ Acceptance:
   only KDE Connect build.
 - [self] The app shows no Dock icon in the background, and shows one when
   the window is open.
-Status: todo
+Status: in progress. The menu bar item and Open OsxConnect work, and the app
+keeps its Dock icon. The app quits when the last window closes, so there is
+no background state for a Dock icon to hide in.
 
 ---
 

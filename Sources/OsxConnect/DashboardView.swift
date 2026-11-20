@@ -62,15 +62,36 @@ struct DeviceCard: View {
                 LastSeenLabel(date: device.lastSeen)
                     .gridProbe("last-seen", area: "card", edge: "foot")
                 Spacer(minLength: Space.md)
-                Button("Ring") { model.ring(deviceId: device.id) }
+                RingButton(device: device)
                     .gridProbe("ring", area: "card", edge: "=trail>")
-                    .disabled(device.status != .connected)
-                    .help("Make the phone ring, so you can find it")
             }
         }
         .padding(Space.lg)
         .background(.quaternary, in: RoundedRectangle(cornerRadius: 12))
         .gridArea("card", inset: Space.lg)
+    }
+}
+
+/// The Ring action, with a short confirmation while the phone rings.
+private struct RingButton: View {
+    @Environment(AppModel.self) private var model
+    let device: LiveDevice
+    @State private var justRang = false
+
+    var body: some View {
+        Button {
+            guard model.ring(deviceId: device.id) else { return }
+            justRang = true
+            Task {
+                try? await Task.sleep(for: .seconds(3))
+                justRang = false
+            }
+        } label: {
+            Label(justRang ? "Ringing…" : "Ring", systemImage: "bell")
+        }
+        .disabled(device.status != .connected || justRang)
+        .help("Make the phone ring, so you can find it")
+        .accessibilityLabel(justRang ? "The phone is ringing" : "Ring the phone")
     }
 }
 

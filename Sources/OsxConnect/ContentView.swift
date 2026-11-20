@@ -51,11 +51,7 @@ struct ContentView: View {
         case .notifications:
             NotificationsView()
         case .clipboard:
-            PlaceholderPage(
-                title: "Clipboard",
-                symbol: "doc.on.clipboard",
-                message: "Clipboard history will appear here"
-            )
+            ClipboardView()
         case .files:
             PlaceholderPage(
                 title: "Files",

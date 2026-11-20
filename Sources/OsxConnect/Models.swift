@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import OsxConnectKit
 import SwiftData
@@ -325,6 +326,13 @@ final class AppModel {
     /// Every phone we know about, by device id. The live state wins.
     @ObservationIgnored private var known: [String: LiveDevice] = [:]
     @ObservationIgnored private var started = false
+    /// The Mac clipboard, watched so a copy here reaches the phone.
+    @ObservationIgnored private let pasteboard = NSPasteboard.general
+    @ObservationIgnored private var clipboardSync = ClipboardSync()
+    @ObservationIgnored private var clipboardTimer: Timer?
+    @ObservationIgnored private var lastChangeCount = NSPasteboard.general.changeCount
+    /// How often the phone may be made to ring.
+    @ObservationIgnored private var ringPolicy = RingPolicy()
 
     init(container: ModelContainer, certificateStore: CertificateStore = .shared) {
         self.container = container
@@ -363,6 +371,7 @@ final class AppModel {
         guard SelfTest.requested == false, Snapshot.isRunning == false else { return }
         started = true
         Task { await manager.start() }
+        startClipboardWatch()
         // The phone's alerts show up in Notification Center, so the app
         // needs permission for that. macOS asks once.
         Task { await presenter.requestPermission() }
@@ -371,7 +380,18 @@ final class AppModel {
     /// Stops the connection.
     func stop() {
         manager.stop()
+        clipboardTimer?.invalidate()
+        clipboardTimer = nil
         started = false
+    }
+
+    /// Checks the Mac clipboard twice a second, the way the phone does.
+    private func startClipboardWatch() {
+        guard clipboardTimer == nil else { return }
+        lastChangeCount = pasteboard.changeCount
+        clipboardTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.checkClipboard() }
+        }
     }
 
     // MARK: - The phone on the dashboard
@@ -444,8 +464,95 @@ final class AppModel {
     }
 
     /// Makes the phone ring, so it can be found in the room.
-    func ring(deviceId: String) {
+    ///
+    /// A second ring within five seconds is ignored: the phone is already
+    /// ringing, and the user is looking for it.
+    @discardableResult
+    func ring(deviceId: String) -> Bool {
+        guard ringPolicy.canRing() else { return false }
+        ringPolicy = ringPolicy.ringing()
         manager.ring(deviceId: deviceId)
+        return true
+    }
+
+    // MARK: - Clipboard
+
+    /// Sends what is on the Mac clipboard now, when there is text.
+    ///
+    /// The menu bar calls this. It returns false when there is nothing to
+    /// send, so the action can say why.
+    @discardableResult
+    func sendClipboardNow() -> Bool {
+        guard let text = pasteboard.string(forType: .string), text.isEmpty == false else { return false }
+        copyToPhone(text)
+        return true
+    }
+
+    /// True when the Mac clipboard has text to send.
+    var canSendClipboard: Bool {
+        guard let text = pasteboard.string(forType: .string) else { return false }
+        return text.isEmpty == false
+    }
+
+    /// Puts text from the phone on the Mac clipboard, without echoing it
+    /// back to the phone.
+    ///
+    /// This is not private, because the self-test feeds it the phone's
+    /// clipboard packet.
+    func applyClipboard(from phone: String) {
+        guard phone.isEmpty == false else { return }
+        pasteboard.clearContents()
+        pasteboard.setString(phone, forType: .string)
+        clipboardSync.rememberWrite(changeCount: pasteboard.changeCount)
+        lastChangeCount = pasteboard.changeCount
+        keepClipboard(ClipboardEntry(kind: "text", content: phone, source: "phone"))
+    }
+
+    /// Sends text to the phone and keeps it in the list.
+    func copyToPhone(_ text: String) {
+        guard text.isEmpty == false else { return }
+        keepClipboard(ClipboardEntry(kind: "text", content: text, source: "mac"))
+        guard let device = pairedDevice else { return }
+        manager.send(ClipboardPackets.text(text), to: device.id)
+    }
+
+    /// Puts an entry back on the Mac clipboard.
+    ///
+    /// The write is remembered, so the watcher does not send it to the phone
+    /// again.
+    func copyLocally(_ entry: ClipboardEntry) {
+        pasteboard.clearContents()
+        pasteboard.setString(entry.content, forType: .string)
+        clipboardSync.rememberWrite(changeCount: pasteboard.changeCount)
+        lastChangeCount = pasteboard.changeCount
+    }
+
+    /// Puts an entry at the top of the clipboard list, keeping the newest
+    /// twenty.
+    func keepClipboard(_ entry: ClipboardEntry) {
+        let context = container.mainContext
+        context.insert(entry)
+        let stored = (try? context.fetch(
+            FetchDescriptor<ClipboardEntry>(
+                sortBy: [SortDescriptor(\ClipboardEntry.timestamp, order: .reverse)]
+            )
+        )) ?? []
+        for old in stored.dropFirst(20) { context.delete(old) }
+        try? context.save()
+    }
+
+    /// Watches the Mac clipboard, so a copy here reaches the phone.
+    ///
+    /// A change the app made itself, because the phone sent it, is not sent
+    /// back: the two sides would keep echoing the same text.
+    func checkClipboard() {
+        let count = pasteboard.changeCount
+        guard count != lastChangeCount else { return }
+        lastChangeCount = count
+        clipboardSync.forgetIfStale(changeCount: count)
+        guard clipboardSync.shouldSend(changeCount: count) else { return }
+        guard let text = pasteboard.string(forType: .string), text.isEmpty == false else { return }
+        copyToPhone(text)
     }
 
     // MARK: - Texts
@@ -679,6 +786,11 @@ final class AppModel {
             }
             record(alert, from: deviceId)
             Task { await presenter.present(alert) }
+        case NetworkPacket.PacketType.clipboard.rawValue,
+             NetworkPacket.PacketType.clipboardConnect.rawValue:
+            if let text = ClipboardPackets.text(in: packet) {
+                applyClipboard(from: text)
+            }
         case NetworkPacket.PacketType.smsRequestConversations.rawValue:
             merge(SmsConversation.parse(packet))
         case NetworkPacket.PacketType.smsRequestConversation.rawValue,
@@ -829,7 +941,16 @@ final class AppModel {
 
     /// The device list changed.
     private func updateDevices(_ live: [LiveDevice]) {
-        for device in live { known[device.id] = device }
+        for device in live {
+            let wasConnected = known[device.id]?.status == .connected
+            known[device.id] = device
+            // The link came up: ask for what the phone has, so the screens
+            // are not empty after a restart.
+            if device.isPaired, device.status == .connected, wasConnected == false {
+                manager.send(SmsRequests.conversations(), to: device.id)
+                manager.send(ClipboardPackets.connect(send: true), to: device.id)
+            }
+        }
         sortKnownDevices()
         persist(live)
     }

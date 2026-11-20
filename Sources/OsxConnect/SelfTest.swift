@@ -35,6 +35,7 @@ enum SelfTest {
             checkMirroredAlerts(model: model, context: context)
             checkBlockedApps(model: model, context: context)
             checkTexts(model: model, context: context)
+            checkRingAndClipboard(model: model, context: context)
             checkStoredItems(context: context)
 
             print(failures == 0 ? "SELFTEST PASS \(count) checks" : "SELFTEST FAIL \(failures) of \(count) checks")
@@ -298,6 +299,51 @@ enum SelfTest {
         try? context.save()
     }
 
+    /// Ringing the phone, and the clipboard in both directions.
+    private static func checkRingAndClipboard(model: AppModel, context: ModelContext) {
+        // A second ring right after the first is ignored.
+        check("the first ring goes out", model.ring(deviceId: SeedData.sampleDeviceId))
+        check("a second ring is ignored", model.ring(deviceId: SeedData.sampleDeviceId) == false)
+
+        // The self-test puts the Mac clipboard back the way it found it.
+        let pasteboard = NSPasteboard.general
+        let saved = pasteboard.string(forType: .string)
+
+        // Text from the phone lands on the Mac clipboard.
+        model.applyClipboard(from: "https://example.org/tickets/4821")
+        check("the phone's text is on the Mac clipboard",
+              pasteboard.string(forType: .string) == "https://example.org/tickets/4821")
+        let clips = (try? context.fetch(
+            FetchDescriptor<ClipboardEntry>(
+                sortBy: [SortDescriptor(\ClipboardEntry.timestamp, order: .reverse)]
+            )
+        )) ?? []
+        check("the phone's text is in the history",
+              clips.first?.content == "https://example.org/tickets/4821")
+        check("the history says where it came from", clips.first?.source == "phone")
+
+        // The app's own write is not sent back to the phone.
+        let before = clips.count
+        model.checkClipboard()
+        let after = (try? context.fetch(FetchDescriptor<ClipboardEntry>())) ?? []
+        check("the app's own write is not sent back", after.count == before)
+
+        // Text copied here goes to the phone and into the history.
+        model.copyToPhone("See you at seven")
+        let copied = (try? context.fetch(FetchDescriptor<ClipboardEntry>())) ?? []
+        check("copied text is in the history", copied.contains { $0.content == "See you at seven" })
+        check("the history keeps the newest twenty", copied.count <= 20)
+
+        // Put the clipboard back, and take the test entries out of the store.
+        pasteboard.clearContents()
+        if let saved { pasteboard.setString(saved, forType: .string) }
+        for entry in (try? context.fetch(FetchDescriptor<ClipboardEntry>())) ?? []
+        where entry.content == "https://example.org/tickets/4821" || entry.content == "See you at seven" {
+            context.delete(entry)
+        }
+        try? context.save()
+    }
+
     /// The alerts, the clipboard, and the transfers the store keeps.
     private static func checkStoredItems(context: ModelContext) {
         let notification = PhoneNotification(
@@ -325,7 +371,8 @@ enum SelfTest {
         check("the alert keeps its reply id", stored?.replyId == "reply-1")
 
         let clips = (try? context.fetch(FetchDescriptor<ClipboardEntry>())) ?? []
-        check("the clipboard entry is stored", clips.first?.content == "See you at seven")
+        check("the clipboard entry is stored",
+              clips.contains { $0.content == "See you at seven" })
 
         let transfers = (try? context.fetch(FetchDescriptor<Transfer>())) ?? []
         check("the transfer is stored", transfers.first?.filename == "holiday-photo.jpg")
