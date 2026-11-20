@@ -24,6 +24,7 @@ enum SeedData {
         insertDevices(into: context)
         insertThreads(into: context)
         insertNotifications(into: context)
+        insertNotificationApps(into: context)
         insertClipboard(into: context)
         insertTransfers(into: context)
         try? context.save()
@@ -110,6 +111,22 @@ enum SeedData {
         )
         mail.timestamp = Date(timeIntervalSinceNow: -3600)
         context.insert(mail)
+    }
+
+    /// The apps that have sent alerts, so the settings screen has something
+    /// to show.
+    private static func insertNotificationApps(into context: ModelContext) {
+        let signal = NotificationApp(appName: "Signal")
+        signal.lastSeen = Date(timeIntervalSinceNow: -120)
+        context.insert(signal)
+
+        let mail = NotificationApp(appName: "Gmail")
+        mail.lastSeen = Date(timeIntervalSinceNow: -3600)
+        context.insert(mail)
+
+        let game = NotificationApp(appName: "Steam", isBlocked: true)
+        game.lastSeen = Date(timeIntervalSinceNow: -7200)
+        context.insert(game)
     }
 
     /// The last thing that was on a clipboard.

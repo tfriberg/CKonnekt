@@ -289,7 +289,8 @@ Acceptance:
 - [snap] The settings screen lists the apps seen so far with a toggle each.
 - [self] The block list survives an app restart.
 - [unit] Blocking an app does not block its notification dismissals.
-Status: todo
+Status: done. The Settings window reads the main window's store, so the tab
+lists the seeded apps; tools/snap.sh captures settings-notifications-*.png.
 
 ---
 

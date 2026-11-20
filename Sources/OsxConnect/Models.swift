@@ -132,6 +132,27 @@ final class PhoneNotification {
     }
 }
 
+/// An app on the phone that has sent an alert.
+///
+/// The settings screen lists these, so the user can stop one app from
+/// reaching the Mac.
+@Model
+final class NotificationApp {
+    /// The name the phone sends for the app.
+    var appName: String
+    /// Whether the user has stopped this app.
+    var isBlocked: Bool = false
+    /// When the app last sent an alert.
+    var lastSeen: Date = Date.now
+    /// A stable id for links, sync, and the agent CLI.
+    var uid: UUID = UUID()
+
+    init(appName: String, isBlocked: Bool = false) {
+        self.appName = appName
+        self.isBlocked = isBlocked
+    }
+}
+
 /// One thing that was on a clipboard, on either side.
 @Model
 final class ClipboardEntry {
@@ -432,6 +453,12 @@ final class AppModel {
         switch packet.type {
         case NetworkPacket.PacketType.notification.rawValue:
             guard let alert = PhoneAlert.parse(packet) else { return }
+            // An app the user has stopped does not reach the Mac. A
+            // dismissal always does, so the phone and the Mac stay in step.
+            guard AlertPolicy.decision(for: alert, blockedApps: blockedApps()) != .drop else {
+                DebugLog.write("[OsxConnect] the alert from \(alert.appName) is blocked")
+                return
+            }
             record(alert, from: deviceId)
             Task { await presenter.present(alert) }
         default:
@@ -459,6 +486,10 @@ final class AppModel {
             return
         }
 
+        // The app is remembered, so the settings screen can list the apps
+        // that have sent alerts.
+        remember(appNamed: alert.appName)
+
         let record = existing ?? PhoneNotification(notificationId: alert.id)
         if existing == nil {
             context.insert(record)
@@ -472,6 +503,48 @@ final class AppModel {
         record.timestamp = alert.timestamp ?? Date.now
         record.actionTitles = alert.actionTitles
         record.replyId = alert.replyId
+        try? context.save()
+    }
+
+    /// The apps the phone has sent alerts from, newest first.
+    ///
+    /// The settings screen lists these, so the user can stop one of them.
+    func notificationApps() -> [NotificationApp] {
+        (try? container.mainContext.fetch(
+            FetchDescriptor<NotificationApp>(
+                sortBy: [SortDescriptor(\NotificationApp.lastSeen, order: .reverse)]
+            )
+        )) ?? []
+    }
+
+    /// The apps the user has stopped.
+    func blockedApps() -> Set<String> {
+        Set(notificationApps().filter(\.isBlocked).map(\.appName))
+    }
+
+    /// Stops an app, or lets it through again.
+    func setBlocked(_ blocked: Bool, for app: NotificationApp) {
+        app.isBlocked = blocked
+        try? container.mainContext.save()
+    }
+
+    /// Remembers an app that has sent an alert.
+    ///
+    /// An app that is already known is only marked as seen again, so the
+    /// list keeps one row per app.
+    private func remember(appNamed appName: String) {
+        let name = appName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard name.isEmpty == false else { return }
+
+        let context = container.mainContext
+        let stored = (try? context.fetch(FetchDescriptor<NotificationApp>())) ?? []
+        if let known = stored.first(where: { $0.appName == name }) {
+            known.lastSeen = Date.now
+            try? context.save()
+            return
+        }
+        let app = NotificationApp(appName: name)
+        context.insert(app)
         try? context.save()
     }
 

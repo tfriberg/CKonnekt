@@ -33,6 +33,7 @@ enum SelfTest {
             checkPairingSheet(model: model)
             checkStoredConversations(context: context)
             checkMirroredAlerts(model: model, context: context)
+            checkBlockedApps(model: model, context: context)
             checkStoredItems(context: context)
 
             print(failures == 0 ? "SELFTEST PASS \(count) checks" : "SELFTEST FAIL \(failures) of \(count) checks")
@@ -159,6 +160,61 @@ enum SelfTest {
               after.first { $0.notificationId == "mirrored-1" } == nil)
     }
 
+    /// The apps the user stops, so they do not reach the Mac.
+    private static func checkBlockedApps(model: AppModel, context: ModelContext) {
+        var packet = NetworkPacket(type: .notification, body: [
+            "id": .string("blocked-1"),
+            "appName": .string("Spotify"),
+            "title": .string("A song"),
+        ])
+        guard let alert = PhoneAlert.parse(packet) else {
+            check("the alert from the phone is read", false)
+            return
+        }
+
+        // The app is remembered, so the settings screen can list it.
+        model.record(alert)
+        check("the app is remembered", model.notificationApps().contains { $0.appName == "Spotify" })
+
+        // The user stops the app.
+        guard let spotify = model.notificationApps().first(where: { $0.appName == "Spotify" }) else {
+            check("the app can be stopped", false)
+            return
+        }
+        model.setBlocked(true, for: spotify)
+        check("the app is blocked", model.blockedApps().contains("Spotify"))
+
+        // The list of blocked apps survives a restart of the app.
+        let stored = (try? context.fetch(FetchDescriptor<NotificationApp>())) ?? []
+        check("the blocked app is in the store",
+              stored.first { $0.appName == "Spotify" }?.isBlocked == true)
+
+        // A new alert from the blocked app does not reach the Mac.
+        let decision = AlertPolicy.decision(for: alert, blockedApps: model.blockedApps())
+        check("an alert from a blocked app is dropped", decision == .drop)
+
+        // A dismissal still goes through, so the phone and the Mac agree.
+        packet.body["isCancel"] = .bool(true)
+        guard let dismissed = PhoneAlert.parse(packet) else {
+            check("a dismissed alert is read", false)
+            return
+        }
+        let dismissal = AlertPolicy.decision(for: dismissed, blockedApps: model.blockedApps())
+        check("a dismissal from a blocked app still goes through", dismissal == .remove)
+
+        // The app is let through again.
+        model.setBlocked(false, for: spotify)
+        check("the app can be let through", model.blockedApps().isEmpty)
+
+        // The test leaves the store as it found it.
+        let alerts = (try? context.fetch(FetchDescriptor<PhoneNotification>())) ?? []
+        for alert in alerts where alert.notificationId == "blocked-1" {
+            context.delete(alert)
+        }
+        context.delete(spotify)
+        try? context.save()
+    }
+
     /// The alerts, the clipboard, and the transfers the store keeps.
     private static func checkStoredItems(context: ModelContext) {
         let notification = PhoneNotification(
@@ -181,8 +237,9 @@ enum SelfTest {
         try? context.save()
 
         let notifications = (try? context.fetch(FetchDescriptor<PhoneNotification>())) ?? []
-        check("the alert is stored", notifications.first?.appName == "Signal")
-        check("the alert keeps its reply id", notifications.first?.replyId == "reply-1")
+        let stored = notifications.first { $0.notificationId == "notification-1" }
+        check("the alert is stored", stored?.appName == "Signal")
+        check("the alert keeps its reply id", stored?.replyId == "reply-1")
 
         let clips = (try? context.fetch(FetchDescriptor<ClipboardEntry>())) ?? []
         check("the clipboard entry is stored", clips.first?.content == "See you at seven")

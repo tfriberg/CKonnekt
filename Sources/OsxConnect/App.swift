@@ -46,6 +46,8 @@ struct OsxConnectApp: App {
                 .environment(model)
                 .themed()
         }
+        // The settings window reads the same store as the main window.
+        .modelContainer(model.container)
         .windowResizability(.contentSize)
     }
 
@@ -118,6 +120,7 @@ enum Store {
             MessageThread.self,
             Message.self,
             PhoneNotification.self,
+            NotificationApp.self,
             ClipboardEntry.self,
             Transfer.self,
         ])
