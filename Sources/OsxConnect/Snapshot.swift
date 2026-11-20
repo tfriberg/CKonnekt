@@ -93,6 +93,20 @@ enum Snapshot {
 
         model.isFindPhonePresented = false
         try? await Task.sleep(for: .seconds(0.5))
+
+        // The sheet for a new text, over the Messages page.
+        let page = model.sidebar
+        model.sidebar = .messages
+        model.isComposePresented = true
+        try? await Task.sleep(for: .seconds(1))
+        for mode in ["light", "dark"] {
+            NSApp.appearance = NSAppearance(named: mode == "light" ? .aqua : .darkAqua)
+            try? await Task.sleep(for: .seconds(0.6))
+            capture(to: "\(dir)/compose-\(mode).png", window: main?.attachedSheet)
+        }
+        model.isComposePresented = false
+        model.sidebar = page
+        try? await Task.sleep(for: .seconds(0.5))
     }
 
     /// Captures the real window with screencapture, so glass, sidebars, and

@@ -178,7 +178,9 @@ Acceptance:
 - [snap] Unread threads show an unread dot, and the count appears in the
   sidebar.
 - [unit] Threads are ordered by their newest message date, descending.
-Status: todo
+Status: done, except the test with the real phone. The phone lists its
+threads, the app keeps them newest first, and the sidebar badge counts the
+unread messages.
 
 ### S-007 Read a conversation
 As the user, I open a thread and read it the way I read Messages on a Mac.
@@ -194,7 +196,9 @@ Acceptance:
 - [unit] A message body is truncated to three lines in the list preview and
   full in the thread.
 - [manual] Scrolling a long thread stays smooth with 500 messages.
-Status: todo
+Status: done, except the test with the real phone and the 500-message scroll,
+which was not measured. Bubbles group by side and time, and the avatar shows
+on the first of a run.
 
 ### S-008 Send a text
 As the user, I type and send from the Mac.
@@ -210,7 +214,10 @@ Acceptance:
 - [snap] The compose sheet is a native Mac sheet over the conversation, with
   the recipient and a send button.
 - [manual] A text sent from OsxConnect arrives on the phone.
-Status: todo
+Status: done, except the test with the real phone. The bubble shows at once
+with a sending state and the phone's echo confirms it instead of adding a
+second one. Return sends, Shift-Return starts a new line, and Command-Return
+sends.
 
 ### S-009 See mirrored notifications
 As the user, I get my phone's notifications in Notification Center.

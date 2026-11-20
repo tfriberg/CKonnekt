@@ -34,6 +34,7 @@ enum SelfTest {
             checkStoredConversations(context: context)
             checkMirroredAlerts(model: model, context: context)
             checkBlockedApps(model: model, context: context)
+            checkTexts(model: model, context: context)
             checkStoredItems(context: context)
 
             print(failures == 0 ? "SELFTEST PASS \(count) checks" : "SELFTEST FAIL \(failures) of \(count) checks")
@@ -212,6 +213,88 @@ enum SelfTest {
             context.delete(alert)
         }
         context.delete(spotify)
+        try? context.save()
+    }
+
+    /// The conversations the phone lists, and the texts the Mac sends.
+    private static func checkTexts(model: AppModel, context: ModelContext) {
+        // The phone lists one conversation with one unread message.
+        let conversations = NetworkPacket(type: .smsRequestConversations, body: [
+            "conversations": .array([
+                .object([
+                    "threadId": .number(42),
+                    "address": .string("+1 202 555 0100"),
+                    "contactName": .string("Alex"),
+                    "snippet": .string("Bring the good bread"),
+                    "date": .number(Date.now.timeIntervalSince1970 * 1000),
+                    "read": .number(0),
+                ]),
+            ]),
+        ])
+        model.merge(SmsConversation.parse(conversations))
+
+        let threads = (try? context.fetch(FetchDescriptor<MessageThread>())) ?? []
+        let anna = threads.first { $0.threadId == "42" }
+        check("the conversation from the phone is kept", anna != nil)
+        check("the conversation keeps its name", anna?.title == "Alex")
+        check("the conversation keeps its unread count", anna?.unreadCount == 1)
+        check("the sidebar counts the unread messages", model.unreadTotal == 1)
+
+        guard let anna else { return }
+
+        // The messages in the conversation.
+        let messages = NetworkPacket(type: .smsMessages, body: [
+            "version": .number(2),
+            "messages": .array([
+                .object([
+                    "_id": .number(1),
+                    "threadId": .number(42),
+                    "address": .string("+1 202 555 0100"),
+                    "body": .string("Bring the good bread"),
+                    "date": .number(Date.now.timeIntervalSince1970 * 1000),
+                    "event": .number(0),
+                    "read": .number(0),
+                ]),
+            ]),
+        ])
+        model.merge(SmsMessage.parse(messages))
+        check("the message from the phone is kept",
+              anna.messages.contains { $0.body == "Bring the good bread" })
+
+        // An empty text is not sent.
+        check("an empty text is not sent", model.sendText("   \n", to: anna) == false)
+
+        // A text the Mac sends shows at once, waiting for the phone.
+        check("a text can be sent", model.sendText("See you at seven", to: anna))
+        let pending = anna.messages.first { $0.body == "See you at seven" }
+        check("the sent text is in the store", pending != nil)
+        check("the sent text waits for the phone", pending?.deliveryState == "sending")
+        check("the conversation shows the sent text", anna.snippet == "See you at seven")
+
+        // The phone echoes it back, so the bubble is confirmed, not doubled.
+        let echo = NetworkPacket(type: .smsMessages, body: [
+            "version": .number(2),
+            "messages": .array([
+                .object([
+                    "_id": .number(2),
+                    "threadId": .number(42),
+                    "body": .string("See you at seven"),
+                    "event": .number(1),
+                ]),
+            ]),
+        ])
+        model.merge(SmsMessage.parse(echo))
+        let sent = anna.messages.filter { $0.body == "See you at seven" }
+        check("the echo confirms the sent text", sent.first?.deliveryState == "sent")
+        check("the echo does not double the bubble", sent.count == 1)
+
+        // Reading the conversation clears the unread count.
+        model.markRead(anna)
+        check("reading the conversation clears its unread count", anna.unreadCount == 0)
+        check("the sidebar badge goes away", model.unreadTotal == 0)
+
+        // The test leaves the store as it found it.
+        context.delete(anna)
         try? context.save()
     }
 

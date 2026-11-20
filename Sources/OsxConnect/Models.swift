@@ -57,6 +57,10 @@ final class MessageThread {
     var contactName: String = ""
     /// How many messages have not been read.
     var unreadCount: Int = 0
+    /// The newest message, as the phone previews it.
+    var snippet: String = ""
+    /// When the newest message was sent. The list is ordered by this.
+    var lastMessageDate: Date = Date.now
     /// The messages in the conversation.
     @Relationship(deleteRule: .cascade, inverse: \Message.thread)
     var messages: [Message] = []
@@ -67,6 +71,16 @@ final class MessageThread {
         self.threadId = threadId
         self.address = address
         self.contactName = contactName
+    }
+
+    /// The name the list shows: the contact name, or the number.
+    var title: String {
+        contactName.isEmpty ? address : contactName
+    }
+
+    /// The messages in the order they were sent.
+    var orderedMessages: [Message] {
+        messages.sorted { $0.date < $1.date }
     }
 }
 
@@ -85,6 +99,13 @@ final class Message {
     var isRead: Bool = true
     /// The subscription the message came in on, for phones with two SIMs.
     var subscriptionId: String = ""
+    /// Where a message the Mac sent stands: `sending`, `sent` or `failed`.
+    ///
+    /// A message from the phone is `sent` from the start. A message the Mac
+    /// sent is `sending` until the phone echoes it back.
+    var deliveryState: String = "sent"
+    /// The phone's id for a message the Mac sent, once the phone echoed it.
+    var phoneId: String = ""
     /// The conversation the message belongs to.
     var thread: MessageThread?
     /// A stable id for links, sync, and the agent CLI.
@@ -278,6 +299,8 @@ final class AppModel {
     private(set) var devices: [LiveDevice] = []
     /// True while the Find Phone sheet is open.
     var isFindPhonePresented = false
+    /// True while the sheet for a new text is open. Snapshot mode uses it.
+    var isComposePresented = false
     /// The phone being paired with. Nil while the sheet lists phones.
     var pairing: PairingSheetState?
     /// Why the search for phones failed, when it did.
@@ -425,6 +448,201 @@ final class AppModel {
         manager.ring(deviceId: deviceId)
     }
 
+    // MARK: - Texts
+
+    /// The thread the user has open, so a new message there is not unread.
+    var openThreadId: String?
+
+    /// Asks the phone for its conversations.
+    func requestConversations() {
+        guard let device = pairedDevice else { return }
+        manager.send(SmsRequests.conversations(), to: device.id)
+    }
+
+    /// Asks the phone for the messages in one conversation.
+    func openConversation(_ thread: MessageThread) {
+        openThreadId = thread.threadId
+        markRead(thread)
+        guard let device = pairedDevice else { return }
+        manager.send(SmsRequests.conversation(threadId: thread.threadId), to: device.id)
+    }
+
+    /// Sends a text to the number the thread is with.
+    ///
+    /// The bubble is in the store before the packet goes out, so the message
+    /// shows at once with a sending state. The phone's echo turns it into a
+    /// sent message.
+    @discardableResult
+    func sendText(_ text: String, to thread: MessageThread) -> Bool {
+        guard SmsCompose.canSend(text) else { return false }
+        let body = SmsCompose.body(text)
+        let message = Message(messageId: UUID().uuidString, body: body, isOutgoing: true)
+        message.deliveryState = "sending"
+        message.thread = thread
+        message.isRead = true
+        thread.snippet = body
+        thread.lastMessageDate = Date.now
+
+        let context = container.mainContext
+        context.insert(message)
+        try? context.save()
+
+        if let device = pairedDevice {
+            manager.send(
+                SmsRequests.send(threadId: thread.threadId, address: thread.address, body: body),
+                to: device.id
+            )
+        }
+        return true
+    }
+
+    /// Marks everything in a conversation as read.
+    func markRead(_ thread: MessageThread) {
+        guard thread.unreadCount != 0 || thread.messages.contains(where: { $0.isRead == false })
+        else { return }
+        thread.unreadCount = 0
+        for message in thread.messages where message.isRead == false {
+            message.isRead = true
+        }
+        try? container.mainContext.save()
+    }
+
+    /// The conversation with a number, made when there is none yet.
+    ///
+    /// The compose sheet starts a conversation with a number the phone has
+    /// never listed, so the thread has to exist before the first text.
+    func conversation(with address: String) -> MessageThread {
+        let number = address.trimmingCharacters(in: .whitespacesAndNewlines)
+        let context = container.mainContext
+        let stored = (try? context.fetch(FetchDescriptor<MessageThread>())) ?? []
+        if let found = stored.first(where: { $0.address == number || $0.threadId == number }) {
+            return found
+        }
+        let thread = MessageThread(threadId: number, address: number)
+        context.insert(thread)
+        try? context.save()
+        return thread
+    }
+
+    /// The conversations, newest first.
+    func conversations() -> [MessageThread] {
+        (try? container.mainContext.fetch(
+            FetchDescriptor<MessageThread>(
+                sortBy: [SortDescriptor(\MessageThread.lastMessageDate, order: .reverse)]
+            )
+        )) ?? []
+    }
+
+    /// How many messages are unread, for the sidebar.
+    var unreadTotal: Int {
+        conversations().reduce(0) { $0 + $1.unreadCount }
+    }
+
+    /// Takes the conversations the phone listed and puts them in the store.
+    ///
+    /// The phone is the source of truth for the newest message and the unread
+    /// count, so its values win. A thread the app already has is updated, not
+    /// duplicated.
+    func merge(_ conversations: [SmsConversation]) {
+        let context = container.mainContext
+        let stored = (try? context.fetch(FetchDescriptor<MessageThread>())) ?? []
+        for conversation in conversations {
+            let thread = stored.first { $0.threadId == conversation.threadId }
+                ?? {
+                    let created = MessageThread(
+                        threadId: conversation.threadId,
+                        address: conversation.address,
+                        contactName: conversation.contactName
+                    )
+                    context.insert(created)
+                    return created
+                }()
+            if conversation.address.isEmpty == false { thread.address = conversation.address }
+            if conversation.contactName.isEmpty == false { thread.contactName = conversation.contactName }
+            if conversation.snippet.isEmpty == false { thread.snippet = conversation.snippet }
+            if let date = conversation.date { thread.lastMessageDate = date }
+            // A conversation the user has open is read as far as the app is
+            // concerned, so the badge does not come back while they read it.
+            if openThreadId != conversation.threadId {
+                thread.unreadCount = conversation.unreadCount
+            }
+        }
+        try? context.save()
+    }
+
+    /// Takes the messages the phone sent and puts them in the store.
+    ///
+    /// A message the phone echoed back confirms the bubble the Mac drew when
+    /// it sent, instead of adding a second one.
+    func merge(_ messages: [SmsMessage], threadId fallbackThreadId: String = "") {
+        guard messages.isEmpty == false else { return }
+        let context = container.mainContext
+        var stored = (try? context.fetch(FetchDescriptor<MessageThread>())) ?? []
+
+        for incoming in messages {
+            let threadId = incoming.threadId.isEmpty ? fallbackThreadId : incoming.threadId
+            guard threadId.isEmpty == false else { continue }
+
+            let thread: MessageThread
+            if let found = stored.first(where: { $0.threadId == threadId }) {
+                thread = found
+            } else {
+                thread = MessageThread(threadId: threadId, address: incoming.address)
+                context.insert(thread)
+                stored.append(thread)
+            }
+            if thread.address.isEmpty, incoming.address.isEmpty == false {
+                thread.address = incoming.address
+            }
+
+            let existing = thread.messages.first {
+                $0.messageId == incoming.id || ($0.phoneId.isEmpty == false && $0.phoneId == incoming.id)
+            }
+            if let existing {
+                existing.body = incoming.body
+                existing.date = incoming.date ?? existing.date
+                existing.deliveryState = "sent"
+                existing.phoneId = incoming.id
+                if incoming.isRead { existing.isRead = true }
+                continue
+            }
+
+            // The phone's echo of a message the Mac sent: the bubble is
+            // already there, waiting to be confirmed.
+            if incoming.isOutgoing,
+               let pending = thread.messages.first(where: {
+                   $0.deliveryState == "sending" && $0.body == incoming.body && $0.isOutgoing
+               }) {
+                pending.deliveryState = "sent"
+                pending.phoneId = incoming.id
+                if let date = incoming.date { pending.date = date }
+                continue
+            }
+
+            let message = Message(
+                messageId: incoming.id,
+                body: incoming.body,
+                date: incoming.date ?? Date.now,
+                isOutgoing: incoming.isOutgoing
+            )
+            message.isRead = incoming.isRead
+            message.subscriptionId = incoming.subscriptionId
+            message.phoneId = incoming.id
+            message.thread = thread
+            context.insert(message)
+
+            if thread.lastMessageDate < message.date {
+                thread.lastMessageDate = message.date
+                thread.snippet = SmsPreview.preview(incoming.body, lines: 1)
+            }
+            if incoming.isOutgoing == false, incoming.isRead == false,
+               openThreadId != thread.threadId {
+                thread.unreadCount += 1
+            }
+        }
+        try? context.save()
+    }
+
     // MARK: - Events from the network
 
     private func handle(_ event: ConnectionManager.Event) {
@@ -461,6 +679,11 @@ final class AppModel {
             }
             record(alert, from: deviceId)
             Task { await presenter.present(alert) }
+        case NetworkPacket.PacketType.smsRequestConversations.rawValue:
+            merge(SmsConversation.parse(packet))
+        case NetworkPacket.PacketType.smsRequestConversation.rawValue,
+             NetworkPacket.PacketType.smsMessages.rawValue:
+            merge(SmsMessage.parse(packet), threadId: packet.string("threadId") ?? "")
         default:
             // The other plugins pick their packets up in their own story.
             break

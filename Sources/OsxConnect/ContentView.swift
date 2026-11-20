@@ -28,6 +28,7 @@ struct ContentView: View {
         @Bindable var model = model
         return List(SidebarItem.allCases, selection: $model.sidebar) { page in
             Label(page.title, systemImage: page.symbol)
+                .badge(page == .messages ? model.unreadTotal : 0)
                 .tag(page)
         }
         .navigationSplitViewColumnWidth(min: 180, ideal: 212)
@@ -40,11 +41,7 @@ struct ContentView: View {
         case .dashboard:
             DashboardView()
         case .messages:
-            PlaceholderPage(
-                title: "Messages",
-                symbol: "bubble.left.and.bubble.right",
-                message: "Messages will appear here when received"
-            )
+            MessagesView()
         case .calls:
             PlaceholderPage(
                 title: "Calls",

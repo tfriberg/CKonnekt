@@ -76,6 +76,8 @@ enum SeedData {
             context.insert(message)
         }
         anna.unreadCount = 1
+        anna.snippet = "Bring the good bread"
+        anna.lastMessageDate = Date(timeIntervalSinceNow: -174)
         context.insert(anna)
 
         let work = MessageThread(threadId: "thread-work", address: "+1 202 555 0101", contactName: "Jordan at work")
@@ -87,6 +89,9 @@ enum SeedData {
         )
         workMessage.thread = work
         context.insert(workMessage)
+        work.snippet = "The build is green again."
+        work.lastMessageDate = Date(timeIntervalSinceNow: -3600)
+        work.unreadCount = 2
         context.insert(work)
     }
 
