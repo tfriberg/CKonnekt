@@ -101,6 +101,10 @@ public final class ConnectionManager: @unchecked Sendable {
         case discoveryFailed(LinkError)
         /// Something went wrong.
         case failure(LinkError)
+        /// A file is on its way.
+        case transferProgress(deviceId: String, transferId: String, sent: Int, total: Int)
+        /// A file arrived, or did not.
+        case transferFinished(deviceId: String, transferId: String, ok: Bool, message: String)
     }
 
     /// One phone, and the work around it.
@@ -405,6 +409,117 @@ public final class ConnectionManager: @unchecked Sendable {
     /// Takes an alert away on the phone.
     public func clearNotification(notificationId: String, on deviceId: String) {
         send(NotificationRequests.clear(notificationId: notificationId), to: deviceId)
+    }
+
+    // MARK: - Files
+
+    /// Sends a file to a phone.
+    ///
+    /// The bytes travel over a second TLS socket on a port of their own. The
+    /// packet tells the phone which port to come to.
+    public func sendFile(at url: URL, transferId: String, to deviceId: String) {
+        Task { [weak self] in
+            guard let self else { return }
+            do {
+                let data = try Data(contentsOf: url)
+                guard let tls = self.lock.withLock({ self.tlsContext }) else {
+                    throw LinkError.transport("The link is not ready.")
+                }
+                let pinned = self.certificateStore.pinnedCertificate(for: deviceId)
+                let payload = try await PayloadTransfer.startSending(
+                    data: data,
+                    deviceId: deviceId,
+                    tls: tls,
+                    pinnedCertificate: pinned,
+                    group: self.group
+                ) { sent in
+                    self.onEvent(.transferProgress(
+                        deviceId: deviceId,
+                        transferId: transferId,
+                        sent: sent,
+                        total: data.count
+                    ))
+                }
+                self.send(
+                    ShareRequest.file(filename: url.lastPathComponent, size: data.count, port: payload.port),
+                    to: deviceId
+                )
+                try await payload.finished.get()
+                self.onEvent(.transferFinished(
+                    deviceId: deviceId,
+                    transferId: transferId,
+                    ok: true,
+                    message: ""
+                ))
+            } catch {
+                self.onEvent(.transferFinished(
+                    deviceId: deviceId,
+                    transferId: transferId,
+                    ok: false,
+                    message: error.localizedDescription
+                ))
+            }
+        }
+    }
+
+    /// Takes a file the phone is sending.
+    ///
+    /// The phone listens on a port and the bytes come from there. The file
+    /// lands in `folder`.
+    public func receiveFile(
+        request: ShareRequest,
+        transferId: String,
+        from deviceId: String,
+        to folder: URL
+    ) {
+        Task { [weak self] in
+            guard let self else { return }
+            do {
+                guard let port = request.port, let size = request.size else {
+                    throw LinkError.transport("The phone did not say where the file is.")
+                }
+                let host = self.lock.withLock { self.peers[deviceId]?.device.host } ?? ""
+                guard host.isEmpty == false else {
+                    throw LinkError.transport("The phone's address is not known.")
+                }
+                guard let tls = self.lock.withLock({ self.tlsContext }) else {
+                    throw LinkError.transport("The link is not ready.")
+                }
+                let pinned = self.certificateStore.pinnedCertificate(for: deviceId)
+                let name = TransferFilename.unique(TransferFilename.safe(request.filename), in: folder)
+                let file = folder.appending(path: name)
+                try await PayloadTransfer.receive(
+                    from: host,
+                    port: port,
+                    size: size,
+                    deviceId: deviceId,
+                    tls: tls,
+                    pinnedCertificate: pinned,
+                    group: self.group,
+                    to: file
+                ) { received in
+                    self.onEvent(.transferProgress(
+                        deviceId: deviceId,
+                        transferId: transferId,
+                        sent: received,
+                        total: size
+                    ))
+                }
+                self.onEvent(.transferFinished(
+                    deviceId: deviceId,
+                    transferId: transferId,
+                    ok: true,
+                    message: file.path
+                ))
+            } catch {
+                self.onEvent(.transferFinished(
+                    deviceId: deviceId,
+                    transferId: transferId,
+                    ok: false,
+                    message: error.localizedDescription
+                ))
+            }
+        }
     }
 
     // MARK: - Events from the network

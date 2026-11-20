@@ -38,6 +38,7 @@ enum SelfTest {
             checkRingAndClipboard(model: model, context: context)
             checkCalls()
             checkSettings()
+            checkTransfers(model: model, context: context)
             checkStoredItems(context: context)
 
             print(failures == 0 ? "SELFTEST PASS \(count) checks" : "SELFTEST FAIL \(failures) of \(count) checks")
@@ -393,6 +394,51 @@ enum SelfTest {
         store.appearanceID = oldAppearance
         store.themeID = oldAccent
         check("the settings go back", UserDefaults.standard.string(forKey: "appearance.mode") == oldAppearance)
+    }
+
+    /// The files that move to and from the phone.
+    private static func checkTransfers(model: AppModel, context: ModelContext) {
+        // The packet the phone sends when it shares a file.
+        let packet = NetworkPacket(
+            type: .shareRequest,
+            body: ["filename": .string("invoice.pdf")],
+            payloadSize: 184_320,
+            payloadTransferInfo: ["port": .number(1739)]
+        )
+        guard let request = ShareRequest.parse(packet) else {
+            check("a file from the phone is read", false)
+            return
+        }
+        check("a file from the phone is read", request.filename == "invoice.pdf")
+        check("the file says where to fetch it", request.port == 1739)
+
+        // A transfer that is on its way.
+        let transfer = Transfer(transferId: "self-transfer", filename: "photo.jpg", direction: "toPhone")
+        transfer.state = "running"
+        transfer.totalBytes = 1_000
+        context.insert(transfer)
+        try? context.save()
+
+        model.updateTransfer(transferId: "self-transfer", sent: 400, total: 1_000)
+        check("the transfer keeps its progress", transfer.bytesSent == 400)
+        check("the transfer keeps its size", transfer.totalBytes == 1_000)
+
+        // A transfer that fails says why.
+        model.finishTransfer(transferId: "self-transfer", ok: false, message: "The phone said no")
+        check("a failed transfer is marked", transfer.state == "failed")
+        check("a failed transfer keeps the reason", transfer.errorMessage == "The phone said no")
+
+        // A transfer that is running can be stopped.
+        let running = Transfer(transferId: "self-transfer-2", filename: "movie.mov", direction: "fromPhone")
+        running.state = "running"
+        context.insert(running)
+        try? context.save()
+        model.cancelTransfer(running)
+        check("a transfer can be cancelled", running.state == "cancelled")
+
+        context.delete(transfer)
+        context.delete(running)
+        try? context.save()
     }
 
     /// The alerts, the clipboard, and the transfers the store keeps.

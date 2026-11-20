@@ -53,11 +53,7 @@ struct ContentView: View {
         case .clipboard:
             ClipboardView()
         case .files:
-            PlaceholderPage(
-                title: "Files",
-                symbol: "folder",
-                message: "Transfers will appear here"
-            )
+            FilesView()
         case .contacts:
             PlaceholderPage(
                 title: "Contacts",

@@ -317,7 +317,11 @@ Acceptance:
 - [manual] A file sent from the Mac opens on the phone.
 - [unit] A transfer for a file that no longer exists fails with a message
   instead of a crash.
-Status: todo
+Status: done, except the test with the real phone. The bytes travel over a
+second TLS socket on a port of the protocol's range, and a test sends a
+file to itself over the loopback interface and reads it back whole. The
+Files page shows one row per transfer with the filename, a progress bar and
+a Cancel button.
 
 ### S-015 Receive a file from the phone
 As the user, I pull a file from the phone onto my Mac.
@@ -331,7 +335,10 @@ Acceptance:
 - [manual] A file shared from the phone appears in the Mac's Downloads
   folder.
 - [unit] A download with no payload shows an error and no empty file.
-Status: todo
+Status: done, except the test with the real phone. The file is written to a
+temporary name and renamed when the last byte arrives, so a partial file
+never looks finished. The name is made safe first, so a phone cannot write
+outside the folder.
 
 ### S-016 Drop a file on the menu bar
 As the user, I drag a file onto the menu bar icon and it sends to the phone.

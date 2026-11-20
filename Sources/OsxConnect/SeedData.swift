@@ -149,13 +149,17 @@ enum SeedData {
     private static func insertTransfers(into context: ModelContext) {
         let sent = Transfer(transferId: "t1", filename: "holiday-photo.jpg", direction: "toPhone")
         sent.bytesSent = 2_411_724
+        sent.totalBytes = 2_411_724
         sent.state = "done"
+        sent.timestamp = Date(timeIntervalSinceNow: -7200)
         context.insert(sent)
 
         let received = Transfer(transferId: "t2", filename: "invoice.pdf", direction: "fromPhone")
         received.bytesReceived = 184_320
         received.bytesSent = 524_288
+        received.totalBytes = 2_097_152
         received.state = "running"
+        received.timestamp = Date(timeIntervalSinceNow: -120)
         context.insert(received)
     }
 }

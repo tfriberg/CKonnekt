@@ -211,6 +211,12 @@ final class Transfer {
     var bytesReceived: Int = 0
     /// Where the transfer stands: `pending`, `running`, `done` or `failed`.
     var state: String = "pending"
+    /// How many bytes the file has, when the phone said.
+    var totalBytes: Int = 0
+    /// Why it failed, when it did.
+    var errorMessage: String = ""
+    /// When the transfer started.
+    var timestamp: Date = Date.now
     /// A stable id for links, sync, and the agent CLI.
     var uid: UUID = UUID()
 
@@ -770,7 +776,92 @@ final class AppModel {
             discoveryError = error.errorDescription
         case .failure(let error):
             discoveryError = error.errorDescription
+        case .transferProgress(_, let transferId, let sent, let total):
+            updateTransfer(transferId: transferId, sent: sent, total: total)
+        case .transferFinished(_, let transferId, let ok, let message):
+            finishTransfer(transferId: transferId, ok: ok, message: message)
         }
+    }
+
+    // MARK: - Files
+
+    /// Sends a file to the phone.
+    ///
+    /// The row is in the store before the bytes move, so the Files page shows
+    /// the transfer at once.
+    @discardableResult
+    func sendFile(at url: URL) -> Bool {
+        guard let device = pairedDevice else { return false }
+        let transferId = UUID().uuidString
+        let transfer = Transfer(transferId: transferId, filename: url.lastPathComponent, direction: "toPhone")
+        transfer.state = "running"
+        let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+        transfer.totalBytes = size
+        container.mainContext.insert(transfer)
+        try? container.mainContext.save()
+        manager.sendFile(at: url, transferId: transferId, to: device.id)
+        return true
+    }
+
+    /// Takes a file the phone is sending.
+    func receiveFile(_ request: ShareRequest, from deviceId: String) {
+        let transferId = UUID().uuidString
+        let transfer = Transfer(transferId: transferId, filename: request.filename, direction: "fromPhone")
+        transfer.state = "running"
+        transfer.totalBytes = request.size ?? 0
+        container.mainContext.insert(transfer)
+        try? container.mainContext.save()
+        manager.receiveFile(
+            request: request,
+            transferId: transferId,
+            from: deviceId,
+            to: downloadsFolder
+        )
+    }
+
+    /// Where a file from the phone lands.
+    var downloadsFolder: URL {
+        FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
+            ?? FileManager.default.homeDirectoryForCurrentUser.appending(path: "Downloads")
+    }
+
+    /// Moves a transfer along.
+    func updateTransfer(transferId: String, sent: Int, total: Int) {
+        let stored = (try? container.mainContext.fetch(FetchDescriptor<Transfer>())) ?? []
+        guard let transfer = stored.first(where: { $0.transferId == transferId }) else { return }
+        if transfer.direction == "toPhone" {
+            transfer.bytesSent = sent
+        } else {
+            transfer.bytesReceived = sent
+        }
+        if total > 0 { transfer.totalBytes = total }
+        try? container.mainContext.save()
+    }
+
+    /// Ends a transfer, one way or the other.
+    func finishTransfer(transferId: String, ok: Bool, message: String) {
+        let stored = (try? container.mainContext.fetch(FetchDescriptor<Transfer>())) ?? []
+        guard let transfer = stored.first(where: { $0.transferId == transferId }) else { return }
+        transfer.state = ok ? "done" : "failed"
+        transfer.errorMessage = ok ? "" : message
+        if ok, transfer.totalBytes > 0 {
+            if transfer.direction == "toPhone" {
+                transfer.bytesSent = transfer.totalBytes
+            } else {
+                transfer.bytesReceived = transfer.totalBytes
+            }
+        }
+        try? container.mainContext.save()
+    }
+
+    /// Stops a transfer, as far as the app can.
+    ///
+    /// The socket closes when the phone stops asking for it. The row says
+    /// the transfer was cancelled, so it is not left running for ever.
+    func cancelTransfer(_ transfer: Transfer) {
+        guard transfer.state == "running" || transfer.state == "pending" else { return }
+        transfer.state = "cancelled"
+        try? container.mainContext.save()
     }
 
     /// A packet arrived from a phone.
@@ -786,6 +877,14 @@ final class AppModel {
             }
             record(alert, from: deviceId)
             Task { await presenter.present(alert) }
+        case NetworkPacket.PacketType.shareRequest.rawValue:
+            if let request = ShareRequest.parse(packet), request.text == nil {
+                receiveFile(request, from: deviceId)
+            }
+        case NetworkPacket.PacketType.shareRequestUpdate.rawValue:
+            if let progress = ShareProgress.parse(packet) {
+                updateTransfer(transferId: progress.transferId, sent: progress.bytes, total: progress.total ?? 0)
+            }
         case NetworkPacket.PacketType.telephony.rawValue:
             if let call = PhoneCall.parse(packet) {
                 if let notice = call.notice {
