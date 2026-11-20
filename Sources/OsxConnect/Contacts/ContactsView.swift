@@ -50,7 +50,7 @@ struct ContactsView: View {
     /// them, so the page says where to say yes.
     private var emptyMessage: String {
         guard search.isEmpty else { return "No contact matches that search" }
-        return "The phone sends its contacts when you let it. On the phone, open Settings, then Plugins, then Contacts, and allow this Mac to read them."
+        return "The phone sends its contacts when you let it. On the phone, open Settings, then Plugins, then Contacts, and allow this Mac to read them. On GrapheneOS, allow contact access there, or use Contact Scopes to share only the contacts you choose."
     }
 
     /// The search field at the top of the page.

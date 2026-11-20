@@ -486,6 +486,13 @@ either way, so the app could not tell "not allowed" from "not there". The
 Contacts page now asks for the contacts again every time it is opened, and
 says where to say yes on the phone when the list is empty.
 
+The phone runs GrapheneOS, which offers Contact Scopes instead of the
+Contacts permission. With scopes on, the app is made to look as if it has
+the permission, but it sees only the contacts the user shares with it. The
+plugin's own permission check passes either way, so the phone answers with
+whatever the scopes allow, and an empty scope list looks exactly like an
+empty phone book.
+
 The phone sends its contacts in two steps: the ids with the time each
 contact last changed, and then the cards themselves. The request for the
 cards is `kdeconnect.contacts.request_vcards_by_uid`, in the singular,
@@ -513,6 +520,14 @@ has no way to answer. The end of a call takes the ringing alert away.
 The phone sends `isCancel` as the word `"true"` and not as a boolean, so a
 reader that only knows booleans never hears that a call is over. The app
 reads both ways of saying yes.
+
+The phone's telephony plugin needs two permissions, Phone and Call log,
+and without them it never starts, so not one `kdeconnect.telephony`
+packet is sent. The phone still advertises the packet types, so the Mac
+cannot tell that the permission is missing. On the phone: Settings → Apps
+→ KDE Connect → Permissions → Phone and Call log. With the Contacts
+permission as well, the phone sends the name of the contact; without it,
+the number itself comes as the contact name.
 
 ### S-024 Start at login
 As the user, I have OsxConnect running when I sit down at the Mac.
@@ -577,7 +592,9 @@ packet for the phone's call log, so the history is what the Mac has seen
 the phone report, and the empty page says so rather than pretending the
 phone has no calls. The page is built and its snapshots are reviewed in
 light and dark. The phone's Telephony plugin has to be on for it to report
-anything at all.
+anything at all, and it has to have the Phone and Call log permissions, or
+it never starts at all. The history therefore fills only as calls happen
+while the app is running.
 
 ---
 

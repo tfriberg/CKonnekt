@@ -190,6 +190,10 @@ its capabilities even when the plugin is off, and it needs the
 `READ_CONTACTS` permission **and** the user's agreement, per device, in the
 plugin's settings. [V]
 
+On GrapheneOS the permission can be replaced by Contact Scopes, which let
+the phone see only part of the address book. See "The phone runs
+GrapheneOS" below. [V]
+
 ### One number, written in different ways
 
 The phone writes a number the way the network gives it: `+46700000001`.
@@ -271,6 +275,10 @@ comes up and keeps the newest answer. [V]
 - The event is one of `ringing`, `talking` and `missedCall`. The phone
   sends `isCancel` as the **word** `"true"`, not as a boolean, so a reader
   that only knows booleans misses the end of a call. [V]
+- The plugin needs the **Phone** and **Call log** permissions on the phone.
+  Without them it never starts, and no telephony packet is ever sent, even
+  though the phone still advertises the packet types. See "The phone runs
+  GrapheneOS" below. [V]
 
 The calls the phone reports, in the order the events arrive:
 
@@ -283,6 +291,66 @@ The calls the phone reports, in the order the events arrive:
 
 A call that rang and was never answered is a missed call, so the end of a
 ringing call is recorded as one.
+
+### The phone runs GrapheneOS
+
+The phone this was tested on runs **GrapheneOS**, not stock Android. The
+protocol on the wire is the same, but the permission model has an extra
+twist, and it decides what a missing feature actually means. [V]
+
+**Contact Scopes.** On Android, contact access is one permission for
+everything. GrapheneOS offers **Contact Scopes** as an alternative: with
+them switched on, the app is made to *look* as if it has the Contacts
+permission, but sees nothing at all until the user grants read access to
+some contacts, to contact groups, or to contact data (phone numbers and
+e-mail addresses, each kind on its own; names come along for free).
+Writing contacts is blocked outright. [V](https://grapheneos.org/usage#contact-scopes)
+
+The phone's contacts plugin asks for `READ_CONTACTS` and checks it with
+`ContextCompat.checkSelfPermission`, so with Contact Scopes on the check
+passes and the plugin answers — with whatever the scopes let it see. A
+phone whose scopes allow nothing answers with an empty contact list, which
+looks exactly like a phone with no contacts. [V]
+
+**The telephony plugin needs two permissions, and without them it never
+starts.** `READ_PHONE_STATE` and `READ_CALL_LOG` are the required
+permissions of the telephony plugin; `READ_CONTACTS` is an optional one.
+The phone puts a plugin whose required permissions are missing into a
+"without permissions" bucket and never calls `onCreate()` on it, so its
+broadcast receiver is never registered and **not one `kdeconnect.telephony`
+packet is ever sent**. [V](https://github.com/KDE/kdeconnect-android/blob/master/src/main/java/org/kde/kdeconnect/Device.kt) [V](https://github.com/KDE/kdeconnect-android/blob/master/src/main/java/org/kde/kdeconnect/plugins/telephony/TelephonyPlugin.kt)
+
+`READ_CONTACTS` is only optional, and it decides what the packet looks
+like: with it, the phone looks the number up and sends `contactName` (and
+`phoneThumbnail`); without it, the phone puts the **number itself** in
+`contactName`, so the Mac sees the number twice — once in `phoneNumber`
+and once in `contactName`. A reader that takes `contactName` for a name
+shows a number where a name should be. [V]
+
+**The capabilities say nothing about permissions, or about plugins being
+on.** The phone's identity packet carries the capabilities of every
+plugin that is *compiled into the app*, taken straight from the packet
+types each one declares. The user may have switched a plugin off, and
+the permissions may be missing, and the packet types are still
+advertised. The phone on this desk advertises `kdeconnect.telephony`
+among the packet types it sends and `kdeconnect.telephony.request_mute`
+among the types it accepts, and it does so even when the telephony
+plugin cannot send a thing. So the Mac cannot tell "not allowed" from
+"not there", and the empty page has to say where to say yes on the phone
+instead of pretending to know. [V](https://github.com/KDE/kdeconnect-android/blob/master/src/main/java/org/kde/kdeconnect/plugins/PluginFactory.kt) [V](https://github.com/KDE/kdeconnect-android/blob/master/src/main/java/org/kde/kdeconnect/helpers/DeviceHelper.kt)
+
+The phone says what is missing, in its own words, when the plugin is
+switched on:
+
+- "To see phone calls on the desktop you need to give permission to phone
+  call logs and phone state"
+- "To see a contact name instead of a phone number you need to give access
+  to the phone's contacts" [V](https://github.com/KDE/kdeconnect-android/blob/master/src/main/res/values/strings.xml)
+
+On the phone the two permissions sit under **Settings → Apps → KDE
+Connect → Permissions**, as **Phone** and **Call log**. The names are
+Android's own; the place is where AOSP keeps an app's permissions.
+[K]
 
 ### SMS message object
 
@@ -363,6 +431,7 @@ Patterns: users love the native Mac feel and drop-a-file-on-the-menu-bar trick. 
 10. Ask the phone for its contacts in batches of fifty, and keep the time each contact last changed, so only the contacts that changed are asked for again. One request for every contact answers with a packet of megabytes, which no reader can take in one piece. [V]
 11. Match a number by its digits, not by its spelling, so one number is one conversation and one contact, however the phone and the person wrote it. The country code decides when two numbers are the same, so `+46` and `+44` numbers never are. [V]
 12. Keep the calls the phone reports in a history of their own. The protocol has no packet for a call log, so the history is what the Mac has seen, and it says so when it is empty. [V]
+13. Read a missing capability as "the phone may not be allowed", and say where to fix it on the phone. The phone advertises the packet types of every plugin it was built with, so the Mac cannot tell a missing permission from a missing plugin. [V]
 
 ## Open questions
 
@@ -383,3 +452,5 @@ Patterns: users love the native Mac feel and drop-a-file-on-the-menu-bar trick. 
 - Is there a packet for the phone's call log? No. The phone reports calls as they happen, and the history on the Mac is what it has seen. [V]
 - What did "Password authentication" in the middle of a listing mean? It is the SSH client saying that it got in. It is not a complaint from the server. [V]
 - Why did the file list look empty? The phone's server gives only the name of each file, with no path, so the path has to be made from the folder that was asked for. A folder with nothing in it gives no rows at all. [V]
+- Does the phone report calls on GrapheneOS? It can, but only when the telephony plugin has both **Phone** and **Call log**. Without them the plugin never starts and no telephony packet is ever sent, although the phone still advertises the packet types. [V]
+- Does GrapheneOS's Contact Scopes break the contacts plugin? No. With scopes on, the app is made to look as if it has the Contacts permission, so the plugin answers, but it sees only what the scopes allow. [V]

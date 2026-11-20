@@ -15,7 +15,7 @@ struct CallsView: View {
             ContentUnavailableView {
                 Label("No calls yet", systemImage: "phone.down")
             } description: {
-                Text("The phone reports the calls that come in, so they show up here as they happen. Turn on the Telephony plugin on the phone to let it report them.")
+                Text("The phone reports the calls that come in, so they show up here as they happen. Turn on the Telephony plugin on the phone and allow KDE Connect the Phone and Call log permissions, then call the phone once.")
             }
             .navigationTitle("Calls")
         } else {
