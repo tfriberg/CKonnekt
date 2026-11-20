@@ -121,6 +121,24 @@ enum Snapshot {
         model.composePreset = ""
         model.sidebar = page
         try? await Task.sleep(for: .seconds(0.5))
+
+        // The same sheet with a long message, to see that the sheet keeps
+        // its size when the text is longer than the field.
+        model.sidebar = .messages
+        model.composePreset = "an"
+        model.composeTextPreset = "Line one\nLine two\nLine three\nLine four\nLine five\nLine six\nLine seven"
+        model.isComposePresented = true
+        try? await Task.sleep(for: .seconds(1))
+        for mode in ["light", "dark"] {
+            NSApp.appearance = NSAppearance(named: mode == "light" ? .aqua : .darkAqua)
+            try? await Task.sleep(for: .seconds(0.6))
+            capture(to: "\(dir)/compose-long-\(mode).png", window: main?.attachedSheet)
+        }
+        model.isComposePresented = false
+        model.composePreset = ""
+        model.composeTextPreset = ""
+        model.sidebar = page
+        try? await Task.sleep(for: .seconds(0.5))
     }
 
     /// Captures the real window with screencapture, so glass, sidebars, and

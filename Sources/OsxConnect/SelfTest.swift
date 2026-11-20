@@ -79,6 +79,30 @@ enum SelfTest {
         check("both phones are known", model.devices.count == 2)
         check("the phones are sorted by name",
               model.devices.map(\.name) == ["Sample Phone", "Zebra"])
+
+        // The phone tells us its battery when the level changes, and not
+        // every time the link comes up. A phone that says nothing about its
+        // battery has not lost it.
+        model.updateDevices([
+            LiveDevice(id: "battery-phone", name: "Battery Phone", status: .connected,
+                       isPaired: true, batteryPercent: 69, isCharging: false),
+        ])
+        model.updateDevices([
+            LiveDevice(id: "battery-phone", name: "Battery Phone", status: .connected,
+                       isPaired: true),
+        ])
+        let kept = model.devices.first { $0.id == "battery-phone" }
+        check("a phone that says nothing about its battery keeps the last one",
+              kept?.batteryPercent == 69)
+
+        // A phone that tells us a new level is believed.
+        model.updateDevices([
+            LiveDevice(id: "battery-phone", name: "Battery Phone", status: .connected,
+                       isPaired: true, batteryPercent: 42, isCharging: true),
+        ])
+        let changed = model.devices.first { $0.id == "battery-phone" }
+        check("a new battery level is taken", changed?.batteryPercent == 42)
+        check("a charging phone is known", changed?.isCharging == true)
     }
 
     /// The phone the store keeps.

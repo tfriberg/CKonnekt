@@ -145,6 +145,9 @@ Depends: S-002
 Acceptance:
 - [self] A `kdeconnect.battery` packet updates the battery percent and the
   charging state on the dashboard.
+- [self] A phone that says nothing about its battery keeps the level it told
+  us last, because the phone reports the battery when the level changes and
+  not every time the link comes up.
 - [snap] The battery pill shows a filled or empty glyph and a percentage, and
   uses the charging glyph when the phone is charging.
 - [unit] A battery packet with a negative charge is ignored.
@@ -160,7 +163,13 @@ UX:
   level, 82 percent", and the charging state is a glyph plus text, not
   color
 Status: done. Tested against the real phone. The packet arrives over the
-live link and the card shows the percentage and the charging state.
+live link and the card shows the percentage and the charging state. The
+phone sends the battery when the level changes, and the phone's plugin sends
+it when it is made, so most links that come up carry no battery at all. The
+level that was reported last is therefore kept, in the app and in the store,
+instead of turning into "Battery unknown" after every restart. The phone
+has no packet for asking for the battery, so the level is as fresh as the
+last time the phone felt a change.
 
 ---
 
@@ -233,6 +242,12 @@ Acceptance:
 - [snap] The compose sheet is a native Mac sheet over the conversation, with
   the recipient and a send button. The To and Message fields have a label
   of their own and are left aligned.
+- [snap] The sheet keeps its size while the list of matches changes: the
+  panel has room for four people from the start, what is left over stays
+  empty, and a longer list is scrolled.
+- [snap] The message field has the room for three lines from the start and
+  never grows, so a longer text is scrolled inside the field and the sheet
+  keeps its size.
 - [manual] A text sent from OsxConnect arrives on the phone.
 Status: done, except the test with the real phone. The bubble shows at once
 with a sending state and the phone's echo confirms it instead of adding a
@@ -242,9 +257,12 @@ called failed at once, and a text the phone never echoes is called failed
 after half a minute, because the phone never says that a text did not go out.
 The recipient field looks up the contacts of the phone by name and by number,
 needs two letters or three digits before it looks, and offers the best fits
-first, so the book of a thousand contacts is never shown at once. On the real
-phone the text did not go out at all, so the phone's own records have no row
-for it: the phone most likely has no "send SMS" permission.
+first, so the book of a thousand contacts is never shown at once. The sheet
+does not move while the user types: the panel of matches has its room from
+the start, what is left over stays empty, a longer list is scrolled, and the
+message field has the room for three lines and scrolls a longer text. On the
+real phone the text did not go out at all, so the phone's own records have no
+row for it: the phone most likely has no "send SMS" permission.
 
 ### S-009 See mirrored notifications
 As the user, I get my phone's notifications in Notification Center.

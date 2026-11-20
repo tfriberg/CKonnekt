@@ -439,6 +439,11 @@ final class AppModel {
     /// The snapshot mode puts a name in here, so the sheet can be seen with
     /// its list of matches.
     var composePreset = ""
+    /// What the message field of the sheet starts with.
+    ///
+    /// The snapshot mode puts a long text in here, so the sheet can be seen
+    /// with more text than the field has room for.
+    var composeTextPreset = ""
     /// The phone being paired with. Nil while the sheet lists phones.
     var pairing: PairingSheetState?
     /// Why the search for phones failed, when it did.
@@ -1965,10 +1970,13 @@ final class AppModel {
     }
 
     /// The device list changed.
-    private func updateDevices(_ live: [LiveDevice]) {
+    func updateDevices(_ live: [LiveDevice]) {
+        var merged: [LiveDevice] = []
         for device in live {
             let wasConnected = known[device.id]?.status == .connected
+            let device = keepBattery(of: device)
             known[device.id] = device
+            merged.append(device)
             // The link came up: ask for what the phone has, so the screens
             // are not empty after a restart.
             if device.isPaired, device.status == .connected, wasConnected == false {
@@ -1981,7 +1989,23 @@ final class AppModel {
             }
         }
         sortKnownDevices()
-        persist(live)
+        persist(merged)
+    }
+
+    /// Keeps the last battery the phone told us about.
+    ///
+    /// The phone sends its battery when the level changes, and not every time
+    /// the link comes up. A phone that says nothing about its battery has
+    /// not lost it, so the last one is kept. Without this the battery is
+    /// unknown for hours after every restart of the app.
+    private func keepBattery(of device: LiveDevice) -> LiveDevice {
+        guard device.batteryPercent == nil, let last = known[device.id]?.batteryPercent else {
+            return device
+        }
+        var kept = device
+        kept.batteryPercent = last
+        kept.isCharging = known[device.id]?.isCharging
+        return kept
     }
 
     /// Puts the known phones in order: the paired one first, then by name.

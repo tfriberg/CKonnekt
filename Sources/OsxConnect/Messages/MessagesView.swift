@@ -31,7 +31,7 @@ struct MessagesView: View {
             .help("Start a new conversation")
         }
         .sheet(isPresented: $model.isComposePresented) {
-            ComposeSheet(model: model, preset: model.composePreset) { address, text in
+            ComposeSheet(model: model, preset: model.composePreset, textPreset: model.composeTextPreset) { address, text in
                 let thread = model.conversation(with: address)
                 model.sendText(text, to: thread)
                 selectedThreadId = thread.threadId
@@ -350,6 +350,8 @@ private struct ComposeSheet: View {
     /// The snapshot mode puts a name in here, so the sheet can be seen with
     /// its list of matches.
     let preset: String
+    /// What the message field starts with.
+    let textPreset: String
     let onSend: (String, String) -> Void
     let onCancel: () -> Void
     @State private var address = ""
@@ -367,6 +369,20 @@ private struct ComposeSheet: View {
     /// How many people the list holds.
     private static let recentCount = 4
     private static let matchCount = 6
+    /// How many people the panel has room for.
+    ///
+    /// The room is there from the start, so the sheet keeps its shape while
+    /// the user types.
+    private static let panelRows = 4
+    /// The height of one person in the list.
+    private static let rowHeight: CGFloat = 40
+    /// How many lines the text field has room for.
+    private static let messageLines = 3
+    /// The height of the text field.
+    ///
+    /// It is the room for three lines, and it stays that size, so the sheet
+    /// does not move when the text grows.
+    private static let messageHeight: CGFloat = 52
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.lg) {
@@ -382,6 +398,7 @@ private struct ComposeSheet: View {
         .noInitialFocus()
         .onAppear {
             address = preset
+            text = textPreset
             focus = .address
         }
     }
@@ -406,12 +423,13 @@ private struct ComposeSheet: View {
                     handle(press)
                 }
                 .onSubmit { submit() }
-            if recipientName.isEmpty == false {
-                Text(recipientName)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .accessibilityLabel("Recipient \(recipientName)")
-            }
+            // The line is always there, so the sheet does not move when the
+            // name of the person comes or goes.
+            Text(recipientName.isEmpty ? " " : recipientName)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(recipientName.isEmpty)
+                .accessibilityLabel("Recipient \(recipientName)")
         }
     }
 
@@ -443,42 +461,63 @@ private struct ComposeSheet: View {
     }
 
     /// The list of people under the recipient field.
-    @ViewBuilder
+    ///
+    /// The panel has room for a few people from the start, so the sheet
+    /// does not move when the list of matches grows or shrinks. What is left
+    /// over stays empty, and a longer list is scrolled.
     private var recipientList: some View {
-        if recipients.isEmpty == false {
-            VStack(alignment: .leading, spacing: Space.xs) {
-                Text(address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Recent" : "Matches")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: Space.xs) {
+            // The caption is always there, so the sheet keeps its shape.
+            Text(recipientCaption.isEmpty ? " " : recipientCaption)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(recipientCaption.isEmpty)
+            ScrollView {
                 VStack(spacing: 0) {
                     ForEach(Array(recipients.enumerated()), id: \.element.id) { index, recipient in
                         RecipientRow(
                             name: recipient.name,
                             number: recipient.number,
-                            isHighlighted: index == highlighted
+                            isHighlighted: index == highlighted,
+                            height: Self.rowHeight
                         ) {
                             pick(recipient)
                         }
                     }
                 }
                 .padding(.vertical, Space.xs)
-                .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 8))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 8)
-                        .stroke(Color(nsColor: .separatorColor), lineWidth: 1)
-                }
+            }
+            .frame(height: CGFloat(Self.panelRows) * Self.rowHeight)
+            .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 8))
+            .overlay {
+                RoundedRectangle(cornerRadius: 8)
+                    .stroke(Color(nsColor: .separatorColor), lineWidth: 1)
             }
         }
     }
 
+    /// What the list of people says above it.
+    private var recipientCaption: String {
+        // A contact that was picked is set: the list is out of the way.
+        guard pickedName.isEmpty else { return "" }
+        let query = address.trimmingCharacters(in: .whitespacesAndNewlines)
+        if query.isEmpty { return recipients.isEmpty ? "" : "Recent" }
+        return recipients.isEmpty ? "No matches" : "Matches"
+    }
+
     /// The field for the text.
+    ///
+    /// The field has the room for three lines from the start and never
+    /// grows, so the sheet keeps its shape while the text is written. A
+    /// longer text is scrolled inside the field.
     private var message: some View {
         VStack(alignment: .leading, spacing: Space.xs) {
             Text("Message")
                 .font(.caption)
                 .foregroundStyle(.secondary)
             TextField("Message", text: $text, axis: .vertical)
-                .lineLimit(3...8)
+                .lineLimit(Self.messageLines)
+                .frame(height: Self.messageHeight)
                 .focused($focus, equals: .text)
                 .onKeyPress(.return, phases: .down) { press in
                     // Shift-Return starts a new line; Return sends, the way
@@ -582,6 +621,8 @@ private struct RecipientRow: View {
     let name: String
     let number: String
     let isHighlighted: Bool
+    /// The height every row has, so the list does not move while it changes.
+    let height: CGFloat
     let action: () -> Void
 
     var body: some View {
@@ -603,6 +644,7 @@ private struct RecipientRow: View {
             }
             .padding(.horizontal, Space.sm)
             .padding(.vertical, Space.xs)
+            .frame(height: height)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
