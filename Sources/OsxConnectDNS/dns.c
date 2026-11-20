@@ -387,6 +387,9 @@ static void OsxConnectDNSBrowseReply(
 ) {
     (void)sdref;
     (void)regtype;
+    // The lookup below asks on any interface, so the one the browse came
+    // from is not needed.
+    (void)interfaceIndex;
 
     struct OsxConnectDNSBrowse *browse = (struct OsxConnectDNSBrowse *)context;
     if (browse == NULL) {
@@ -445,7 +448,10 @@ static void OsxConnectDNSBrowseReply(
     DNSServiceErrorType error = DNSServiceQueryRecord(
         &lookup->query,
         0,
-        interfaceIndex,
+        // The service is announced on every interface the phone is on, and
+        // the record with the address is not on all of them. The query asks
+        // on any interface, so the address is found wherever it is.
+        kDNSServiceInterfaceIndexAny,
         fullname,
         255,
         kDNSServiceClass_IN,

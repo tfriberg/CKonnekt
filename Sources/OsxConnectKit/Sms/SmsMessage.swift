@@ -42,17 +42,20 @@ public struct SmsMessage: Sendable, Equatable {
 
     /// Reads the messages out of a packet.
     ///
-    /// Both answers use `kdeconnect.sms.messages`: the thread the user opened
-    /// and the echo of a message the Mac sent. The packet may carry the
-    /// thread id at the top as well, for a phone that leaves it off the
-    /// messages.
+    /// The phone answers every request with `kdeconnect.sms.messages`: the
+    /// newest message of every conversation, the messages of the thread the
+    /// user opened, and the echo of a message the Mac sent.
+    ///
+    /// The phone names the thread `thread_id`, with the underscore. The
+    /// packet may carry the thread id at the top as well, for a phone that
+    /// leaves it off the messages.
     public static func parse(_ packet: NetworkPacket) -> [SmsMessage] {
         guard let list = packet["messages"]?.arrayValue else { return [] }
-        let packetThreadId = field(packet["threadId"]) ?? ""
+        let packetThreadId = field(packet["thread_id"]) ?? field(packet["threadId"]) ?? ""
         return list.compactMap { value in
             guard let fields = value.objectValue else { return nil }
             let id = field(fields["_id"]) ?? field(fields["id"]) ?? ""
-            let threadId = field(fields["threadId"]) ?? packetThreadId
+            let threadId = field(fields["thread_id"]) ?? field(fields["threadId"]) ?? packetThreadId
             guard id.isEmpty == false || fields["body"] != nil else { return nil }
 
             return SmsMessage(
@@ -63,7 +66,7 @@ public struct SmsMessage: Sendable, Equatable {
                 date: date(fields),
                 isOutgoing: isOutgoing(fields),
                 isRead: isRead(fields),
-                subscriptionId: field(fields["subscriptionId"]) ?? ""
+                subscriptionId: field(fields["sub_id"]) ?? field(fields["subscriptionId"]) ?? ""
             )
         }
     }
@@ -86,12 +89,21 @@ public struct SmsMessage: Sendable, Equatable {
 
     /// Whether the message went out.
     ///
-    /// `event` is the field the protocol defines: 0 received, 1 sent, 2
-    /// draft. Android's `type` says the same with other numbers, so it is the
-    /// fallback for a phone that only sends that.
+    /// The phone says which way a message went with `type`, the Android SMS
+    /// message type: 1 is the inbox, 2 sent, 3 a draft, 4 on its way out,
+    /// 5 failed and 6 queued.
+    ///
+    /// `event` is a set of flags about the message itself, such as "this one
+    /// has a text", so it only says which way it went when the phone leaves
+    /// out `type`. Older senders used 0 for received and 1 for sent.
     private static func isOutgoing(_ fields: [String: JSONValue]) -> Bool {
+        if let type = field(fields["type"]).flatMap(Int.init) {
+            switch type {
+            case 2, 3, 4, 5, 6: return true
+            default: return false
+            }
+        }
         if let event = field(fields["event"]).flatMap(Int.init) { return event == 1 }
-        if let type = field(fields["type"]).flatMap(Int.init) { return type == 2 }
         return false
     }
 

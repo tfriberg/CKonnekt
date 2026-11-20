@@ -97,16 +97,17 @@ Sources:
 | Pair | `kdeconnect.pair` | `pair` (bool) | [V](https://github.com/KDE/kdeconnect-kde/blob/master/core/backends/pairinghandler.cpp) |
 | Clipboard | `kdeconnect.clipboard` | `content` | [V](https://github.com/KDE/kdeconnect-android/blob/master/src/main/java/org/kde/kdeconnect/plugins/clipboard/ClipboardPlugin.kt) |
 | Clipboard sync | `kdeconnect.clipboard.connect` | `timestamp`, `content` | [V](https://github.com/KDE/kdeconnect-android/blob/master/src/main/java/org/kde/kdeconnect/plugins/clipboard/ClipboardPlugin.kt) |
-| Clipboard file | `kdeconnect.clipboard.file` | payload | [V](https://github.com/KDE/kdeconnect-kde/blob/master/plugins/clipboard/clipboardplugin.cpp) |
+| Clipboard file | `kdeconnect.clipboard.file` | `filename`, payload | [V](https://invent.kde.org/network/kdeconnect-kde/-/raw/master/plugins/clipboard/clipboardplugin.cpp) |
 | Notification | `kdeconnect.notification` | `id`, `isCancel`, `isClearable`, `appName`, `time`, `silent`, `ticker`, `title`, `text`, `conversation`, `groupName`, `actions`, `requestReplyId`, `payloadHash` | [V](https://github.com/KDE/kdeconnect-android/blob/master/src/main/java/org/kde/kdeconnect/plugins/notifications/NotificationsPlugin.kt) |
 | Notification request | `kdeconnect.notification.request` | `request` (bool) | [V](https://github.com/KDE/kdeconnect-kde/blob/master/plugins/notifications/notificationsplugin.cpp) |
 | Notification reply | `kdeconnect.notification.reply` | `requestReplyId`, `message` | [V](https://github.com/KDE/kdeconnect-android/blob/master/src/main/java/org/kde/kdeconnect/plugins/notifications/NotificationsPlugin.kt) |
 | Notification action | `kdeconnect.notification.action` | `id`, `action` | [V](https://github.com/KDE/kdeconnect-android/blob/master/src/main/java/org/kde/kdeconnect/plugins/notifications/NotificationsPlugin.kt) |
-| SMS bulk | `kdeconnect.sms.messages` | `messages` (array), `version` | [V](https://github.com/KDE/kdeconnect-android/blob/master/src/main/java/org/kde/kdeconnect/plugins/sms/SMSPlugin.kt) |
-| SMS request | `kdeconnect.sms.request` | `threadId` | [V](https://github.com/KDE/kdeconnect-android/blob/master/src/main/java/org/kde/kdeconnect/plugins/sms/SMSPlugin.kt) |
+| SMS messages | `kdeconnect.sms.messages` | `messages` (array), `version` (2) | [V](https://github.com/KDE/kdeconnect-android/blob/master/src/main/java/org/kde/kdeconnect/plugins/sms/SMSPlugin.kt) |
+| SMS send | `kdeconnect.sms.request` | `version` (2), `messageBody`, `addresses` (`address`), `subID` | [V](https://github.com/KDE/kdeconnect-android/blob/master/src/main/java/org/kde/kdeconnect/plugins/sms/SMSPlugin.kt) |
 | SMS conversations | `kdeconnect.sms.request_conversations` | none | [V](https://github.com/KDE/kdeconnect-android/blob/master/src/main/java/org/kde/kdeconnect/plugins/sms/SMSPlugin.kt) |
-| SMS conversation | `kdeconnect.sms.request_conversation` | `threadId` | [V](https://github.com/KDE/kdeconnect-android/blob/master/src/main/java/org/kde/kdeconnect/plugins/sms/SMSPlugin.kt) |
-| SMS attachment | `kdeconnect.sms.attachment_file` | payload | [V](https://github.com/KDE/kdeconnect-android/blob/master/src/main/java/org/kde/kdeconnect/plugins/sms/SMSPlugin.kt) |
+| SMS conversation | `kdeconnect.sms.request_conversation` | `threadID` | [V](https://github.com/KDE/kdeconnect-android/blob/master/src/main/java/org/kde/kdeconnect/plugins/sms/SMSPlugin.kt) |
+| SMS attachment request | `kdeconnect.sms.request_attachment` | `part_id`, `unique_identifier` | [V](https://github.com/KDE/kdeconnect-android/blob/master/src/main/java/org/kde/kdeconnect/plugins/sms/SMSPlugin.kt) |
+| SMS attachment | `kdeconnect.sms.attachment_file` | `filename`, payload | [V](https://github.com/KDE/kdeconnect-android/blob/master/src/main/java/org/kde/kdeconnect/plugins/sms/SMSPlugin.kt) |
 | Share | `kdeconnect.share.request` | `filename`, `number`, `url`, `text`, `open` | [V](https://github.com/KDE/kdeconnect-kde/blob/master/plugins/share/shareplugin.cpp) |
 | Share update | `kdeconnect.share.request.update` | progress | [V](https://github.com/KDE/kdeconnect-android/blob/master/src/main/java/org/kde/kdeconnect/plugins/share/SharePlugin.kt) |
 | Telephony | `kdeconnect.telephony` | `event` (`ringing`/`talking`/`missedCall`), `phoneNumber`, `contactName`, `phoneThumbnail`, `isCancel` | [V](https://github.com/KDE/kdeconnect-android/blob/master/src/main/java/org/kde/kdeconnect/plugins/telephony/TelephonyPlugin.kt) |
@@ -117,7 +118,66 @@ Sources:
 | Ping | `kdeconnect.ping` | `message`, `echo` | [K] |
 | Find my phone | `kdeconnect.findmyphone.request` | empty | [K] |
 | Run command | `kdeconnect.runcommand` | `command` | [K] |
-| SFTP | `kdeconnect.sftp` | `ip`, `port`, `user`, `password`, `path`, `startBrowsing` | [V](https://github.com/KDE/kdeconnect-kde/blob/master/plugins/sftp/README) |
+| SFTP request | `kdeconnect.sftp.request` | `startBrowsing` (bool) | [V](https://github.com/KDE/kdeconnect-android/blob/master/src/main/java/org/kde/kdeconnect/plugins/sftp/SftpPlugin.kt) |
+| SFTP answer | `kdeconnect.sftp` | `ip`, `port`, `user`, `password`, `path`, `multiPaths`, `pathNames`, `errorMessage` | [V](https://github.com/KDE/kdeconnect-android/blob/master/src/main/java/org/kde/kdeconnect/plugins/sftp/SftpPlugin.kt) |
+
+### SMS packets
+
+The phone is asked for its texts with three different packets. [V](https://github.com/KDE/kdeconnect-android/blob/master/src/main/java/org/kde/kdeconnect/plugins/sms/SMSPlugin.kt)
+
+| Ask | Body | Answer |
+| --- | --- | --- |
+| `kdeconnect.sms.request_conversations` | nothing at all | one `kdeconnect.sms.messages` per conversation, each with the newest message of that conversation |
+| `kdeconnect.sms.request_conversation` | `threadID` (a number), optionally `rangeStartTimestamp` and `numberToRequest` | one `kdeconnect.sms.messages` with the messages of that thread |
+| `kdeconnect.sms.request` | `version: 2`, `messageBody`, `addresses: [{address}]`, optionally `subID` | the phone sends the text, then echoes it in `kdeconnect.sms.messages` |
+
+Three things in these packets are easy to get wrong, and each one cost a live test:
+
+- The conversation is asked for with `threadID`, with a capital D. The
+  messages themselves carry `thread_id`, with an underscore. [V]
+- The thread id is a **number**. A number sent as a string is a different
+  key, so the phone answers with nothing. [V]
+- Which way a message went is in `type`, the Android SMS message type: 1 is
+  the inbox, 2 sent, 3 a draft, 4 on its way out, 5 failed, 6 queued. The
+  `event` field is **not** the direction: it is a set of flags about the
+  message itself, 1 for "this one has a text" and 2 for "this one has more
+  than one recipient". Older senders used `event` 0 for received and 1 for
+  sent, so it is only a fallback. [V](https://github.com/KDE/kdeconnect-android/blob/master/src/main/java/org/kde/kdeconnect/helpers/SMSHelper.kt)
+
+### Clipboard images
+
+- The desktop client sends an image on the clipboard as `kdeconnect.clipboard.file`
+  with the picture as payload and the name of the file in `filename`. [V](https://invent.kde.org/network/kdeconnect-kde/-/raw/master/plugins/clipboard/clipboardplugin.cpp)
+- It only does so when the phone's identity packet says it accepts that
+  packet type, so the phone's capabilities have to be kept. [V]
+- **The Android app does not accept it.** Its clipboard plugin lists only
+  `kdeconnect.clipboard` and `kdeconnect.clipboard.connect`, and its
+  clipboard listener reads text only. [V](https://github.com/KDE/kdeconnect-android/blob/master/src/main/java/org/kde/kdeconnect/plugins/clipboard/ClipboardPlugin.kt) [V](https://github.com/KDE/kdeconnect-android/blob/master/src/main/java/org/kde/kdeconnect/plugins/clipboard/ClipboardListener.kt)
+
+So an image cannot reach the Android clipboard at all. The packet is still
+worth sending, because a phone that does accept it gets the picture, and a
+phone that does not gets the picture as a shared file, which it can open and
+pass on.
+
+### The phone's file server
+
+- The Mac asks with `kdeconnect.sftp.request` and `startBrowsing: true`. The
+  answer comes back as `kdeconnect.sftp`. Asking with `kdeconnect.sftp` and a
+  body of its own does nothing: the phone only reads the request packet. [V](https://github.com/KDE/kdeconnect-android/blob/master/src/main/java/org/kde/kdeconnect/plugins/sftp/SftpPlugin.kt)
+- The answer holds `ip`, `port`, `user` and `password`, the folder `path`,
+  and, when the phone shares more than one place, `multiPaths` and
+  `pathNames`. A phone that will not share says why in `errorMessage`. [V]
+- The server is a plain SSH server speaking SFTP, so the system `sftp`
+  program can talk to it. The password is handed over through `SSH_ASKPASS`
+  and never written down. [V](https://github.com/KDE/kdeconnect-android/blob/master/src/main/java/org/kde/kdeconnect/plugins/sftp/SimpleSftpServer.kt)
+
+### Calls
+
+- The phone's telephony plugin reports the calls that come in and can mute
+  its ringer. The only packet it reads is `kdeconnect.telephony.request_mute`. [V](https://github.com/KDE/kdeconnect-android/blob/master/src/main/java/org/kde/kdeconnect/plugins/telephony/TelephonyPlugin.kt)
+- **There is no packet that places a call on the phone.** A call from the
+  Mac therefore has to be placed by the Mac, with the system's own phone
+  app, and the number is copied as the way to it when there is no such app.
 
 ### SMS message object
 
@@ -125,16 +185,18 @@ Each entry in the `messages` array of `kdeconnect.sms.messages`: [V](https://git
 
 | Field | Meaning |
 | --- | --- |
-| `addresses` | array of recipient addresses |
+| `addresses` | array of `{"address": "..."}`, one for each party but the phone's own number |
 | `body` | message text |
 | `date` | Unix epoch milliseconds |
-| `type` | Android `Telephony.Sms.TYPE` |
+| `type` | Android `Telephony.Sms.TYPE`: 1 inbox, 2 sent, 3 draft, 4 outbox, 5 failed, 6 queued |
 | `read` | 1 when read |
-| `threadId` | thread grouping key |
+| `thread_id` | thread grouping key, a number |
 | `_id` | unique message id |
-| `subscriptionId` | SIM subscription id, so dual-SIM is expressible |
-| `event` | `0` received, `1` sent, `2` draft |
+| `sub_id` | SIM subscription id, so dual-SIM is expressible. Optional |
+| `event` | flags: 1 for "this one has a text", 2 for "this one has more than one recipient". Not the direction |
 | `attachments` | optional array of attachment descriptors |
+
+The packet itself carries `version: 2` and the `messages` array. [V](https://github.com/KDE/kdeconnect-android/blob/master/src/main/java/org/kde/kdeconnect/helpers/SMSHelper.kt)
 
 `subscriptionId` exists in the message object, which is how a dual-SIM picker becomes possible if the phone reports it. [V]
 
@@ -164,13 +226,14 @@ Patterns: users love the native Mac feel and drop-a-file-on-the-menu-bar trick. 
 | Notification action buttons | yes | yes | yes |
 | Dismiss sync | yes, via `isCancel` | yes | yes |
 | Clipboard text | yes | yes | yes |
-| Clipboard image | yes, via `kdeconnect.clipboard.file` | yes | yes |
+| Clipboard image | yes, via `kdeconnect.clipboard.file`, but the Android app reads text only | yes | yes, as a shared file on Android |
 | SMS read and send | yes | yes | yes |
 | SMS attachments | yes | yes | later |
 | Dual SIM picker | partial, `subscriptionId` present | yes | later |
 | Contacts | yes, vCards | yes | yes |
 | Call ring and missed alert | yes, notify only | yes, with accept and decline | yes, notify only |
 | Answer or decline a call | **no packet exists** | yes | no |
+| Place a call on the phone | **no packet exists** | yes, with its own app | no, the Mac dials for itself |
 | Mute the phone ringer | yes | yes | later |
 | File transfer | yes | yes | yes |
 | Transfer resume | no | yes | no |
@@ -185,21 +248,25 @@ Patterns: users love the native Mac feel and drop-a-file-on-the-menu-bar trick. 
 1. Speak standard KDE Connect, not a clone protocol. Bounce uses `_bounceandroid._tcp` and `_bounceconnect._tcp`, which only its own paid Android app speaks. Using the open KDE Connect protocol means the existing phone app works with no purchase and no second app. [V] strings from `/Applications/Bounce.app/Contents/MacOS/Bounce`
 2. Implement the two-phase TLS handshake: plaintext identity, then TLS, then encrypted identity. The peer's certificate CN must equal the claimed device id, and we pin that certificate after pairing. Skipping the CN check would let any device impersonate another. [V]
 3. Treat call handling as notify-only for version one. No packet type can accept or decline a call, and the stock phone app cannot be taught to do so without a fork. [V]
-4. Ship resume support as a later milestone. The protocol has no resume token, so it must be built at the application layer over the raw payload socket. [U] test with a forced disconnect on a 2 GB file.
-5. Use mDNS as the primary discovery path, with UDP broadcast on 1716 as a fallback, matching upstream. [V]
-6. Use `NWListener` and `NWBrowser`. The app must be able to bind a specific port from the 1716 to 1764 range, which the App Sandbox prevents. [K]
-7. Keep one connection per device and pick it the way the phone picks it: the connection whose handshake finished last. See "The link to one device" above. [V]
-8. Keep the identity and the pinned certificates in the app's own folder under Application Support, with the folder at 0700 and the files at 0600. The login Keychain asks for permission on every launch, because the app is signed ad hoc and the signature changes with every build. [V]
+4. Place a call from the Mac, not on the phone. No packet type places a call, so the Call action opens the number with the system's own phone app, and the number is copied when there is no such app. [V]
+5. Ship resume support as a later milestone. The protocol has no resume token, so it must be built at the application layer over the raw payload socket. [U] test with a forced disconnect on a 2 GB file.
+6. Use mDNS as the primary discovery path, with UDP broadcast on 1716 as a fallback, matching upstream. [V]
+7. Use `NWListener` and `NWBrowser`. The app must be able to bind a specific port from the 1716 to 1764 range, which the App Sandbox prevents. [K]
+8. Keep one connection per device and pick it the way the phone picks it: the connection whose handshake finished last. See "The link to one device" above. [V]
+9. Keep the identity and the pinned certificates in the app's own folder under Application Support, with the folder at 0700 and the files at 0600. The login Keychain asks for permission on every launch, because the app is signed ad hoc and the signature changes with every build. [V]
 
 ## Open questions
 
-- Does the phone's Android app send `subscriptionId` on this specific device and GrapheneOS build? Test: send an SMS request and inspect the message objects. If present, a dual-SIM picker is feasible.
-- Does the phone expose a `kdeconnect.sftp` server that we can mount for the remote file browser? Test: send `kdeconnect.sftp` with `startBrowsing` and try an SFTP connection with the returned credentials.
+- Does the phone's Android app send `sub_id` on this specific device and GrapheneOS build? Test: send an SMS request and inspect the message objects. If present, a dual-SIM picker is feasible.
+- Does the phone answer `kdeconnect.sftp.request` with its file server on this device? The request is sent every time the link comes up, but the phone was off the network during the test. Test: open the Phone Files page and see whether the folders appear.
+- Does the phone's contacts plugin answer `kdeconnect.contacts.request_all_uids_timestamps`? It did not on this device, which points at the Contacts permission or the plugin being off in the phone's settings.
 - Does the phone report `isClearable` and `actions` for third-party apps like WhatsApp and Telegram? Test: trigger a notification on the phone and inspect the packet.
 - Is the notification `text` field populated for apps that mark their content sensitive? Test: send a WhatsApp message and check for the "Sensitive notification content hidden" case.
 
 ## Closed questions
 
 - Does the phone accept a connection that carries `targetDeviceId` and `targetProtocolVersion` in the plaintext identity? Yes, the phone checks the target and refuses a connection meant for another device. The desktop sends both when it opens a connection. [V]
-- Does the phone send `subscriptionId` on this device? Not answered yet, the phone was paired and the SMS plugin was not reached.
+- Which way did a text go? The `type` field, the Android SMS message type. The `event` field is a set of flags about the message, not the direction, and is only a fallback for older senders. [V]
+- How is a conversation asked for? With `kdeconnect.sms.request_conversation` and a numeric `threadID`. The underscore form `thread_id` is what the phone puts in the messages, and a thread id sent as a string finds nothing. [V]
 - Is the UDP identity broadcast enough on its own? No. It finds the phone, but the mDNS path is what carries the host name. Both are needed, because the phone's Bonjour registration goes stale while its broadcast does not. [V]
+- Can an image be put on the Android clipboard? No. The Android clipboard plugin reads text only, so an image goes to the phone as a shared file. [V]

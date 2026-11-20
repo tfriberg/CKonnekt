@@ -1,3 +1,4 @@
+import AppKit
 import OsxConnectKit
 import SwiftData
 import SwiftUI
@@ -45,22 +46,38 @@ private struct ClipboardRow: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: Space.md) {
-            Image(systemName: entry.source == "phone" ? "iphone.gen3" : "laptopcomputer")
+            Image(systemName: symbol)
                 .foregroundStyle(.secondary)
                 .frame(width: 20)
                 .accessibilityLabel(entry.source == "phone" ? "From your phone" : "From this Mac")
             VStack(alignment: .leading, spacing: Space.xs) {
-                Text(entry.content)
-                    .textSelection(.enabled)
-                    .lineLimit(2)
+                if entry.kind == "image", let data = entry.imageData, let picture = NSImage(data: data) {
+                    Image(nsImage: picture)
+                        .resizable()
+                        .aspectRatio(contentMode: .fit)
+                        .frame(maxHeight: 120)
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                } else {
+                    Text(entry.kind == "image" ? "Image" : entry.content)
+                        .textSelection(.enabled)
+                        .lineLimit(2)
+                }
                 Text(RelativeTime.describe(entry.timestamp))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
             Spacer(minLength: Space.md)
             Button("Copy") { model.copyLocally(entry) }
-                .help("Put this text back on the clipboard")
+                .help(entry.kind == "image" ? "Put this image back on the clipboard" : "Put this text back on the clipboard")
         }
         .padding(.vertical, Space.xs)
+    }
+
+    /// The symbol that says what the entry is.
+    private var symbol: String {
+        switch entry.kind {
+        case "image": return "photo"
+        default: return entry.source == "phone" ? "iphone.gen3" : "laptopcomputer"
+        }
     }
 }

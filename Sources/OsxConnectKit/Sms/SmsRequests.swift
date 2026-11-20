@@ -3,44 +3,47 @@ import Foundation
 /// The packets the Mac sends to the phone about texts.
 ///
 /// The names and fields are the ones the phone reads, so they cannot change.
+/// The phone answers every request with `kdeconnect.sms.messages`, one
+/// message at a time.
 public enum SmsRequests {
-    /// Asks the phone for its conversations, newest first.
+    /// Asks the phone for the newest message in every conversation.
+    ///
+    /// The request has no body. The phone answers with one
+    /// `kdeconnect.sms.messages` packet per conversation, each holding the
+    /// newest message of that conversation.
     public static func conversations() -> NetworkPacket {
         NetworkPacket(type: .smsRequestConversations)
     }
 
     /// Asks the phone for the messages in one conversation.
+    ///
+    /// The phone reads the thread id from `threadID`, with the capital D.
+    /// It answers with the messages in `kdeconnect.sms.messages`.
     public static func conversation(threadId: String) -> NetworkPacket {
         var packet = NetworkPacket(type: .smsRequestConversation)
-        packet["threadId"] = threadIdValue(threadId)
-        return packet
-    }
-
-    /// Asks the phone for the messages that came after `from`.
-    ///
-    /// Not every phone honours `from`, so the answer is merged, never
-    /// replaced.
-    public static func messages(since date: Date) -> NetworkPacket {
-        var packet = NetworkPacket(type: .smsRequest)
-        packet["from"] = .number(date.timeIntervalSince1970 * 1000)
+        packet["threadID"] = threadIdValue(threadId)
+        packet["numberToRequest"] = .number(100)
         return packet
     }
 
     /// One text message to one number.
     ///
-    /// `event` is 1 for a message that is being sent, and the thread id ties
-    /// it to the conversation the user is reading.
-    public static func send(threadId: String, address: String, body: String) -> NetworkPacket {
-        let message: [String: JSONValue] = [
-            "body": .string(body),
-            "event": .number(1),
-            "threadId": threadIdValue(threadId),
-            "address": .string(address),
-            "addresses": .array([.object(["address": .string(address)])]),
-        ]
-        var packet = NetworkPacket(type: .smsMessages)
+    /// The phone reads the text from `messageBody` and the number from
+    /// `addresses`. `subID` picks the SIM on a phone with two.
+    public static func send(
+        address: String,
+        body: String,
+        subscriptionId: String = ""
+    ) -> NetworkPacket {
+        var packet = NetworkPacket(type: .smsRequest)
         packet["version"] = .number(2)
-        packet["messages"] = .array([.object(message)])
+        packet["messageBody"] = .string(body)
+        packet["addresses"] = .array([.object(["address": .string(address)])])
+        // Older phones read the number from here instead of the list.
+        packet["phoneNumber"] = .string(address)
+        if subscriptionId.isEmpty == false, let number = Int(subscriptionId) {
+            packet["subID"] = .number(Double(number))
+        }
         return packet
     }
 

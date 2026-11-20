@@ -44,6 +44,7 @@ public struct NetworkPacket: Sendable, Equatable {
         case contactsResponseVCards = "kdeconnect.contacts.response_vcards"
 
         case sftp = "kdeconnect.sftp"
+        case sftpRequest = "kdeconnect.sftp.request"
         case ping = "kdeconnect.ping"
         case findMyPhone = "kdeconnect.findmyphone.request"
         case runCommand = "kdeconnect.runcommand"
@@ -65,6 +66,7 @@ public struct NetworkPacket: Sendable, Equatable {
         PacketType.shareRequestUpdate.rawValue,
         PacketType.contactsResponseUIDsTimestamps.rawValue,
         PacketType.contactsResponseVCards.rawValue,
+        PacketType.sftp.rawValue,
     ]
 
     /// The packet types this app can send to a phone.
@@ -88,6 +90,7 @@ public struct NetworkPacket: Sendable, Equatable {
         PacketType.contactsRequestAllUIDsTimestamps.rawValue,
         PacketType.contactsRequestVCardsByUIDs.rawValue,
         PacketType.sftp.rawValue,
+        PacketType.sftpRequest.rawValue,
         PacketType.ping.rawValue,
         PacketType.findMyPhone.rawValue,
         PacketType.runCommand.rawValue,

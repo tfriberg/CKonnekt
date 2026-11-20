@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import OsxConnectKit
 import SwiftData
@@ -27,6 +28,7 @@ enum SeedData {
         insertNotificationApps(into: context)
         insertClipboard(into: context)
         insertTransfers(into: context)
+        insertContacts(into: context)
         try? context.save()
 
         // The dashboard reads the live state, so the sample phone is put on
@@ -45,6 +47,48 @@ enum SeedData {
                 isCharging: false
             )
         ])
+
+        // The file browser reads the phone, so its sample folders are put
+        // in directly.
+        model.showSamplePhoneFiles(
+            places: [
+                PhoneFilePlace(name: "Phone", path: "/storage/emulated/0"),
+                PhoneFilePlace(name: "DCIM", path: "/storage/emulated/0/DCIM"),
+                PhoneFilePlace(name: "Download", path: "/storage/emulated/0/Download"),
+                PhoneFilePlace(name: "Documents", path: "/storage/emulated/0/Documents"),
+            ],
+            path: "/storage/emulated/0/DCIM/Camera",
+            entries: [
+                SftpEntry(
+                    name: "2026-07-04-IMG_4821.jpg",
+                    path: "/storage/emulated/0/DCIM/Camera/2026-07-04-IMG_4821.jpg",
+                    isDirectory: false,
+                    size: 2_411_724,
+                    modified: Date(timeIntervalSinceNow: -7_200)
+                ),
+                SftpEntry(
+                    name: "2026-07-04-IMG_4822.jpg",
+                    path: "/storage/emulated/0/DCIM/Camera/2026-07-04-IMG_4822.jpg",
+                    isDirectory: false,
+                    size: 3_182_030,
+                    modified: Date(timeIntervalSinceNow: -7_100)
+                ),
+                SftpEntry(
+                    name: "Beach in July.jpg",
+                    path: "/storage/emulated/0/DCIM/Camera/Beach in July.jpg",
+                    isDirectory: false,
+                    size: 1_048_576,
+                    modified: Date(timeIntervalSinceNow: -86_400)
+                ),
+                SftpEntry(
+                    name: "Screenshots",
+                    path: "/storage/emulated/0/DCIM/Camera/Screenshots",
+                    isDirectory: true,
+                    size: 0,
+                    modified: Date(timeIntervalSinceNow: -172_800)
+                ),
+            ]
+        )
     }
 
     /// The phone, as the store keeps it.
@@ -143,6 +187,59 @@ enum SeedData {
         let fromMac = ClipboardEntry(kind: "text", content: "See you at seven", source: "mac")
         fromMac.timestamp = Date(timeIntervalSinceNow: -900)
         context.insert(fromMac)
+
+        if let picture = samplePicture() {
+            let image = ClipboardEntry(
+                kind: "image",
+                content: "clipboard-1763000000000.png",
+                source: "mac",
+                imageData: picture
+            )
+            image.timestamp = Date(timeIntervalSinceNow: -600)
+            context.insert(image)
+        }
+    }
+
+    /// A small picture for the sample data.
+    ///
+    /// The clipboard page shows the picture with the entry, so the sample
+    /// data has one to show.
+    private static func samplePicture() -> Data? {
+        let size = NSSize(width: 160, height: 100)
+        let image = NSImage(size: size)
+        image.lockFocus()
+        let sky = NSGradient(colors: [
+            NSColor(calibratedRed: 0.16, green: 0.42, blue: 0.78, alpha: 1),
+            NSColor(calibratedRed: 0.36, green: 0.78, blue: 0.76, alpha: 1),
+        ])
+        sky?.draw(in: NSRect(origin: .zero, size: size), angle: -60)
+        NSColor(calibratedWhite: 1, alpha: 0.92).setFill()
+        NSBezierPath(ovalIn: NSRect(x: 104, y: 56, width: 32, height: 32)).fill()
+        NSColor(calibratedRed: 0.12, green: 0.32, blue: 0.24, alpha: 1).setFill()
+        let hill = NSBezierPath()
+        hill.move(to: NSPoint(x: 0, y: 0))
+        hill.line(to: NSPoint(x: 74, y: 52))
+        hill.line(to: NSPoint(x: 160, y: 0))
+        hill.close()
+        hill.fill()
+        image.unlockFocus()
+
+        guard let tiff = image.tiffRepresentation,
+              let bitmap = NSBitmapImageRep(data: tiff)
+        else { return nil }
+        return bitmap.representation(using: .png, properties: [:])
+    }
+
+    /// A few of the contacts on the phone.
+    private static func insertContacts(into context: ModelContext) {
+        let anna = Contact(uid: "contact-anna", name: "Alex Sample", number: "+1 202 555 0100")
+        context.insert(anna)
+
+        let jonas = Contact(uid: "contact-jonas", name: "Jordan Sample", number: "+1 202 555 0101")
+        context.insert(jonas)
+
+        let reception = Contact(uid: "contact-reception", name: "Reception")
+        context.insert(reception)
     }
 
     /// One transfer that is done and one that is running.

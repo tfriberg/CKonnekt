@@ -37,8 +37,13 @@ enum SelfTest {
             checkTexts(model: model, context: context)
             checkRingAndClipboard(model: model, context: context)
             checkCalls()
+            checkDrops()
+            checkClipboardImage(context: context)
+            checkPhoneFiles()
+            checkDialing()
             checkSettings()
             checkTransfers(model: model, context: context)
+            checkContacts(model: model, context: context)
             checkStoredItems(context: context)
 
             print(failures == 0 ? "SELFTEST PASS \(count) checks" : "SELFTEST FAIL \(failures) of \(count) checks")
@@ -222,48 +227,36 @@ enum SelfTest {
 
     /// The conversations the phone lists, and the texts the Mac sends.
     private static func checkTexts(model: AppModel, context: ModelContext) {
-        // The phone lists one conversation with one unread message.
-        let conversations = NetworkPacket(type: .smsRequestConversations, body: [
-            "conversations": .array([
-                .object([
-                    "threadId": .number(42),
-                    "address": .string("+1 202 555 0100"),
-                    "contactName": .string("Alex"),
-                    "snippet": .string("Bring the good bread"),
-                    "date": .number(Date.now.timeIntervalSince1970 * 1000),
-                    "read": .number(0),
-                ]),
-            ]),
-        ])
-        model.merge(SmsConversation.parse(conversations))
-
-        let threads = (try? context.fetch(FetchDescriptor<MessageThread>())) ?? []
-        let anna = threads.first { $0.threadId == "42" }
-        check("the conversation from the phone is kept", anna != nil)
-        check("the conversation keeps its name", anna?.title == "Alex")
-        check("the conversation keeps its unread count", anna?.unreadCount == 1)
-        check("the sidebar counts the unread messages", model.unreadTotal == 1)
-
-        guard let anna else { return }
-
-        // The messages in the conversation.
-        let messages = NetworkPacket(type: .smsMessages, body: [
+        // The phone answers a request for the conversations with the newest
+        // message of each conversation, as `kdeconnect.sms.messages`.
+        let conversation = NetworkPacket(type: .smsMessages, body: [
             "version": .number(2),
             "messages": .array([
                 .object([
                     "_id": .number(1),
-                    "threadId": .number(42),
-                    "address": .string("+1 202 555 0100"),
+                    "thread_id": .number(42),
+                    "addresses": .array([.object(["address": .string("+1 202 555 0100")])]),
                     "body": .string("Bring the good bread"),
                     "date": .number(Date.now.timeIntervalSince1970 * 1000),
-                    "event": .number(0),
+                    "type": .number(1),
                     "read": .number(0),
                 ]),
             ]),
         ])
-        model.merge(SmsMessage.parse(messages))
+        model.merge(SmsMessage.parse(conversation))
+
+        let threads = (try? context.fetch(FetchDescriptor<MessageThread>())) ?? []
+        let anna = threads.first { $0.phoneThreadId == "42" }
+        check("the conversation from the phone is kept", anna != nil)
+        check("the conversation keeps the phone's id", anna?.threadId == "42")
+        check("the conversation keeps the number", anna?.address == "+1 202 555 0100")
         check("the message from the phone is kept",
-              anna.messages.contains { $0.body == "Bring the good bread" })
+              anna?.messages.contains { $0.body == "Bring the good bread" } == true)
+        check("a message that came in is not sent", anna?.messages.first?.isOutgoing == false)
+        check("the conversation keeps its unread count", anna?.unreadCount == 1)
+        check("the sidebar counts the unread messages", model.unreadTotal == 1)
+
+        guard let anna else { return }
 
         // An empty text is not sent.
         check("an empty text is not sent", model.sendText("   \n", to: anna) == false)
@@ -281,9 +274,12 @@ enum SelfTest {
             "messages": .array([
                 .object([
                     "_id": .number(2),
-                    "threadId": .number(42),
+                    "thread_id": .number(42),
+                    "addresses": .array([.object(["address": .string("+1 202 555 0100")])]),
                     "body": .string("See you at seven"),
-                    "event": .number(1),
+                    "date": .number(Date.now.timeIntervalSince1970 * 1000),
+                    "type": .number(2),
+                    "read": .number(1),
                 ]),
             ]),
         ])
@@ -296,6 +292,15 @@ enum SelfTest {
         model.markRead(anna)
         check("reading the conversation clears its unread count", anna.unreadCount == 0)
         check("the sidebar badge goes away", model.unreadTotal == 0)
+
+        // The packets the app asks the phone with are the ones the phone reads.
+        let ask = SmsRequests.conversation(threadId: anna.remoteThreadId ?? "")
+        check("the conversation is asked for by its phone id", ask["threadID"] == .number(42))
+        let request = SmsRequests.send(address: anna.address, body: "See you at seven")
+        check("a text goes out as a request", request.type == NetworkPacket.PacketType.smsRequest.rawValue)
+        check("the text is in the request", request["messageBody"] == .string("See you at seven"))
+        check("the number is in the request",
+              request["addresses"] == .array([.object(["address": .string("+1 202 555 0100")])]))
 
         // The test leaves the store as it found it.
         context.delete(anna)
@@ -375,6 +380,101 @@ enum SelfTest {
         check("a call being talked on raises no alert", talking?.notice == nil)
     }
 
+    /// The files that are dropped on the app.
+    private static func checkDrops() {
+        let folder = FileManager.default.temporaryDirectory
+            .appending(path: "OsxConnect-selftest-drops", directoryHint: .isDirectory)
+        try? FileManager.default.removeItem(at: folder)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+
+        for index in 0..<60 {
+            let file = folder.appending(path: "file-\(index).txt")
+            try? Data("hello".utf8).write(to: file)
+        }
+
+        let one = folder.appending(path: "file-0.txt")
+        check("a dropped file is the file itself", DroppedFiles.expand([one]) == [one])
+
+        let files = DroppedFiles.expand([folder])
+        check("a dropped folder sends the files inside it", files.count == DroppedFiles.maximumFiles + 1)
+        check("a drop of too many files is refused",
+              files.count > DroppedFiles.maximumFiles)
+    }
+
+    /// An image on the Mac clipboard.
+    private static func checkClipboardImage(context: ModelContext) {
+        // The packet the phone reads for an image on the clipboard.
+        let packet = ClipboardPackets.file(filename: "clipboard-1.png", size: 2048, port: 1741)
+        check("an image goes out as a clipboard file",
+              packet.type == NetworkPacket.PacketType.clipboardFile.rawValue)
+        check("the image packet names the file", packet["filename"] == .string("clipboard-1.png"))
+        check("the image packet says how big it is", packet.payloadSize == 2048)
+        check("the image packet says where to come for it",
+              packet.payloadTransferInfo?["port"] == .number(1741))
+
+        // The name an image gets on the phone.
+        let name = ClipboardImage.filename(now: Date(timeIntervalSince1970: 1_700_000_000))
+        check("the image gets a png name", name.hasSuffix(".png"))
+
+        // An image entry keeps the picture with it.
+        let entry = ClipboardEntry(
+            kind: "image",
+            content: name,
+            source: "mac",
+            imageData: Data([0x89, 0x50, 0x4E, 0x47])
+        )
+        context.insert(entry)
+        try? context.save()
+        let stored = (try? context.fetch(FetchDescriptor<ClipboardEntry>())) ?? []
+        let kept = stored.first { $0.content == name }
+        check("the image is in the history", kept != nil)
+        check("the history keeps the picture", kept?.imageData?.count == 4)
+        if let kept { context.delete(kept) }
+        try? context.save()
+    }
+
+    /// The phone's file server.
+    private static func checkPhoneFiles() {
+        // The ask.
+        let request = SftpPackets.startBrowsing()
+        check("the phone is asked for its files",
+              request.type == NetworkPacket.PacketType.sftpRequest.rawValue)
+        check("the ask says to start browsing", request["startBrowsing"] == .bool(true))
+
+        // The answer.
+        let answer = NetworkPacket(type: .sftp, body: [
+            "ip": .string("192.0.2.216"),
+            "port": .number(1739),
+            "user": .string("kdeconnect"),
+            "password": .string("secret"),
+            "path": .string("/storage/emulated/0"),
+        ])
+        let server = SftpPackets.parse(answer)
+        check("the phone's answer gives the address", server?.host == "192.0.2.216")
+        check("the phone's answer gives the port", server?.port == 1739)
+        check("the phone's answer gives the login", server?.user == "kdeconnect")
+        check("the phone's answer gives the password", server?.password == "secret")
+
+        // A listing.
+        let listing = SftpListing.parse("""
+        sftp> ls -l /storage/emulated/0
+        -rw-r--r--    ? user  wheel         107 Nov 20 12:50 /storage/emulated/0/notes.txt
+        drwxr-xr-x    ? user  wheel        4096 Nov 20 12:50 /storage/emulated/0/DCIM
+        """)
+        check("a folder on the phone is read", listing.entries.count == 2)
+        check("a file on the phone is read", listing.entries.first?.name == "notes.txt")
+        check("a folder on the phone is told apart from a file",
+              listing.entries.last?.isDirectory == true)
+    }
+
+    /// Calling a contact from the Mac.
+    private static func checkDialing() {
+        let url = DialAction.url(for: "+1 202 555 0100")
+        check("a contact is dialled with a tel link", url?.absoluteString == "tel:+12025550100")
+        check("a contact without a number cannot be dialled", DialAction.url(for: "") == nil)
+    }
+
     /// The appearance and accent the settings screen writes.
     private static func checkSettings() {
         let store = ThemeStore.shared
@@ -438,6 +538,36 @@ enum SelfTest {
 
         context.delete(transfer)
         context.delete(running)
+        try? context.save()
+    }
+
+    /// The contacts the phone sends.
+    private static func checkContacts(model: AppModel, context: ModelContext) {
+        let card = """
+        BEGIN:VCARD
+        VERSION:3.0
+        FN:Alex Sample
+        N:Sample;Alex;;;
+        TEL;TYPE=CELL:+1 202 555 0100
+        END:VCARD
+        """
+        let packet = NetworkPacket(type: .contactsResponseVCards, body: [
+            "vCards": .array([
+                .object(["uid": .string("uid-self"), "vCard": .string(card)]),
+            ]),
+        ])
+        let contacts = ContactPackets.parseVCards(packet)
+        check("a contact from the phone is read", contacts.first?.name == "Alex Sample")
+        check("the contact keeps its number", contacts.first?.number == "+1 202 555 0100")
+
+        model.merge(contacts: contacts)
+        let stored = (try? context.fetch(FetchDescriptor<Contact>())) ?? []
+        let kept = stored.first { $0.uid == "uid-self" }
+        check("the contact is stored", kept != nil)
+        check("the stored contact keeps its name", kept?.name == "Alex Sample")
+
+        // The test leaves the store as it found it.
+        if let kept { context.delete(kept) }
         try? context.save()
     }
 

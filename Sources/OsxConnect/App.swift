@@ -49,13 +49,6 @@ struct OsxConnectApp: App {
         // The settings window reads the same store as the main window.
         .modelContainer(model.container)
         .windowResizability(.contentSize)
-
-        // The one action worth reaching without the window.
-        MenuBarExtra("OsxConnect", systemImage: "iphone.gen3") {
-            MenuBarMenu()
-                .environment(model)
-        }
-        .menuBarExtraStyle(.menu)
     }
 
     /// Makes the paired phone ring.
@@ -78,6 +71,15 @@ struct OsxConnectApp: App {
     /// Whether there is a phone to ring.
     @Published private(set) var canRing = false
 
+    /// What the menu bar shows, asked for when the menu opens.
+    var snapshot: () -> MenuSnapshot = { MenuSnapshot() }
+    /// Sends the Mac clipboard to the phone.
+    var sendClipboard: () -> Void = {}
+    /// Brings the main window forward.
+    var openWindow: () -> Void = {}
+    /// Sends files the user dropped on the menu bar icon.
+    var sendFiles: ([URL]) -> Void = { _ in }
+
     func update(paired: LiveDevice?) {
         let id = paired?.id
         if pairedDeviceId != id { pairedDeviceId = id }
@@ -86,14 +88,24 @@ struct OsxConnectApp: App {
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        // The app is a normal app with a window, so it shows a Dock icon.
+        // The policy is set before the menu bar item is made, because a
+        // status item made under the wrong policy ends up in a menu bar
+        // that is never seen.
+        NSApp.setActivationPolicy(.regular)
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         #if DEBUG
         // Started from a terminal, the log is a file. Line buffering keeps it
         // readable while the app runs.
         setvbuf(stdout, nil, _IOLBF, 0)
         #endif
+        // The menu bar icon is an AppKit status item, because it has to
+        // take a file drop.
+        MenuBarController.shared.install()
         // Started from a terminal, the process is not a foreground app yet.
-        NSApp.setActivationPolicy(.regular)
         NSApp.activate()
     }
 
@@ -101,6 +113,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// The self-test's result becomes the exit code, after a normal quit.
     func applicationWillTerminate(_ notification: Notification) {
+        MenuBarController.shared.remove()
         if SelfTest.requested { exit(SelfTest.exitCode) }
     }
 }
@@ -130,6 +143,7 @@ enum Store {
             NotificationApp.self,
             ClipboardEntry.self,
             Transfer.self,
+            Contact.self,
         ])
         do {
             return try ModelContainer(for: schema, configurations: ModelConfiguration(url: url))

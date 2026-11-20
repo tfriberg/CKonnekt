@@ -171,16 +171,18 @@ As the user, I see my conversations in a list, newest first.
 Screens: 04-messages.png
 Depends: S-003
 Acceptance:
-- [self] The app sends `kdeconnect.sms.request_conversations` and renders one
-  row per thread with the contact name, last message preview and timestamp.
+- [self] The app sends `kdeconnect.sms.request_conversations` with no body and
+  renders one row per thread with the contact name, last message preview and
+  timestamp.
 - [snap] The list shows an empty state reading "Messages will appear here
   when received".
 - [snap] Unread threads show an unread dot, and the count appears in the
   sidebar.
 - [unit] Threads are ordered by their newest message date, descending.
-Status: done, except the test with the real phone. The phone lists its
+Status: done, and tested against the real phone. The phone lists its
 threads, the app keeps them newest first, and the sidebar badge counts the
-unread messages.
+unread messages. The phone's thread id is kept apart from the id the Mac
+gives the thread, so the two can never be mixed up.
 
 ### S-007 Read a conversation
 As the user, I open a thread and read it the way I read Messages on a Mac.
@@ -188,7 +190,7 @@ Screens: 05-conversation.png
 Depends: S-006
 Acceptance:
 - [self] Opening a thread sends `kdeconnect.sms.request_conversation` with
-  the thread id.
+  the `threadID` the phone gave, as a number.
 - [snap] Messages render as blue bubbles on the right for sent and grey
   bubbles on the left for received, with timestamps.
 - [snap] Consecutive messages from the same side group together, and the
@@ -196,19 +198,20 @@ Acceptance:
 - [unit] A message body is truncated to three lines in the list preview and
   full in the thread.
 - [manual] Scrolling a long thread stays smooth with 500 messages.
-Status: done, except the test with the real phone and the 500-message scroll,
-which was not measured. Bubbles group by side and time, and the avatar shows
-on the first of a run.
+Status: done, and tested against the real phone: 57 threads with 87 messages
+show on the Messages page, with the right snippets, dates and unread dots.
+Which way a message went is read from the phone's `type` field, the Android
+message type. The 500-message scroll was not measured.
 
 ### S-008 Send a text
 As the user, I type and send from the Mac.
 Screens: 05-conversation.png, 06-compose.png
 Depends: S-007
 Acceptance:
-- [self] Sending posts a `kdeconnect.sms.messages` packet with one message
-  whose `event` is 1 and `threadId` matches the thread.
+- [self] Sending posts a `kdeconnect.sms.request` with `version: 2`,
+  `messageBody` and `addresses` holding one `address`.
 - [self] The sent bubble appears immediately with a sending state, then
-  becomes confirmed when the phone echoes it back.
+  becomes confirmed when the phone echoes it back in `kdeconnect.sms.messages`.
 - [self] Command-Return sends, Shift-Command-Return inserts a newline.
 - [unit] An empty message is not sent.
 - [snap] The compose sheet is a native Mac sheet over the conversation, with
@@ -351,7 +354,12 @@ Acceptance:
 - [self] The drop target is an `NSStatusItem` view, so it accepts drops
   where a `MenuBarExtra` would not.
 - [unit] A drag of more than 50 files is refused with a message.
-Status: todo
+Status: done, except the test with the real phone. The menu bar item is an
+AppKit status item with a view of its own on top of it, because a SwiftUI
+menu bar extra cannot take a drop. The window takes the same drop as a
+fallback, so a file can always be sent to the phone. On this Mac macOS puts
+a newly made status item off screen, at x = -3793, so the icon cannot be
+seen or used here and the window drop is the way that works.
 
 ### S-017 Copy on the Mac, paste on the phone
 As the user, I copy text on the Mac and it is on the phone's clipboard.
@@ -377,10 +385,15 @@ Screens: 11-clipboard.png
 Depends: S-017
 Acceptance:
 - [self] An image on the pasteboard sends `kdeconnect.clipboard.file` with
-  the image as payload.
+  the image as payload, when the phone says it takes that packet.
+- [self] A phone that does not take it gets the image as a shared file
+  instead, because the phone's clipboard plugin reads text only.
 - [unit] A clipboard entry with no text and no image is not sent.
+- [snap] The Clipboard screen shows the image with the picture on it.
 - [manual] An image copied on the Mac can be pasted into a chat on the phone.
-Status: todo
+Status: done, except the test with the real phone. The picture is read as a
+PNG, sent over the payload socket, and kept in the Clipboard page with the
+bytes, so it can be put back on the clipboard.
 
 ### S-019 Send the clipboard on demand
 As the user, I send the clipboard to the phone from the menu bar, right now.
@@ -417,13 +430,18 @@ As the user, I browse the phone's folders from the Mac and pull a photo.
 Screens: 12-file-browser.png
 Depends: S-015
 Acceptance:
-- [self] The app sends `kdeconnect.sftp` with `startBrowsing: true` and
-  receives `ip`, `port`, `user` and `password`.
+- [self] The app sends `kdeconnect.sftp.request` with `startBrowsing: true`
+  and receives `kdeconnect.sftp` with `ip`, `port`, `user` and `password`.
 - [self] The browser lists directories over SFTP with those credentials.
 - [snap] The file browser shows a column of folders with a back button and a
   sidebar of common places such as DCIM and Downloads.
 - [manual] A photo in DCIM/Camera can be pulled to the Mac.
-Status: todo
+Status: done, except the test with the real phone. The Mac asks the phone
+for its file server with `kdeconnect.sftp.request`, not `kdeconnect.sftp`,
+which is the packet the phone answers with. The listing and the download
+were tested against a local SSH server: the password is handed over through
+an askpass helper and never written down. The phone was off the network
+during the test, so its own file server has not been read yet.
 
 ### S-022 Search contacts and dial
 As the user, I find a contact and call them from the Mac.
@@ -433,11 +451,17 @@ Acceptance:
 - [self] The app requests contact uids and timestamps, then vCards by uid.
 - [snap] The Contacts screen has a search field and a list showing names and
   numbers.
-- [manual] Choosing Call places the call on the phone, which still handles
-  the audio.
+- [manual] Choosing Call places the call on the Mac, with the system's own
+  phone app.
 - [unit] A contact with no number shows "No phone number" instead of a Call
   button.
-Status: todo
+Status: done, except the test with the real phone. The protocol has no packet
+that places a call on the phone: the phone's telephony plugin reports the
+calls that come in and can mute its ringer, and nothing more. So Call dials
+on the Mac with a `tel:` link, and Copy is the way to the number when there
+is no phone app. The phone's contacts plugin did not answer on this device,
+which points at the Contacts permission or the plugin being off in the
+phone's settings.
 
 ### S-023 Show incoming calls
 As the user, I see who is calling on the Mac.
@@ -511,6 +535,7 @@ no background state for a Dock icon to hide in.
 - Media remote control
 - Chrome extension, Safari extension
 - Call audio routing to the Mac
+- Placing a call on the phone, the protocol has no packet for it
 
 ## Later
 

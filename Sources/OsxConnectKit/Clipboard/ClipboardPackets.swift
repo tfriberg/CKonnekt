@@ -20,6 +20,19 @@ public enum ClipboardPackets {
         return packet
     }
 
+    /// An image on the Mac clipboard, on its way to the phone.
+    ///
+    /// The bytes travel over a second TLS socket, the same way a shared
+    /// file does. The packet names the file and the port to come to.
+    public static func file(filename: String, size: Int, port: UInt16) -> NetworkPacket {
+        NetworkPacket(
+            type: .clipboardFile,
+            body: ["filename": .string(filename)],
+            payloadSize: size,
+            payloadTransferInfo: ["port": .number(Double(port))]
+        )
+    }
+
     /// The text in a clipboard packet, or nil when it carries none.
     ///
     /// An empty clipboard is a real thing on the phone, and it is not worth

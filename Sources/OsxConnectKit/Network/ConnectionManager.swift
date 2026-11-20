@@ -47,6 +47,12 @@ public final class ConnectionManager: @unchecked Sendable {
         public var batteryPercent: Int?
         /// Whether the phone is charging.
         public var isCharging: Bool?
+        /// The packet types the phone says it accepts.
+        ///
+        /// The phone sends these in its identity packet. A phone that takes
+        /// images on the clipboard says so here, and one that does not, does
+        /// not.
+        public var incomingCapabilities: Set<String> = []
 
         public init(
             id: String,
@@ -59,7 +65,8 @@ public final class ConnectionManager: @unchecked Sendable {
             isPaired: Bool = false,
             lastSeen: Date? = nil,
             batteryPercent: Int? = nil,
-            isCharging: Bool? = nil
+            isCharging: Bool? = nil,
+            incomingCapabilities: Set<String> = []
         ) {
             self.id = id
             self.name = name
@@ -72,6 +79,7 @@ public final class ConnectionManager: @unchecked Sendable {
             self.lastSeen = lastSeen
             self.batteryPercent = batteryPercent
             self.isCharging = isCharging
+            self.incomingCapabilities = incomingCapabilities
         }
     }
 
@@ -105,6 +113,8 @@ public final class ConnectionManager: @unchecked Sendable {
         case transferProgress(deviceId: String, transferId: String, sent: Int, total: Int)
         /// A file arrived, or did not.
         case transferFinished(deviceId: String, transferId: String, ok: Bool, message: String)
+        /// An image came from the phone's clipboard.
+        case clipboardImage(deviceId: String, filename: String, data: Data)
     }
 
     /// One phone, and the work around it.
@@ -298,6 +308,53 @@ public final class ConnectionManager: @unchecked Sendable {
         lock.withLock { peers[id]?.device }
     }
 
+    /// True when the phone says it takes packets of that type.
+    ///
+    /// The phone lists the types it accepts in its identity packet. A phone
+    /// that has not sent one yet is asked, so the answer is not known until
+    /// the link is up.
+    public func accepts(_ packetType: String, from deviceId: String) -> Bool {
+        lock.withLock { peers[deviceId]?.device.incomingCapabilities.contains(packetType) ?? false }
+    }
+
+    /// Remembers where a phone was last seen.
+    ///
+    /// The address of a phone changes when it takes another network, so the
+    /// name is kept and resolved again when the link is made. A paired phone
+    /// is reached at once, without waiting for the search to find it.
+    public func remember(host: String, port: UInt16, name: String, for deviceId: String) {
+        guard host.isEmpty == false else { return }
+
+        let shouldConnect = lock.withLock { () -> Bool in
+            let peer = peers[deviceId] ?? Peer(device: Device(
+                id: deviceId,
+                name: name,
+                type: "phone",
+                host: host,
+                port: port,
+                status: .discovered,
+                isPaired: certificateStore.pinnedCertificate(for: deviceId) != nil,
+                lastSeen: Date()
+            ))
+            peer.device.host = host
+            peer.device.port = port
+            if peer.device.name.isEmpty { peer.device.name = name }
+            peers[deviceId] = peer
+            return peer.device.isPaired && peer.link == nil && peer.pendingLink == nil
+        }
+
+        publishDevices()
+        guard shouldConnect else { return }
+        connect(to: DiscoveredDevice(
+            id: deviceId,
+            name: name,
+            type: "phone",
+            protocolVersion: NetworkPacket.protocolVersion,
+            host: host,
+            port: port
+        ))
+    }
+
     // MARK: - Pairing
 
     /// Asks the phone to pair with this Mac.
@@ -462,6 +519,85 @@ public final class ConnectionManager: @unchecked Sendable {
         }
     }
 
+    /// Sends an image from the Mac clipboard to a phone.
+    ///
+    /// The bytes travel over a second TLS socket, the same way a shared
+    /// file does. The packet names the file and the port to come to.
+    public func sendClipboardFile(data: Data, filename: String, to deviceId: String) {
+        Task { [weak self] in
+            guard let self else { return }
+            do {
+                guard let tls = self.lock.withLock({ self.tlsContext }) else {
+                    throw LinkError.transport("The link is not ready.")
+                }
+                let pinned = self.certificateStore.pinnedCertificate(for: deviceId)
+                let payload = try await PayloadTransfer.startSending(
+                    data: data,
+                    deviceId: deviceId,
+                    tls: tls,
+                    pinnedCertificate: pinned,
+                    group: self.group
+                ) { _ in }
+                self.send(
+                    ClipboardPackets.file(filename: filename, size: data.count, port: payload.port),
+                    to: deviceId
+                )
+                try await payload.finished.get()
+                DebugLog.write("[OsxConnect] the clipboard image is away")
+            } catch {
+                DebugLog.write("[OsxConnect] the clipboard image did not get there: \(error)")
+            }
+        }
+    }
+
+    /// Takes an image the phone sent for the clipboard.
+    ///
+    /// The bytes travel over a second TLS socket, the same way a shared
+    /// file does. The image lands on the Mac clipboard when it is whole.
+    public func receiveClipboardFile(packet: NetworkPacket, from deviceId: String) {
+        Task { [weak self] in
+            guard let self else { return }
+            do {
+                guard let port = packet.payloadTransferInfo?["port"]?.numberValue.map({ UInt16($0) }),
+                      let size = packet.payloadSize
+                else {
+                    throw LinkError.transport("The phone did not say where the image is.")
+                }
+                let host = self.lock.withLock { self.peers[deviceId]?.device.host } ?? ""
+                guard host.isEmpty == false else {
+                    throw LinkError.transport("The phone's address is not known.")
+                }
+                guard let tls = self.lock.withLock({ self.tlsContext }) else {
+                    throw LinkError.transport("The link is not ready.")
+                }
+                let pinned = self.certificateStore.pinnedCertificate(for: deviceId)
+                let folder = FileManager.default.temporaryDirectory
+                    .appending(path: "OsxConnect", directoryHint: .isDirectory)
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                let file = folder.appending(path: TransferFilename.safe(packet.string("filename") ?? "clipboard.png"))
+                try await PayloadTransfer.receive(
+                    from: host,
+                    port: port,
+                    size: size,
+                    deviceId: deviceId,
+                    tls: tls,
+                    pinnedCertificate: pinned,
+                    group: self.group,
+                    to: file
+                ) { _ in }
+                let data = try Data(contentsOf: file)
+                try? FileManager.default.removeItem(at: file)
+                self.onEvent(.clipboardImage(
+                    deviceId: deviceId,
+                    filename: file.lastPathComponent,
+                    data: data
+                ))
+            } catch {
+                DebugLog.write("[OsxConnect] the clipboard image did not arrive: \(error)")
+            }
+        }
+    }
+
     /// Takes a file the phone is sending.
     ///
     /// The phone listens on a port and the bytes come from there. The file
@@ -584,19 +720,25 @@ public final class ConnectionManager: @unchecked Sendable {
         let needsConnect = lock.withLock { () -> Bool in
             if let peer = peers[found.id] {
                 // We already know it. The address may have changed.
-                let addressChanged = peer.device.host != found.host
-                    || peer.device.port != found.port
-                peer.device.host = found.host
-                peer.device.port = found.port
-                peer.device.name = found.name
+                let oldHost = peer.device.host
+                let oldPort = peer.device.port
+                // A sighting without an address does not throw away the one
+                // we know. The phone's mDNS record is stale now and then,
+                // and the address we have is still good.
+                if found.host.isEmpty == false {
+                    peer.device.host = found.host
+                    peer.device.port = found.port
+                }
+                peer.device.name = found.name.isEmpty ? peer.device.name : found.name
                 peer.device.type = found.type == "unknown" ? peer.device.type : found.type
                 peer.device.protocolVersion = found.protocolVersion
                 // A phone whose address changed needs a new link, unless
                 // there is one in use or one on its way.
+                let addressChanged = oldHost != peer.device.host || oldPort != peer.device.port
                 return addressChanged
                     && peer.link == nil
                     && peer.pendingLink == nil
-                    && !found.host.isEmpty
+                    && peer.device.host.isEmpty == false
             }
 
             let device = Device(
@@ -708,6 +850,7 @@ public final class ConnectionManager: @unchecked Sendable {
                 peer.device.status = .connected
                 peer.device.lastSeen = Date()
                 peer.device.isPaired = certificateStore.pinnedCertificate(for: identity.id) != nil
+                peer.device.incomingCapabilities = identity.incomingCapabilities
             } else {
                 // A phone we did not find yet, for example one that connected
                 // to us on its own.
@@ -718,7 +861,8 @@ public final class ConnectionManager: @unchecked Sendable {
                     host: link.remoteHost ?? "",
                     status: .connected,
                     isPaired: certificateStore.pinnedCertificate(for: identity.id) != nil,
-                    lastSeen: Date()
+                    lastSeen: Date(),
+                    incomingCapabilities: identity.incomingCapabilities
                 )
                 let peer = Peer(device: device)
                 peer.link = link
