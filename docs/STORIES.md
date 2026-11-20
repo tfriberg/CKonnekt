@@ -473,11 +473,12 @@ Acceptance:
   phone app.
 - [unit] A contact with no number shows "No phone number" instead of a Call
   button.
-Status: done, except the test with the real phone. The protocol has no packet
-that places a call on the phone: the phone's telephony plugin reports the
-calls that come in and can mute its ringer, and nothing more. So Call dials
-on the Mac with a `tel:` link, and Copy is the way to the number when there
-is no phone app.
+Status: done. The contacts were tested with the real phone: a thousand of
+them came over with the names the phone knows them by, and the
+conversations took them. The protocol has no packet that places a call on
+the phone: the phone's telephony plugin reports the calls that come in and
+can mute its ringer, and nothing more. So Call dials on the Mac with a
+`tel:` link, and Copy is the way to the number when there is no phone app.
 
 The phone's contacts did not answer at first, because the phone had not
 been given the Contacts permission, or had not been told that it may send
@@ -499,8 +500,22 @@ cards is `kdeconnect.contacts.request_vcards_by_uid`, in the singular,
 which the phone's own constant does not tell you. One request for every
 contact answers with a packet of megabytes, so the ids are asked for in
 batches of fifty, and only the contacts that changed are asked for again.
-Three hundred and fifty contacts arrived from the phone, and the
+A thousand and seventy-four contacts arrived from the phone, and the
 conversations took the names of the contacts they belong to.
+
+The names came out wrong for a fifth of the contacts: the list showed
+`=42=6C=C3=A5=62=C3=A4=72=73=68=75=73=65=74` where it should have
+shown `Blåbärshuset`. The phone writes a name with letters outside plain
+ASCII quoted-printable, with the character set named in the property, and
+its cards end their lines with a carriage return and a line feed. Both are
+undone now, so the list shows the names as the phone knows them, and the
+conversations take them too. The contacts are asked for again when the
+reader changes, so the old copies are replaced.
+
+A long name is cut in a third way, with a `=` at the end of the line and
+the rest of the value in the line under it. Read as two lines, the name
+came out with its last letter half written, as `Återvinningscentral SÃ`.
+That is undone too.
 
 ### S-023 Show incoming calls
 As the user, I see who is calling on the Mac.

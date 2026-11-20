@@ -159,6 +159,203 @@ struct ContactPacketsTests {
     }
 }
 
+@Suite("The names the phone writes")
+struct VCardTests {
+    /// The card the phone sends for a name with letters outside plain
+    /// ASCII, taken from the phone itself.
+    private static let escapedCard = """
+    BEGIN:VCARD
+    VERSION:2.1
+    N;CHARSET=UTF-8;ENCODING=QUOTED-PRINTABLE:;=42=6C=C3=A5=62=C3=A4=72=73=68=75=73=65=74;;;
+    FN;CHARSET=UTF-8;ENCODING=QUOTED-PRINTABLE:=42=6C=C3=A5=62=C3=A4=72=73=68=75=73=65=74
+    TEL;PREF:202-555-0100
+    END:VCARD
+    """
+
+    @Test("A name the phone writes escaped is read as text")
+    func escapedName() throws {
+        let packet = NetworkPacket(type: .contactsResponseVCards, body: [
+            "uids": .array([.string("uid-escaped")]),
+            "uid-escaped": .string(Self.escapedCard),
+        ])
+        let contact = try #require(ContactPackets.parseVCards(packet).first)
+        #expect(contact.name == "Blåbärshuset")
+        #expect(contact.number == "202-555-0100")
+    }
+
+    @Test("The name is the person's, not a row of escapes")
+    func escapedNameText() throws {
+        let packet = NetworkPacket(type: .contactsResponseVCards, body: [
+            "uids": .array([.string("uid-escaped")]),
+            "uid-escaped": .string(Self.escapedCard),
+        ])
+        let contact = try #require(ContactPackets.parseVCards(packet).first)
+        #expect(contact.name.contains("=") == false)
+        #expect(contact.name == "Blåbärshuset")
+    }
+
+    @Test("A name in another character set is read in that character set")
+    func latinName() throws {
+        // "Asa" in ISO-8859-1, the way the phone writes it when the name
+        // fits in one byte per letter.
+        let card = """
+        BEGIN:VCARD
+        VERSION:2.1
+        FN;CHARSET=ISO-8859-1;ENCODING=QUOTED-PRINTABLE:=41=73=61
+        END:VCARD
+        """
+        let packet = NetworkPacket(type: .contactsResponseVCards, body: [
+            "uids": .array([.string("uid-latin")]),
+            "uid-latin": .string(card),
+        ])
+        let contact = try #require(ContactPackets.parseVCards(packet).first)
+        #expect(contact.name == "Asa")
+    }
+
+    @Test("A name that is not escaped is left as it is")
+    func plainName() throws {
+        let card = """
+        BEGIN:VCARD
+        VERSION:2.1
+        FN:Alex Sample
+        N:Sample;Alex;;;
+        END:VCARD
+        """
+        let packet = NetworkPacket(type: .contactsResponseVCards, body: [
+            "uids": .array([.string("uid-plain")]),
+            "uid-plain": .string(card),
+        ])
+        let contact = try #require(ContactPackets.parseVCards(packet).first)
+        #expect(contact.name == "Alex Sample")
+    }
+
+    @Test("The parts of a name are read when there is no full name")
+    func escapedParts() throws {
+        let card = """
+        BEGIN:VCARD
+        VERSION:2.1
+        N;CHARSET=UTF-8;ENCODING=QUOTED-PRINTABLE:=4C=69=6E=64=65;=41=6E=6E=61;;;
+        END:VCARD
+        """
+        let packet = NetworkPacket(type: .contactsResponseVCards, body: [
+            "uids": .array([.string("uid-parts")]),
+            "uid-parts": .string(card),
+        ])
+        let contact = try #require(ContactPackets.parseVCards(packet).first)
+        #expect(contact.name == "Alex Sample")
+    }
+
+    @Test("A folded line does not hide the rest of the card")
+    func foldedCard() throws {
+        let card = """
+        BEGIN:VCARD
+        VERSION:2.1
+        N:Sample;Nora;;;
+        FN:Nora Sample
+        PHOTO;ENCODING=BASE64;JPEG:/9j/4AAQSkZJRgABAQAAAQABAAD/4gHYSUNDX1BST0ZJTEU
+         AAQEAAAHIAAAAAAQwAABtbnRyUkdCIFhZWiAH4AABAAEAAAAAAABhY3NwAAAAAAAAAAAAAAAA
+        TEL;PREF:+1 202 555 0100
+        END:VCARD
+        """
+        let packet = NetworkPacket(type: .contactsResponseVCards, body: [
+            "uids": .array([.string("uid-folded")]),
+            "uid-folded": .string(card),
+        ])
+        let contact = try #require(ContactPackets.parseVCards(packet).first)
+        #expect(contact.name == "Nora Sample")
+        #expect(contact.number == "+1 202 555 0100")
+    }
+
+    @Test("A note is not the name of the contact")
+    func noteIsNotAName() throws {
+        let card = """
+        BEGIN:VCARD
+        VERSION:2.1
+        NOTE:Met at the fair
+        TEL:02025550100
+        END:VCARD
+        """
+        let packet = NetworkPacket(type: .contactsResponseVCards, body: [
+            "uids": .array([.string("uid-note")]),
+            "uid-note": .string(card),
+        ])
+        let contact = try #require(ContactPackets.parseVCards(packet).first)
+        #expect(contact.name.isEmpty)
+        #expect(contact.number == "02025550100")
+    }
+
+    @Test("A soft line break is not part of the name")
+    func softBreak() {
+        let bytes = VCardText.quotedPrintableBytes("=41=6E=6E=61=")
+        #expect(VCardText.string(from: bytes, charset: "UTF-8") == "Alex")
+    }
+
+    @Test("The card the phone sends, with its carriage returns, is read")
+    func cardWithCarriageReturns() throws {
+        // The phone ends its lines with a carriage return and a line feed.
+        // In Swift those two are one character, so a reader that splits on
+        // a line feed alone sees the whole card as one line.
+        let card = "BEGIN:VCARD\r\nVERSION:2.1\r\nN:Sample;Sam;;;\r\nFN:Sam Sample\r\n"
+            + "PHOTO;ENCODING=BASE64;JPEG:/9j/4AAQSkZJRgABAQAAAQABAAD/4gHYSUNDX1BST0ZJTEU\r\n"
+            + " AAQEAAAHIAAAAAAQwAABtbnRyUkdCIFhZWiAH4AABAAEAAAAAAABhY3NwAAAAAAAAAAAAAAAA\r\n"
+            + "X-KDECONNECT-ID-DEV-EAC697F88F124591C7AC534EF73CA3291C165C:uid-1\r\n"
+            + "REV:1784738170232\r\nEND:VCARD"
+        let packet = NetworkPacket(type: .contactsResponseVCards, body: [
+            "uids": .array([.string("uid-1")]),
+            "uid-1": .string(card),
+        ])
+        let contact = try #require(ContactPackets.parseVCards(packet).first)
+        #expect(contact.name == "Sam Sample")
+        #expect(contact.timestamp == 1_784_738_170_232)
+    }
+
+    @Test("A folded photograph does not swallow the rest of the card")
+    func foldedPhotograph() throws {
+        let card = "BEGIN:VCARD\r\nVERSION:2.1\r\nFN:Sam Sample\r\n"
+            + "PHOTO;ENCODING=BASE64;JPEG:/9j/4AAQSkZJRgABAQAAAQABAAD/4gHYSUNDX1BST0ZJTEU\r\n"
+            + " AAQEAAAHIAAAAAAQwAABtbnRyUkdCIFhZWiAH4AABAAEAAAAAAABhY3NwAAAAAAAAAAAAAAAA\r\n"
+            + "TEL;PREF:+1 202 555 0100\r\nEND:VCARD"
+        let packet = NetworkPacket(type: .contactsResponseVCards, body: [
+            "uids": .array([.string("uid-photo")]),
+            "uid-photo": .string(card),
+        ])
+        let contact = try #require(ContactPackets.parseVCards(packet).first)
+        #expect(contact.name == "Sam Sample")
+        #expect(contact.number == "+1 202 555 0100")
+    }
+
+    @Test("A name written over two lines is read whole")
+    func nameOverTwoLines() throws {
+        // The phone cuts a long quoted-printable value with a "=" at the
+        // end of the line, and the value goes on in the next line.
+        let card = "BEGIN:VCARD\r\nVERSION:2.1\r\n"
+            + "FN;CHARSET=UTF-8;ENCODING=QUOTED-PRINTABLE:=C3=85=74=65=72=76=69=6E=6E=69=6E=67=73=63=65=6E=74=72=61=6C=20=53=C3=\r\n"
+            + "=B6=64=72=61=20=4D=C3=A5=6C=65\r\n"
+            + "TEL;PREF:08-123 456\r\nEND:VCARD"
+        let packet = NetworkPacket(type: .contactsResponseVCards, body: [
+            "uids": .array([.string("uid-two-lines")]),
+            "uid-two-lines": .string(card),
+        ])
+        let contact = try #require(ContactPackets.parseVCards(packet).first)
+        #expect(contact.name == "Återvinningscentral Södra Måle")
+        #expect(contact.number == "08-123 456")
+    }
+
+    @Test("A name written over three lines is read whole")
+    func nameOverThreeLines() throws {
+        let card = "BEGIN:VCARD\r\nVERSION:2.1\r\n"
+            + "FN;CHARSET=UTF-8;ENCODING=QUOTED-PRINTABLE:=41=42=43=\r\n"
+            + "=44=45=46=\r\n"
+            + "=47=48=49\r\nEND:VCARD"
+        let packet = NetworkPacket(type: .contactsResponseVCards, body: [
+            "uids": .array([.string("uid-three-lines")]),
+            "uid-three-lines": .string(card),
+        ])
+        let contact = try #require(ContactPackets.parseVCards(packet).first)
+        #expect(contact.name == "ABCDEFGHI")
+    }
+}
+
 @Suite("The same number in different ways")
 struct PhoneNumberTests {
     @Test("A national number and the same number with a country code are one")

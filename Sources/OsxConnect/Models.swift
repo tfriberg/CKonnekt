@@ -492,6 +492,29 @@ final class AppModel {
         // The store can hold two rows for one number, from before the app
         // knew they were the same. They are put together.
         mergeDuplicateThreads()
+        refreshContactsIfNeeded()
+    }
+
+    /// The version of the card reader.
+    ///
+    /// The phone writes a name with letters outside plain ASCII
+    /// quoted-printable. An older copy of the app kept those escapes as
+    /// they came, so the names read as `=53=C3=B6`. When the reader changes,
+    /// the contacts are asked for again and read the new way.
+    private static let contactsReaderVersion = 4
+
+    /// Throws away the contacts that were read the old way.
+    ///
+    /// The phone is asked for them again the next time the link comes up.
+    private func refreshContactsIfNeeded() {
+        let key = "contacts.readerVersion.\(Store.url.path)"
+        guard UserDefaults.standard.integer(forKey: key) != Self.contactsReaderVersion else { return }
+        let context = container.mainContext
+        let stored = (try? context.fetch(FetchDescriptor<Contact>())) ?? []
+        for contact in stored { context.delete(contact) }
+        try? context.save()
+        UserDefaults.standard.set(Self.contactsReaderVersion, forKey: key)
+        DebugLog.write("[OsxConnect] the contacts are asked for again, to read their names the new way")
     }
 
     /// What the menu bar shows.

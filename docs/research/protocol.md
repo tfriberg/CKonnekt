@@ -194,6 +194,48 @@ On GrapheneOS the permission can be replaced by Contact Scopes, which let
 the phone see only part of the address book. See "The phone runs
 GrapheneOS" below. [V]
 
+### The cards the phone sends
+
+The card in the answer is the vCard the phone's own contacts provider
+writes, and it is version 2.1. A card from Sample Phone, taken from the wire:
+
+```text
+BEGIN:VCARD
+VERSION:2.1
+N;CHARSET=UTF-8;ENCODING=QUOTED-PRINTABLE:;=42=6C=C3=A5=62=C3=A4=72=73=68=75=73=65=74;;;
+FN;CHARSET=UTF-8;ENCODING=QUOTED-PRINTABLE:=42=6C=C3=A5=62=C3=A4=72=73=68=75=73=65=74
+TEL;PREF:202-555-0100
+END:VCARD
+```
+
+Three things in that card catch a reader out:
+
+- **A name with letters outside plain ASCII comes quoted-printable.** Every
+  byte is written as `=XX`, and the character set is named in the property,
+  as `CHARSET=UTF-8`. The name of the shop above is `Blåbärshuset`. Read
+  as it comes, the Mac shows `=53=C3=B6=64=65=72=73`.
+- **The lines end with a carriage return and a line feed.** In Swift those
+  two are one character, so a reader that splits on a line feed alone sees
+  the whole card as one line and finds no name in it.
+- **A long line is folded.** A photograph is written in pieces, and every
+  piece but the first starts with a space. The pieces are one line.
+
+A long name is cut in a fourth way, with a `=` at the end of the line and
+the rest of the value in the line under it. The `=` says the value goes on,
+and the next line is part of it, not a property of its own:
+
+```text
+FN;CHARSET=UTF-8;ENCODING=QUOTED-PRINTABLE:=C3=85=74=65=72=76=69=6E=6E=69=6E=67=73=63=65=6E=74=72=61=6C=20=53=C3=
+=B6=64=72=61=20=4D=C3=A5=6C=65
+```
+
+Read as two lines, the name comes out as `Återvinningscentral SÃ`, with the
+last letter cut in half. [V]
+
+The phone adds two lines of its own to every card: `REV`, the time the
+contact last changed, and `X-KDECONNECT-ID-DEV-<device id>`, the id the
+Mac asks the card for. [V](https://github.com/KDE/kdeconnect-android/blob/master/src/main/java/org/kde/kdeconnect/plugins/contacts/ContactsPlugin.kt)
+
 ### One number, written in different ways
 
 The phone writes a number the way the network gives it: `+46700000001`.

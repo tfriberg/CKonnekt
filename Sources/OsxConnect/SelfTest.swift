@@ -678,6 +678,39 @@ enum SelfTest {
         check("the cards the phone sends one by one are read",
               phoneContacts.first?.name == "Alex Sample")
 
+        // The phone writes a name with letters outside plain ASCII
+        // quoted-printable, so the name is read as text and not as a row of
+        // escapes.
+        let escaped = """
+        BEGIN:VCARD
+        VERSION:2.1
+        N;CHARSET=UTF-8;ENCODING=QUOTED-PRINTABLE:;=42=6C=C3=A5=62=C3=A4=72=73=68=75=73=65=74;;;
+        FN;CHARSET=UTF-8;ENCODING=QUOTED-PRINTABLE:=42=6C=C3=A5=62=C3=A4=72=73=68=75=73=65=74
+        TEL;PREF:202-555-0100
+        END:VCARD
+        """
+        let escapedPacket = NetworkPacket(type: .contactsResponseVCards, body: [
+            "uids": .array([.string("uid-escaped")]),
+            "uid-escaped": .string(escaped),
+        ])
+        let escapedContacts = ContactPackets.parseVCards(escapedPacket)
+        check("a name the phone writes escaped is read as text",
+              escapedContacts.first?.name == "Blåbärshuset")
+        check("the number of a contact the phone writes escaped is kept",
+              escapedContacts.first?.number == "202-555-0100")
+
+        // A long name the phone writes over two lines, with a "=" at the
+        // end of the first line.
+        let overTwoLines = "BEGIN:VCARD\r\nVERSION:2.1\r\n"
+            + "FN;CHARSET=UTF-8;ENCODING=QUOTED-PRINTABLE:=C3=85=74=65=72=76=69=6E=6E=69=6E=67=73=63=65=6E=74=72=61=6C=20=53=C3=\r\n"
+            + "=B6=64=72=61=20=4D=C3=A5=6C=65\r\nEND:VCARD"
+        let twoLinePacket = NetworkPacket(type: .contactsResponseVCards, body: [
+            "uids": .array([.string("uid-two-lines")]),
+            "uid-two-lines": .string(overTwoLines),
+        ])
+        check("a name the phone writes over two lines is read whole",
+              ContactPackets.parseVCards(twoLinePacket).first?.name == "Återvinningscentral Södra Måle")
+
         // The list of contact ids comes as words, with a time for each.
         let ids = NetworkPacket(type: .contactsResponseUIDsTimestamps, body: [
             "uids": .array([.string("uid-phone")]),

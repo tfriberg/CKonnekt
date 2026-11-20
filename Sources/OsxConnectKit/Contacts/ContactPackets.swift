@@ -107,12 +107,7 @@ public enum ContactPackets {
         // The cards the phone sent, one field per contact.
         for uid in parseUIDs(packet) {
             guard let card = vCardText(packet[uid]) else { continue }
-            contacts.append(PhoneContact(
-                uid: uid,
-                name: name(in: card),
-                numbers: numbers(in: card),
-                timestamp: revision(in: card)
-            ))
+            contacts.append(contact(uid: uid, card: card))
         }
         if contacts.isEmpty == false { return contacts }
 
@@ -123,14 +118,20 @@ public enum ContactPackets {
                   let uid = fields["uid"]?.stringValue,
                   let card = vCardText(fields["vCard"])
             else { continue }
-            contacts.append(PhoneContact(
-                uid: uid,
-                name: name(in: card),
-                numbers: numbers(in: card),
-                timestamp: revision(in: card)
-            ))
+            contacts.append(contact(uid: uid, card: card))
         }
         return contacts
+    }
+
+    /// One contact, read from one card.
+    private static func contact(uid: String, card: String) -> PhoneContact {
+        let properties = VCard.properties(in: card)
+        return PhoneContact(
+            uid: uid,
+            name: name(in: properties),
+            numbers: numbers(in: properties),
+            timestamp: revision(in: properties)
+        )
     }
 
     /// The vCard as text, whether the phone sent it as one string or as a
@@ -150,57 +151,56 @@ public enum ContactPackets {
     ///
     /// `FN` is the full name the phone shows. `N` is the name in parts, and
     /// is the fallback.
-    private static func name(in card: String) -> String {
-        if let full = firstValue("FN", in: card) { return full }
-        guard let parts = firstValue("N", in: card) else { return "" }
-        let names = parts.split(separator: ";").map {
-            $0.trimmingCharacters(in: .whitespacesAndNewlines)
+    ///
+    /// The phone writes a name with letters outside plain ASCII
+    /// quoted-printable, so the name is read the way the phone meant it and
+    /// not as a row of `=53=C3=B6`.
+    private static func name(in properties: [VCardProperty]) -> String {
+        if let full = properties.first(where: { $0.name == "FN" })?.value, full.isEmpty == false {
+            return full
         }
-        let given = names.count > 1 ? names[1] : ""
+        guard let property = properties.first(where: { $0.name == "N" }) else { return "" }
+        // The parts of a name are separated by semicolons. The phone leaves
+        // the separators plain, so the parts are taken apart before each
+        // one is decoded.
+        let parts = property.rawValue
+            .split(separator: ";", omittingEmptySubsequences: false)
+            .map { VCardText.decode(String($0), parameters: property.parameters) }
+        let names = parts.count > 1 ? parts : splitDecoded(parts.first ?? "")
         let family = names.count > 0 ? names[0] : ""
-        return [given, family].filter { $0.isEmpty == false }.joined(separator: " ")
+        let given = names.count > 1 ? names[1] : ""
+        return [given, family]
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { $0.isEmpty == false }
+            .joined(separator: " ")
+    }
+
+    /// The parts of a name, when the phone wrote the whole value as one
+    /// escaped piece.
+    private static func splitDecoded(_ value: String) -> [String] {
+        value.contains(";")
+            ? value.split(separator: ";", omittingEmptySubsequences: false).map(String.init)
+            : [value]
     }
 
     /// The numbers in a vCard.
-    private static func numbers(in card: String) -> [String] {
-        card.split(whereSeparator: \.isNewline).compactMap { line in
-            let upper = line.uppercased()
-            guard upper.hasPrefix("TEL") else { return nil }
-            // The value is after the colon. A type after a semicolon, such
-            // as "CELL", is dropped.
-            guard let colon = line.firstIndex(of: ":") else { return nil }
-            var value = String(line[line.index(after: colon)...]).trimmingCharacters(in: .whitespaces)
-            if let semicolon = value.firstIndex(of: ";") { value = String(value[..<semicolon]) }
-            return value.isEmpty ? nil : value
-        }
-    }
-
-    /// The value of a field in a vCard, without the field name.
-    ///
-    /// The field name is followed by a colon or by its parameters, so
-    /// `NOTE` is not the `N` of a name.
-    private static func firstValue(_ field: String, in card: String) -> String? {
-        for line in card.split(whereSeparator: \.isNewline) {
-            let upper = line.uppercased()
-            guard upper.hasPrefix(field) else { continue }
-            let after = line.index(line.startIndex, offsetBy: field.count)
-            guard after < line.endIndex else { continue }
-            let mark = line[after]
-            guard mark == ":" || mark == ";" else { continue }
-            guard let colon = line.firstIndex(of: ":") else { continue }
-            let value = String(line[line.index(after: colon)...])
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-            if value.isEmpty == false { return value }
-        }
-        return nil
+    private static func numbers(in properties: [VCardProperty]) -> [String] {
+        properties
+            .filter { $0.name == "TEL" }
+            .compactMap { property in
+                var value = property.value.trimmingCharacters(in: .whitespaces)
+                // A type after the number is dropped.
+                if let semicolon = value.firstIndex(of: ";") { value = String(value[..<semicolon]) }
+                return value.isEmpty ? nil : value
+            }
     }
 
     /// The time the contact last changed, from the `REV` line of the card.
     ///
     /// The phone writes the time in milliseconds since the epoch, the same
     /// time it gives in the list of contacts.
-    private static func revision(in card: String) -> Int {
-        guard let text = firstValue("REV", in: card) else { return 0 }
-        return Int(text) ?? 0
+    private static func revision(in properties: [VCardProperty]) -> Int {
+        guard let text = properties.first(where: { $0.name == "REV" })?.value else { return 0 }
+        return Int(text.trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0
     }
 }

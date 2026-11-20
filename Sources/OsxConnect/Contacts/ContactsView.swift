@@ -95,18 +95,17 @@ private struct ContactRow: View {
 
     var body: some View {
         HStack(spacing: Space.md) {
-            Text(initials)
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(Palette.accentText)
-                .frame(width: 28, height: 28)
-                .background(Palette.accent.opacity(0.15), in: Circle())
-                .accessibilityHidden(true)
+            avatar
             VStack(alignment: .leading, spacing: 2) {
-                Text(contact.name)
+                Text(title)
                     .font(.headline)
-                Text(contact.number.isEmpty ? "No phone number" : contact.number)
-                    .font(.subheadline)
-                    .foregroundStyle(contact.number.isEmpty ? .secondary : .secondary)
+                // A contact without a name shows its number as the name,
+                // so the number is not written twice.
+                if contact.name.isEmpty == false || contact.number.isEmpty {
+                    Text(contact.number.isEmpty ? "No phone number" : contact.number)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
             }
             Spacer(minLength: Space.md)
             if contact.number.isEmpty == false {
@@ -117,6 +116,34 @@ private struct ContactRow: View {
             }
         }
         .padding(.vertical, Space.xs)
+    }
+
+    /// The name of the contact.
+    ///
+    /// A contact the phone knows only by its number shows the number, the
+    /// way the phone's own list shows it.
+    private var title: String {
+        if contact.name.isEmpty == false { return contact.name }
+        return contact.number.isEmpty ? "No name" : contact.number
+    }
+
+    /// The circle with the first letters of the name.
+    @ViewBuilder
+    private var avatar: some View {
+        if contact.name.isEmpty {
+            Image(systemName: "person.crop.circle")
+                .font(.title3)
+                .foregroundStyle(.secondary)
+                .frame(width: 28, height: 28)
+                .accessibilityHidden(true)
+        } else {
+            Text(initials)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(Palette.accentText)
+                .frame(width: 28, height: 28)
+                .background(Palette.accent.opacity(0.15), in: Circle())
+                .accessibilityHidden(true)
+        }
     }
 
     /// The first letters of the name, for the circle.
