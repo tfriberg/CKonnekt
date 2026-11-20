@@ -350,10 +350,18 @@ public final class PeerLink: ChannelDuplexHandler, @unchecked Sendable {
     // MARK: - Sending
 
     /// Sends a packet over the encrypted channel.
-    public func send(_ packet: NetworkPacket) {
-        guard let channel else { return }
+    ///
+    /// False when there is no channel to send it on, so the caller knows the
+    /// packet was dropped.
+    @discardableResult
+    public func send(_ packet: NetworkPacket) -> Bool {
+        guard let channel else {
+            DebugLog.write("[OsxConnect] dropped \(packet.type): there is no channel")
+            return false
+        }
         DebugLog.write("[OsxConnect] sending \(packet.type) \(packet.body)")
         channel.writeAndFlush(ByteBuffer(bytes: packet.serialized), promise: nil)
+        return true
     }
 
     /// Closes the link.

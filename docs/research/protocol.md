@@ -146,8 +146,21 @@ Three things in these packets are easy to get wrong, and each one cost a live te
   the inbox, 2 sent, 3 a draft, 4 on its way out, 5 failed, 6 queued. The
   `event` field is **not** the direction: it is a set of flags about the
   message itself, 1 for "this one has a text" and 2 for "this one has more
-  than one recipient". Older senders used `event` 0 for received and 1 for
-  sent, so it is only a fallback. [V](https://github.com/KDE/kdeconnect-android/blob/master/src/main/java/org/kde/kdeconnect/helpers/SMSHelper.kt)
+  than one recipient". The phone sets 1 on every text message, whichever way
+  it went, so a message without a type is taken to be one that came in.
+  [V](https://github.com/KDE/kdeconnect-android/blob/master/src/main/java/org/kde/kdeconnect/helpers/SMSHelper.kt)
+
+The phone never says that a text did not go out. Its send path ends with a
+"notify the other end" note, and the only sign of a sent text is the echo of
+the phone's own records: the text lands in the phone's SMS database, and the
+phone pushes what changed. A text that never lands there is never echoed, so
+the app calls it failed after a while instead of waiting for an echo that will
+never come. [V](https://github.com/KDE/kdeconnect-android/blob/master/src/main/java/org/kde/kdeconnect/plugins/sms/SmsMmsUtils.kt)
+[V](https://github.com/KDE/kdeconnect-android/blob/master/src/main/java/org/kde/kdeconnect/plugins/sms/SMSPlugin.kt)
+
+The phone can also say that a text **failed** on its side: type 5. A text
+the Mac sent that comes back with type 5 is called failed, not sent.
+[V](https://github.com/KDE/kdeconnect-android/blob/master/src/main/java/org/kde/kdeconnect/helpers/SMSHelper.kt)
 
 ### Contacts packets
 

@@ -219,6 +219,8 @@ Acceptance:
   `messageBody` and `addresses` holding one `address`.
 - [self] The sent bubble appears immediately with a sending state, then
   becomes confirmed when the phone echoes it back in `kdeconnect.sms.messages`.
+- [self] A text that never reaches the phone is called failed instead of
+  waiting forever, and it can be sent again from the bubble.
 - [self] Command-Return sends, Shift-Command-Return inserts a newline.
 - [unit] An empty message is not sent.
 - [snap] The compose sheet is a native Mac sheet over the conversation, with
@@ -227,7 +229,11 @@ Acceptance:
 Status: done, except the test with the real phone. The bubble shows at once
 with a sending state and the phone's echo confirms it instead of adding a
 second one. Return sends, Shift-Return starts a new line, and Command-Return
-sends.
+sends. The bubble no longer waits forever: a packet that never went out is
+called failed at once, and a text the phone never echoes is called failed
+after half a minute, because the phone never says that a text did not go out.
+On the real phone the text did not go out at all, so the phone's own records
+have no row for it: the phone most likely has no "send SMS" permission.
 
 ### S-009 See mirrored notifications
 As the user, I get my phone's notifications in Notification Center.

@@ -493,6 +493,9 @@ final class AppModel {
         // knew they were the same. They are put together.
         mergeDuplicateThreads()
         refreshContactsIfNeeded()
+        // A text that was on its way when the app was closed never got an
+        // echo, so it is called failed instead of waiting forever.
+        lookAfterTextsOnTheirWay()
     }
 
     /// The version of the card reader.
@@ -854,13 +857,17 @@ final class AppModel {
     /// The bubble is in the store before the packet goes out, so the message
     /// shows at once with a sending state. The phone's echo turns it into a
     /// sent message.
+    ///
+    /// A packet that never went out is called failed at once, and a text the
+    /// phone never echoes is called failed after a while, so no bubble waits
+    /// for an answer that will never come.
     @discardableResult
     func sendText(_ text: String, to thread: MessageThread) -> Bool {
         guard SmsCompose.canSend(text) else { return false }
         guard thread.address.isEmpty == false else { return false }
         let body = SmsCompose.body(text)
         let message = Message(messageId: UUID().uuidString, body: body, isOutgoing: true)
-        message.deliveryState = "sending"
+        message.deliveryState = SmsDelivery.sending.rawValue
         message.thread = thread
         message.isRead = true
         thread.snippet = body
@@ -870,13 +877,102 @@ final class AppModel {
         context.insert(message)
         try? context.save()
 
-        if let device = pairedDevice {
-            manager.send(
-                SmsRequests.send(address: thread.address, body: body),
-                to: device.id
-            )
-        }
+        putOnTheWire(message, to: thread)
         return true
+    }
+
+    /// Sends a text again that did not go out.
+    @discardableResult
+    func retry(_ message: Message) -> Bool {
+        guard message.isOutgoing else { return false }
+        guard let thread = message.thread else { return false }
+        guard thread.address.isEmpty == false else { return false }
+        message.deliveryState = SmsDelivery.sending.rawValue
+        message.phoneId = ""
+        message.date = Date.now
+        try? container.mainContext.save()
+        putOnTheWire(message, to: thread)
+        return true
+    }
+
+    /// Puts a text on the wire and watches it until the phone answers.
+    private func putOnTheWire(_ message: Message, to thread: MessageThread) {
+        guard let device = pairedDevice else {
+            callFailed(message, reason: SendOutcome.noPhone.reason)
+            return
+        }
+        let outcome = manager.send(
+            SmsRequests.send(address: thread.address, body: message.body),
+            to: device.id
+        )
+        switch outcome {
+        case .sent:
+            watch(message, after: SmsDelivery.timeout)
+        case .noPhone, .linkNotReady:
+            callFailed(message, reason: outcome.reason)
+        }
+    }
+
+    /// Calls a text failed, so the user sees that it did not go out.
+    private func callFailed(_ message: Message, reason: String?) {
+        message.deliveryState = SmsDelivery.failed.rawValue
+        try? container.mainContext.save()
+        DebugLog.write("[OsxConnect] the text did not go out: \(reason ?? "unknown reason")")
+    }
+
+    /// Waits for the phone's echo of a text.
+    ///
+    /// The phone does not say that a text did not go out, so a text that is
+    /// not echoed in time is called failed, and the user can send it again.
+    private func watch(_ message: Message, after seconds: TimeInterval) {
+        let id = message.uid
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(seconds))
+            guard let self else { return }
+            self.expire(id)
+        }
+    }
+
+    /// Calls a text failed when the phone has not echoed it in time.
+    private func expire(_ id: UUID) {
+        let context = container.mainContext
+        let stored = (try? context.fetch(FetchDescriptor<Message>())) ?? []
+        guard let message = stored.first(where: { $0.uid == id }) else { return }
+        let state = SmsDelivery.state(
+            now: message.deliveryState,
+            waited: Date.now.timeIntervalSince(message.date),
+            confirmed: message.phoneId.isEmpty == false
+        )
+        guard state != message.deliveryState else { return }
+        message.deliveryState = state
+        try? context.save()
+        DebugLog.write("[OsxConnect] the phone did not echo the text: \(message.body)")
+    }
+
+    /// Looks after the texts that were on their way.
+    ///
+    /// A text the phone never echoes is called failed, so no bubble waits
+    /// forever. Texts that were on their way when the app was closed are
+    /// looked at too, with the time they have already waited.
+    func lookAfterTextsOnTheirWay() {
+        let context = container.mainContext
+        let stored = (try? context.fetch(FetchDescriptor<Message>())) ?? []
+        var changed = false
+        for message in stored where SmsDelivery.isWaiting(message.deliveryState) {
+            let waited = Date.now.timeIntervalSince(message.date)
+            let state = SmsDelivery.state(
+                now: message.deliveryState,
+                waited: waited,
+                confirmed: message.phoneId.isEmpty == false
+            )
+            if state != message.deliveryState {
+                message.deliveryState = state
+                changed = true
+            }
+            guard SmsDelivery.isWaiting(message.deliveryState) else { continue }
+            watch(message, after: max(1, SmsDelivery.timeout - waited))
+        }
+        if changed { try? context.save() }
     }
 
     /// Marks everything in a conversation as read.
@@ -949,7 +1045,10 @@ final class AppModel {
             // finds its conversation first.
             if incoming.isOutgoing,
                let pending = pendingMessage(body: incoming.body, address: incoming.address, in: stored) {
-                pending.deliveryState = "sent"
+                // The phone's own account of the text: sent, on its way out,
+                // or failed. A text the phone could not send is called failed
+                // here too, instead of waiting for an echo that never comes.
+                pending.deliveryState = incoming.deliveryState ?? SmsDelivery.sent.rawValue
                 pending.phoneId = incoming.id
                 if let date = incoming.date { pending.date = date }
                 if let thread = pending.thread {
@@ -1005,7 +1104,7 @@ final class AppModel {
             if let existing {
                 existing.body = incoming.body
                 existing.date = messageDate
-                existing.deliveryState = "sent"
+                existing.deliveryState = incoming.deliveryState ?? SmsDelivery.sent.rawValue
                 existing.phoneId = incoming.id
                 if incoming.isRead { existing.isRead = true }
                 continue
@@ -1017,6 +1116,7 @@ final class AppModel {
                 date: messageDate,
                 isOutgoing: incoming.isOutgoing
             )
+            message.deliveryState = incoming.deliveryState ?? SmsDelivery.sent.rawValue
             message.isRead = incoming.isRead
             message.subscriptionId = incoming.subscriptionId
             message.phoneId = incoming.id
@@ -1038,10 +1138,20 @@ final class AppModel {
     ///
     /// The conversation with the same number is the right one, because the
     /// same words can be on their way to two people at once.
+    ///
+    /// A bubble the phone has not confirmed yet is found, whether it is still
+    /// waiting or was called failed for waiting too long. A late echo still
+    /// belongs to that bubble, instead of making a second one.
     private func pendingMessage(body: String, address: String, in threads: [MessageThread]) -> Message? {
         let waiting = threads.flatMap { thread in
             thread.messages
-                .filter { $0.deliveryState == "sending" && $0.body == body && $0.isOutgoing }
+                .filter {
+                    $0.isOutgoing
+                    && $0.phoneId.isEmpty
+                    && $0.body == body
+                    && ($0.deliveryState == SmsDelivery.sending.rawValue
+                        || $0.deliveryState == SmsDelivery.failed.rawValue)
+                }
                 .map { (thread: thread, message: $0) }
         }
         if address.isEmpty == false,

@@ -324,12 +324,26 @@ enum SelfTest {
         // An empty text is not sent.
         check("an empty text is not sent", model.sendText("   \n", to: anna) == false)
 
-        // A text the Mac sends shows at once, waiting for the phone.
+        // A text the Mac sends shows at once. There is no phone in the
+        // self-test, so the text never reaches one and is called failed.
         check("a text can be sent", model.sendText("See you at seven", to: anna))
         let pending = anna.messages.first { $0.body == "See you at seven" }
         check("the sent text is in the store", pending != nil)
-        check("the sent text waits for the phone", pending?.deliveryState == "sending")
+        check("a text with no phone is called failed", pending?.deliveryState == "failed")
         check("the conversation shows the sent text", anna.snippet == "See you at seven")
+        if let pending {
+            check("a failed text can be sent again", model.retry(pending))
+        } else {
+            check("a failed text can be sent again", false)
+        }
+
+        // A text that went out waits for the phone's echo.
+        let onItsWay = Message(messageId: UUID().uuidString, body: "On my way", isOutgoing: true)
+        onItsWay.deliveryState = "sending"
+        onItsWay.thread = anna
+        context.insert(onItsWay)
+        try? context.save()
+        check("a text on its way is waiting", onItsWay.deliveryState == "sending")
 
         // The phone echoes it back, so the bubble is confirmed, not doubled.
         let echo = NetworkPacket(type: .smsMessages, body: [
@@ -339,7 +353,7 @@ enum SelfTest {
                     "_id": .number(2),
                     "thread_id": .number(42),
                     "addresses": .array([.object(["address": .string("+1 202 555 0100")])]),
-                    "body": .string("See you at seven"),
+                    "body": .string("On my way"),
                     "date": .number(Date.now.timeIntervalSince1970 * 1000),
                     "type": .number(2),
                     "read": .number(1),
@@ -347,9 +361,43 @@ enum SelfTest {
             ]),
         ])
         model.merge(SmsMessage.parse(echo))
-        let sent = anna.messages.filter { $0.body == "See you at seven" }
+        let sent = anna.messages.filter { $0.body == "On my way" }
         check("the echo confirms the sent text", sent.first?.deliveryState == "sent")
         check("the echo does not double the bubble", sent.count == 1)
+
+        // A text the phone could not send is called failed, not sent.
+        let lost = Message(messageId: UUID().uuidString, body: "No signal", isOutgoing: true)
+        lost.deliveryState = "sending"
+        lost.thread = anna
+        context.insert(lost)
+        try? context.save()
+        let failure = NetworkPacket(type: .smsMessages, body: [
+            "version": .number(2),
+            "messages": .array([
+                .object([
+                    "_id": .number(3),
+                    "thread_id": .number(42),
+                    "addresses": .array([.object(["address": .string("+1 202 555 0100")])]),
+                    "body": .string("No signal"),
+                    "date": .number(Date.now.timeIntervalSince1970 * 1000),
+                    "type": .number(5),
+                    "read": .number(1),
+                ]),
+            ]),
+        ])
+        model.merge(SmsMessage.parse(failure))
+        check("a text the phone could not send is called failed", lost.deliveryState == "failed")
+
+        // A text that was on its way when the app was closed is called
+        // failed, so no bubble waits forever.
+        let stale = Message(messageId: UUID().uuidString, body: "Sent yesterday", isOutgoing: true)
+        stale.deliveryState = "sending"
+        stale.date = Date.now.addingTimeInterval(-SmsDelivery.timeout - 60)
+        stale.thread = anna
+        context.insert(stale)
+        try? context.save()
+        model.lookAfterTextsOnTheirWay()
+        check("a text left on its way is called failed", stale.deliveryState == "failed")
 
         // Reading the conversation clears the unread count.
         model.markRead(anna)

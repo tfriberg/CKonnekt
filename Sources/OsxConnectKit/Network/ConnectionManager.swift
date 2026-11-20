@@ -434,10 +434,21 @@ public final class ConnectionManager: @unchecked Sendable {
     ///
     /// The packet is dropped when the link is not ready. A link that is still
     /// handshaking would put the bytes on the wire in the clear.
-    public func send(_ packet: NetworkPacket, to deviceId: String) {
-        let peer = lock.withLock { peers[deviceId] }
-        guard let link = peer?.link, link.state == .ready else { return }
-        link.send(packet)
+    ///
+    /// The outcome says whether the packet went out, so the app can tell the
+    /// user when a text never left the Mac.
+    @discardableResult
+    public func send(_ packet: NetworkPacket, to deviceId: String) -> SendOutcome {
+        guard let peer = lock.withLock({ peers[deviceId] }) else {
+            DebugLog.write("[OsxConnect] dropped \(packet.type): the phone \(deviceId) is not known")
+            return .noPhone
+        }
+        guard let link = peer.link, link.state == .ready else {
+            DebugLog.write("[OsxConnect] dropped \(packet.type): the link to \(deviceId) is not ready")
+            return .linkNotReady
+        }
+        guard link.send(packet) else { return .linkNotReady }
+        return .sent
     }
 
     /// Makes the phone ring, so it can be found in the room.

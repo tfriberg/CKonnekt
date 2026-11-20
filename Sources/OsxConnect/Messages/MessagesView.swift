@@ -253,6 +253,7 @@ private struct ConversationView: View {
 /// ones are grey and on the left, with the sender's initials on the first of
 /// a run.
 private struct MessageBubble: View {
+    @Environment(AppModel.self) private var model
     let message: Message
     let showsTime: Bool
     let showsInitials: Bool
@@ -275,7 +276,7 @@ private struct MessageBubble: View {
                         in: RoundedRectangle(cornerRadius: 12)
                     )
                     .accessibilityLabel(message.isOutgoing ? "You said \(message.body)" : message.body)
-                if showsTime || message.deliveryState == "sending" {
+                if showsTime || message.deliveryState == "sending" || message.deliveryState == "failed" {
                     caption
                 }
             }
@@ -295,9 +296,16 @@ private struct MessageBubble: View {
                 .font(.caption2)
                 .foregroundStyle(.secondary)
         } else if message.deliveryState == "failed" {
-            Label("Not sent", systemImage: "exclamationmark.triangle")
-                .font(.caption2)
-                .foregroundStyle(.secondary)
+            // The phone never says that a text did not go out, so the app
+            // calls it failed when the echo does not come. It can be sent
+            // again from here.
+            HStack(spacing: Space.xs) {
+                Label("Not sent", systemImage: "exclamationmark.triangle")
+                Button("Try again") { model.retry(message) }
+                    .buttonStyle(.link)
+                    .font(.caption2)
+            }
+            .foregroundStyle(.secondary)
         } else if showsTime {
             Text(message.date.formatted(date: .omitted, time: .shortened))
                 .font(.caption2)

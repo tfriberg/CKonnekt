@@ -44,23 +44,28 @@ struct SmsMessagesTests {
         #expect(SmsMessage.parse(outbox).first?.isOutgoing == true)
     }
 
-    @Test("The event flag says nothing about the direction when the type is there")
+    @Test("A phone that leaves out the type says nothing about the direction")
     func eventIsNotTheDirection() {
-        // Android sends event 1 for every text message, whichever way it went.
-        let packet = messagePacket([
-            "body": .string("Are you coming?"),
-            "event": .number(1),
-            "type": .number(1),
-        ])
+        // Android sends event 1 for every text message, whichever way it
+        // went: the flags are "this one has a text" and "this one has more
+        // than one recipient". The type says the direction, so a message
+        // without a type is taken to be one that came in.
+        let packet = messagePacket(["body": .string("Are you coming?"), "event": .number(1)])
         #expect(SmsMessage.parse(packet).first?.isOutgoing == false)
     }
 
-    @Test("A phone that leaves out the type still says which way it went")
-    func eventAsFallback() {
-        let sent = messagePacket(["body": .string("Yes"), "event": .number(1)])
-        let received = messagePacket(["body": .string("No"), "event": .number(0)])
-        #expect(SmsMessage.parse(sent).first?.isOutgoing == true)
-        #expect(SmsMessage.parse(received).first?.isOutgoing == false)
+    @Test("The phone says what happened to a text it sent")
+    func deliveryStateFromType() {
+        let sent = messagePacket(["body": .string("Yes"), "type": .number(2)])
+        let outbox = messagePacket(["body": .string("On the way"), "type": .number(4)])
+        let queued = messagePacket(["body": .string("Queued"), "type": .number(6)])
+        let failed = messagePacket(["body": .string("No signal"), "type": .number(5)])
+        let inbox = messagePacket(["body": .string("No"), "type": .number(1)])
+        #expect(SmsMessage.parse(sent).first?.deliveryState == "sent")
+        #expect(SmsMessage.parse(outbox).first?.deliveryState == "sending")
+        #expect(SmsMessage.parse(queued).first?.deliveryState == "sending")
+        #expect(SmsMessage.parse(failed).first?.deliveryState == "failed")
+        #expect(SmsMessage.parse(inbox).first?.deliveryState == nil)
     }
 
     @Test("Addresses sent as objects are read too")
@@ -143,5 +148,55 @@ struct SmsRequestsTests {
         #expect(SmsCompose.canSend("   \n ") == false)
         #expect(SmsCompose.canSend("Hello"))
         #expect(SmsCompose.body("  Hello  ") == "Hello")
+    }
+}
+
+@Suite("SMS delivery")
+struct SmsDeliveryTests {
+    @Test("A text that is on its way keeps waiting until the time is up")
+    func waitsForThePhone() {
+        #expect(SmsDelivery.state(now: "sending", waited: 2, confirmed: false) == "sending")
+        #expect(SmsDelivery.state(now: "sending", waited: SmsDelivery.timeout - 1, confirmed: false) == "sending")
+    }
+
+    @Test("A text the phone never echoes is called failed")
+    func failsAfterTheTimeout() {
+        #expect(SmsDelivery.state(now: "sending", waited: SmsDelivery.timeout, confirmed: false) == "failed")
+        #expect(SmsDelivery.state(now: "sending", waited: SmsDelivery.timeout + 60, confirmed: false) == "failed")
+    }
+
+    @Test("The phone's echo settles the text")
+    func theEchoSettlesTheText() {
+        #expect(SmsDelivery.state(now: "sending", waited: 1, confirmed: true) == "sent")
+    }
+
+    @Test("A settled text stays settled")
+    func settledStaysSettled() {
+        #expect(SmsDelivery.state(now: "sent", waited: 600, confirmed: false) == "sent")
+        #expect(SmsDelivery.state(now: "failed", waited: 0, confirmed: true) == "failed")
+    }
+
+    @Test("Only a text that is on its way is waiting")
+    func whatIsWaiting() {
+        #expect(SmsDelivery.isWaiting("sending"))
+        #expect(SmsDelivery.isWaiting("sent") == false)
+        #expect(SmsDelivery.isWaiting("failed") == false)
+    }
+}
+
+@Suite("Sending packets")
+struct SendOutcomeTests {
+    @Test("A packet that went out says so")
+    func sentPacket() {
+        #expect(SendOutcome.sent.isSent)
+        #expect(SendOutcome.sent.reason == nil)
+    }
+
+    @Test("A packet that was dropped says why")
+    func droppedPacket() {
+        #expect(SendOutcome.noPhone.isSent == false)
+        #expect(SendOutcome.linkNotReady.isSent == false)
+        #expect(SendOutcome.noPhone.reason?.isEmpty == false)
+        #expect(SendOutcome.linkNotReady.reason?.isEmpty == false)
     }
 }

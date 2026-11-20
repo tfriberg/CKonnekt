@@ -120,9 +120,19 @@ enum SeedData {
             message.thread = anna
             context.insert(message)
         }
+        // A text that never reached the phone, so the state is there to see.
+        let lost = Message(
+            messageId: "m5",
+            body: "On my way home",
+            date: Date(timeIntervalSinceNow: -60),
+            isOutgoing: true
+        )
+        lost.deliveryState = "failed"
+        lost.thread = anna
+        context.insert(lost)
         anna.unreadCount = 1
-        anna.snippet = "Bring the good bread"
-        anna.lastMessageDate = Date(timeIntervalSinceNow: -174)
+        anna.snippet = "On my way home"
+        anna.lastMessageDate = Date(timeIntervalSinceNow: -60)
         context.insert(anna)
 
         let work = MessageThread(threadId: "thread-work", address: "+1 202 555 0101", contactName: "Jordan at work")

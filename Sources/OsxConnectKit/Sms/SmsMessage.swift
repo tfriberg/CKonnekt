@@ -15,6 +15,12 @@ public struct SmsMessage: Sendable, Equatable {
     public let date: Date?
     /// True when it went out from the phone or the Mac.
     public let isOutgoing: Bool
+    /// What the phone says about the text getting out.
+    ///
+    /// The Android type says it: 2 sent, 4 on its way out, 5 failed, 6
+    /// queued. A text that came in has no state, and a text the Mac sent has
+    /// none until the phone echoes it back.
+    public let deliveryState: String?
     /// True when the phone says it has been read.
     public let isRead: Bool
     /// The SIM the message came in on, for phones with two.
@@ -27,6 +33,7 @@ public struct SmsMessage: Sendable, Equatable {
         body: String = "",
         date: Date? = nil,
         isOutgoing: Bool = false,
+        deliveryState: String? = nil,
         isRead: Bool = true,
         subscriptionId: String = ""
     ) {
@@ -36,6 +43,7 @@ public struct SmsMessage: Sendable, Equatable {
         self.body = body
         self.date = date
         self.isOutgoing = isOutgoing
+        self.deliveryState = deliveryState
         self.isRead = isRead
         self.subscriptionId = subscriptionId
     }
@@ -65,6 +73,7 @@ public struct SmsMessage: Sendable, Equatable {
                 body: field(fields["body"]) ?? "",
                 date: date(fields),
                 isOutgoing: isOutgoing(fields),
+                deliveryState: deliveryState(fields),
                 isRead: isRead(fields),
                 subscriptionId: field(fields["sub_id"]) ?? field(fields["subscriptionId"]) ?? ""
             )
@@ -93,18 +102,31 @@ public struct SmsMessage: Sendable, Equatable {
     /// message type: 1 is the inbox, 2 sent, 3 a draft, 4 on its way out,
     /// 5 failed and 6 queued.
     ///
-    /// `event` is a set of flags about the message itself, such as "this one
-    /// has a text", so it only says which way it went when the phone leaves
-    /// out `type`. Older senders used 0 for received and 1 for sent.
+    /// `event` says nothing about the direction. It is a set of flags about
+    /// the message itself: 1 for "this one has a text" and 2 for "this one
+    /// has more than one recipient". The phone sets 1 on every text message,
+    /// whichever way it went, so a message without a type is taken to be one
+    /// that came in.
     private static func isOutgoing(_ fields: [String: JSONValue]) -> Bool {
-        if let type = field(fields["type"]).flatMap(Int.init) {
-            switch type {
-            case 2, 3, 4, 5, 6: return true
-            default: return false
-            }
+        guard let type = field(fields["type"]).flatMap(Int.init) else { return false }
+        switch type {
+        case 2, 3, 4, 5, 6: return true
+        default: return false
         }
-        if let event = field(fields["event"]).flatMap(Int.init) { return event == 1 }
-        return false
+    }
+
+    /// What the phone says about the text getting out.
+    ///
+    /// The Android type says it: 2 sent, 4 on its way out, 5 failed, 6
+    /// queued. A text that came in has no state.
+    private static func deliveryState(_ fields: [String: JSONValue]) -> String? {
+        guard let type = field(fields["type"]).flatMap(Int.init) else { return nil }
+        switch type {
+        case 2: return SmsDelivery.sent.rawValue
+        case 4, 6: return SmsDelivery.sending.rawValue
+        case 5: return SmsDelivery.failed.rawValue
+        default: return nil
+        }
     }
 
     /// Whether the phone says the message has been read.
