@@ -113,6 +113,24 @@ final class NotificationPresenter {
         await reportDelivered()
     }
 
+    /// Shows a call.
+    ///
+    /// The alert has no actions, because the protocol has no way to answer
+    /// or decline a call. The phone keeps the audio.
+    func present(call: CallNotice, identifier: String) async {
+        let content = UNMutableNotificationContent()
+        content.title = call.title
+        content.body = call.body
+        content.sound = .default
+        let request = UNNotificationRequest(identifier: identifier, content: content, trigger: nil)
+        do {
+            try await center.add(request)
+        } catch {
+            DebugLog.write("[OsxConnect] could not show the call: \(error.localizedDescription)")
+        }
+        await reportDelivered()
+    }
+
     /// Takes an alert away from Notification Center.
     func remove(_ id: String) async {
         center.removeDeliveredNotifications(withIdentifiers: [id])

@@ -6,6 +6,20 @@ struct AppearanceSettings: View {
 
     var body: some View {
         Section {
+            Picker("Appearance", selection: $store.appearanceID) {
+                ForEach(AppearanceMode.allCases) { mode in
+                    Text(mode.title).tag(mode.rawValue)
+                }
+            }
+            .pickerStyle(.segmented)
+        } header: {
+            Text("Appearance")
+        } footer: {
+            Text("System follows the light and dark setting in System Settings.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        Section {
             AccentPreview()
                 .padding(.vertical, Space.xs)
             LabeledContent("Accent color") {

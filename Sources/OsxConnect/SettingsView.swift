@@ -60,6 +60,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
 
 struct GeneralSettings: View {
     @Environment(AppModel.self) private var model
+    @State private var opensAtLogin = LoginItem.isEnabled
 
     var body: some View {
         Section("This Mac") {
@@ -70,6 +71,19 @@ struct GeneralSettings: View {
                 LabeledContent("Phone status", value: status(device))
             }
         }
+        Section {
+            Toggle("Open OsxConnect at login", isOn: Binding(
+                get: { opensAtLogin },
+                set: { wanted in opensAtLogin = LoginItem.setEnabled(wanted) }
+            ))
+        } header: {
+            Text("Startup")
+        } footer: {
+            Text(LoginItem.statusText)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .onAppear { opensAtLogin = LoginItem.isEnabled }
     }
 
     /// The state of the link to the phone, in the words the dashboard uses.

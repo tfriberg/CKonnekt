@@ -55,8 +55,8 @@ enum Snapshot {
                     for tab in SettingsTab.allCases {
                         model.settingsTab = tab
                         try? await Task.sleep(for: .seconds(0.8))
-                        let settings = NSApp.windows.first { $0.isVisible && $0 !== main && !$0.isSheet }
-                        capture(to: "\(dir)/settings-\(tab.rawValue)-\(mode).png", window: settings)
+                        capture(to: "\(dir)/settings-\(tab.rawValue)-\(mode).png",
+                                window: settingsWindow(besides: main))
                     }
                 }
             }
@@ -65,6 +65,17 @@ enum Snapshot {
             for window in NSApp.windows { if let sheet = window.attachedSheet { window.endSheet(sheet) } }
             NSApp.terminate(nil)
         }
+    }
+
+    /// The Settings window.
+    ///
+    /// The menu bar item is a window too, and it sits above the normal level.
+    /// Only a normal window that can become main is the settings window.
+    private static func settingsWindow(besides main: NSWindow?) -> NSWindow? {
+        let candidates = NSApp.windows.filter {
+            $0.isVisible && $0 !== main && !$0.isSheet && $0.level == .normal && $0.canBecomeMain
+        }
+        return candidates.first { $0.identifier?.rawValue.contains("Settings") == true } ?? candidates.first
     }
 
     /// Captures the sheets: the list of phones, and the pairing that follows.

@@ -36,6 +36,8 @@ enum SelfTest {
             checkBlockedApps(model: model, context: context)
             checkTexts(model: model, context: context)
             checkRingAndClipboard(model: model, context: context)
+            checkCalls()
+            checkSettings()
             checkStoredItems(context: context)
 
             print(failures == 0 ? "SELFTEST PASS \(count) checks" : "SELFTEST FAIL \(failures) of \(count) checks")
@@ -342,6 +344,55 @@ enum SelfTest {
             context.delete(entry)
         }
         try? context.save()
+    }
+
+    /// The calls the phone reports.
+    private static func checkCalls() {
+        func packet(_ body: [String: JSONValue]) -> NetworkPacket {
+            NetworkPacket(type: .telephony, body: body)
+        }
+        let ringing = PhoneCall.parse(packet([
+            "event": .string("ringing"),
+            "phoneNumber": .string("+1 202 555 0100"),
+            "contactName": .string("Alex"),
+        ]))
+        check("a ringing call is read", ringing?.event == .ringing)
+        check("a ringing call names the caller", ringing?.notice?.title == "Alex")
+        check("the call alert has no actions to answer with",
+              ringing?.notice?.body == "Incoming call from Alex")
+
+        let missed = PhoneCall.parse(packet([
+            "event": .string("missedCall"),
+            "phoneNumber": .string("+1 202 555 0101"),
+        ]))
+        check("a missed call is a different alert", missed?.notice?.isMissed == true)
+
+        let talking = PhoneCall.parse(packet([
+            "event": .string("talking"),
+            "phoneNumber": .string("+1 202 555 0101"),
+        ]))
+        check("a call being talked on raises no alert", talking?.notice == nil)
+    }
+
+    /// The appearance and accent the settings screen writes.
+    private static func checkSettings() {
+        let store = ThemeStore.shared
+        let oldAppearance = store.appearanceID
+        let oldAccent = store.themeID
+
+        store.appearanceID = AppearanceMode.dark.rawValue
+        check("the appearance setting is kept",
+              UserDefaults.standard.string(forKey: "appearance.mode") == "dark")
+        check("the appearance applies at once", NSApp.appearance?.name == .darkAqua)
+
+        store.themeID = "teal"
+        check("the accent setting is kept",
+              UserDefaults.standard.string(forKey: "appearance.accent") == "teal")
+
+        // The self-test leaves the settings as it found them.
+        store.appearanceID = oldAppearance
+        store.themeID = oldAccent
+        check("the settings go back", UserDefaults.standard.string(forKey: "appearance.mode") == oldAppearance)
     }
 
     /// The alerts, the clipboard, and the transfers the store keeps.

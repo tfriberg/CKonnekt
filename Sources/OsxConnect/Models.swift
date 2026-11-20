@@ -786,6 +786,14 @@ final class AppModel {
             }
             record(alert, from: deviceId)
             Task { await presenter.present(alert) }
+        case NetworkPacket.PacketType.telephony.rawValue:
+            if let call = PhoneCall.parse(packet) {
+                if let notice = call.notice {
+                    Task { await presenter.present(call: notice, identifier: call.identifier) }
+                } else if call.isCancelled {
+                    Task { await presenter.remove(call.identifier) }
+                }
+            }
         case NetworkPacket.PacketType.clipboard.rawValue,
              NetworkPacket.PacketType.clipboardConnect.rawValue:
             if let text = ClipboardPackets.text(in: packet) {

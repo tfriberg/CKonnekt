@@ -443,7 +443,9 @@ Acceptance:
 - [snap] The alert has no Accept or Decline buttons, because the protocol has
   no way to act on them.
 - [unit] A `talking` event raises no notification.
-Status: todo
+Status: done, except the test with the real phone. Ringing and missed calls
+raise two different alerts, with no Accept or Decline because the protocol
+has no way to answer. The end of a call takes the ringing alert away.
 
 ### S-024 Start at login
 As the user, I have OsxConnect running when I sit down at the Mac.
@@ -453,7 +455,9 @@ Acceptance:
 - [self] `SMAppService.mainApp.register()` is called from a settings toggle
   and the state is reflected in the toggle.
 - [manual] After a restart the app is running and the phone reconnects.
-Status: todo
+Status: done, except the restart test. Settings > General has the switch,
+and it shows the state the system reports rather than the state that was
+asked for.
 
 ### S-025 Set up the app
 As the user, I control what the app does and what it looks like.
@@ -467,7 +471,10 @@ Acceptance:
 - [self] Settings are stored per app and survive a restart.
 - [snap] The app icon renders at 16, 32, 128, 256 and 512 pixels, with a
   distinct silhouette at 16 pixels.
-Status: todo
+Status: done. Settings uses one tab per topic, the Mac way, rather than
+separate sidebar pages. Appearance has a System, Light and Dark switch that
+applies at once, and the accent is kept in UserDefaults. tools/icon_review.sh
+renders every look.
 
 ### S-026 Open the app from the menu bar
 As the user, I open the main window from the menu bar when I want it.

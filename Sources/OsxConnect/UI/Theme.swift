@@ -65,6 +65,26 @@ final class ThemeStore {
         didSet { UserDefaults.standard.set(themeID, forKey: "appearance.accent") }
     }
 
+    /// Light, dark, or whatever the Mac is set to. The change applies at
+    /// once to every window.
+    var appearanceID: String {
+        didSet {
+            UserDefaults.standard.set(appearanceID, forKey: "appearance.mode")
+            applyAppearance()
+        }
+    }
+
+    var appearance: AppearanceMode {
+        AppearanceMode(rawValue: appearanceID) ?? .system
+    }
+
+    /// Puts the chosen appearance on the app, unless a snapshot run is
+    /// driving the appearance itself.
+    func applyAppearance() {
+        guard Snapshot.isRunning == false else { return }
+        NSApp.appearance = appearance.nsAppearance
+    }
+
     /// True while the Mac's accent is Multicolor.
     private(set) var macIsMulticolor = ThemeStore.readMulticolor()
 
@@ -79,6 +99,7 @@ final class ThemeStore {
     private init() {
         themeID = ProcessInfo.processInfo.environment["APP_ACCENT"]
             ?? UserDefaults.standard.string(forKey: "appearance.accent") ?? Self.defaultID
+        appearanceID = UserDefaults.standard.string(forKey: "appearance.mode") ?? AppearanceMode.system.rawValue
         NotificationCenter.default.addObserver(forName: NSColor.systemColorsDidChangeNotification,
                                                object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.macIsMulticolor = ThemeStore.readMulticolor() }
@@ -88,6 +109,30 @@ final class ThemeStore {
     /// The Mac stores no accent number while the accent is Multicolor.
     private static func readMulticolor() -> Bool {
         UserDefaults.standard.object(forKey: "AppleAccentColor") == nil
+    }
+}
+
+/// Light, dark, or the Mac's own setting.
+enum AppearanceMode: String, CaseIterable, Identifiable {
+    case system, light, dark
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .system: "System"
+        case .light: "Light"
+        case .dark: "Dark"
+        }
+    }
+
+    /// The appearance to put on the app. Nil follows the Mac.
+    var nsAppearance: NSAppearance? {
+        switch self {
+        case .system: nil
+        case .light: NSAppearance(named: .aqua)
+        case .dark: NSAppearance(named: .darkAqua)
+        }
     }
 }
 
