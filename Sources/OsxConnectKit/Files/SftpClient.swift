@@ -86,7 +86,7 @@ public struct SftpClient: Sendable {
     /// The files in a folder on the phone.
     public func list(_ path: String) throws -> [SftpEntry] {
         let output = try run("ls -l \(quote(path))")
-        let listing = SftpListing.parse(output)
+        let listing = SftpListing.parse(output, in: path)
         if listing.entries.isEmpty, listing.messages.isEmpty == false {
             throw SftpError.refused(listing.messages.joined(separator: " "))
         }
@@ -181,9 +181,11 @@ enum SftpAskpass {
             .appending(path: "OsxConnect-sftp", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let file = folder.appending(path: "askpass.sh")
+        // The name of the variable is put in by Swift, so the script reads
+        // the password from the environment the sftp program was given.
         let script = """
         #!/bin/sh
-        printf '%s\\n' "$${passwordVariable}"
+        printf '%s\\n' "$\(passwordVariable)"
         """
         try Data(script.utf8).write(to: file)
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: file.path)

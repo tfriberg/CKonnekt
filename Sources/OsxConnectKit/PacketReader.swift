@@ -30,6 +30,7 @@ public struct PacketReader {
         // A line that grows past the limit is a broken stream. Drop it so the
         // reader can recover on the next newline.
         if buffer.count > Self.maximumLineLength {
+            DebugLog.write("[OsxConnect] a packet of more than \(Self.maximumLineLength) bytes was dropped")
             buffer.removeAll(keepingCapacity: true)
         }
 

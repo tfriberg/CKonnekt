@@ -29,6 +29,7 @@ enum SeedData {
         insertClipboard(into: context)
         insertTransfers(into: context)
         insertContacts(into: context)
+        insertCalls(into: context)
         try? context.save()
 
         // The dashboard reads the live state, so the sample phone is put on
@@ -240,6 +241,17 @@ enum SeedData {
 
         let reception = Contact(uid: "contact-reception", name: "Reception")
         context.insert(reception)
+    }
+
+    /// The calls the phone has reported.
+    private static func insertCalls(into context: ModelContext) {
+        let missed = CallRecord(number: "+1 202 555 0100", contactName: "Alex Sample", kind: "missed")
+        missed.date = Date(timeIntervalSinceNow: -5_400)
+        context.insert(missed)
+
+        let answered = CallRecord(number: "+1 202 555 0101", contactName: "Jordan Sample", kind: "answered")
+        answered.date = Date(timeIntervalSinceNow: -86_400)
+        context.insert(answered)
     }
 
     /// One transfer that is done and one that is running.

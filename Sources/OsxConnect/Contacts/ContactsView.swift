@@ -19,7 +19,7 @@ struct ContactsView: View {
                 ContentUnavailableView {
                     Label("No contacts", systemImage: "person.crop.circle")
                 } description: {
-                    Text(contacts.isEmpty ? "Contacts will appear here" : "No contact matches that search")
+                    Text(emptyMessage)
                 }
             } else {
                 List(matching) { contact in
@@ -37,6 +37,20 @@ struct ContactsView: View {
             }
             .help("Ask the phone for its contacts again")
         }
+        .task {
+            // The phone is asked for its contacts, so the page has something
+            // to show.
+            model.requestContacts()
+        }
+    }
+
+    /// What the empty page says.
+    ///
+    /// The phone only sends its contacts when the user has let this Mac read
+    /// them, so the page says where to say yes.
+    private var emptyMessage: String {
+        guard search.isEmpty else { return "No contact matches that search" }
+        return "The phone sends its contacts when you let it. On the phone, open Settings, then Plugins, then Contacts, and allow this Mac to read them."
     }
 
     /// The search field at the top of the page.

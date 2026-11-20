@@ -144,6 +144,7 @@ enum Store {
             ClipboardEntry.self,
             Transfer.self,
             Contact.self,
+            CallRecord.self,
         ])
         do {
             return try ModelContainer(for: schema, configurations: ModelConfiguration(url: url))

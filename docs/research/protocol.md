@@ -16,6 +16,11 @@ Sources:
 - Envelope shape: `{"id": <ms epoch>, "type": "<packet type>", "body": {...}}`. [V](https://github.com/KDE/kdeconnect-kde/blob/master/core/networkpacket.cpp)
 - Binary payloads add two sibling keys: `payloadSize` (int, or -1 for an open stream) and `payloadTransferInfo` (object). [V](https://github.com/KDE/kdeconnect-kde/blob/master/core/networkpacket.cpp)
 - Protocol version is `8` (`NetworkPacket::s_protocolVersion`). [V](https://github.com/KDE/kdeconnect-kde/blob/master/core/networkpacket.cpp)
+- A packet is one line, so a reader has to have a limit for how long a line
+  may be. The Mac drops a line that grows past 512 KB and recovers on the
+  next newline, which is what keeps one oversized packet from taking the
+  whole link down. The contacts of a phone with a thousand contacts do not
+  fit in one packet, so they are asked for in batches. [V]
 
 ### Discovery
 
@@ -113,7 +118,7 @@ Sources:
 | Telephony | `kdeconnect.telephony` | `event` (`ringing`/`talking`/`missedCall`), `phoneNumber`, `contactName`, `phoneThumbnail`, `isCancel` | [V](https://github.com/KDE/kdeconnect-android/blob/master/src/main/java/org/kde/kdeconnect/plugins/telephony/TelephonyPlugin.kt) |
 | Telephony mute | `kdeconnect.telephony.request_mute` | empty | [V](https://github.com/KDE/kdeconnect-android/blob/master/src/main/java/org/kde/kdeconnect/plugins/telephony/TelephonyPlugin.kt) |
 | Contacts | `kdeconnect.contacts.request_all_uids_timestamps` | none | [V](https://github.com/KDE/kdeconnect-android/blob/master/src/main/java/org/kde/kdeconnect/plugins/contacts/ContactsPlugin.kt) |
-| Contacts vCards | `kdeconnect.contacts.request_vcards_by_uids` | `uids` | [V](https://github.com/KDE/kdeconnect-android/blob/master/src/main/java/org/kde/kdeconnect/plugins/contacts/ContactsPlugin.kt) |
+| Contacts vCards | `kdeconnect.contacts.request_vcards_by_uid` | `uids` | [V](https://github.com/KDE/kdeconnect-android/blob/master/src/main/java/org/kde/kdeconnect/plugins/contacts/ContactsPlugin.kt) |
 | Battery | `kdeconnect.battery` | `currentCharge` (int, percent), `isCharging` (bool), `thresholdEvent` (int) | [V](https://github.com/KDE/kdeconnect-android/blob/master/src/main/java/org/kde/kdeconnect/plugins/battery/DeviceBatteryInfo.kt) |
 | Ping | `kdeconnect.ping` | `message`, `echo` | [K] |
 | Find my phone | `kdeconnect.findmyphone.request` | empty | [K] |
@@ -144,6 +149,67 @@ Three things in these packets are easy to get wrong, and each one cost a live te
   than one recipient". Older senders used `event` 0 for received and 1 for
   sent, so it is only a fallback. [V](https://github.com/KDE/kdeconnect-android/blob/master/src/main/java/org/kde/kdeconnect/helpers/SMSHelper.kt)
 
+### Contacts packets
+
+The phone is asked for its contacts in two steps. [V](https://github.com/KDE/kdeconnect-android/blob/master/src/main/java/org/kde/kdeconnect/plugins/contacts/ContactsPlugin.kt)
+
+| Ask | Body | Answer |
+| --- | --- | --- |
+| `kdeconnect.contacts.request_all_uids_timestamps` | nothing at all | `kdeconnect.contacts.response_uids_timestamps` |
+| `kdeconnect.contacts.request_vcards_by_uid` | `uids`: a list of ids | `kdeconnect.contacts.response_vcards` |
+
+Both answers carry the ids as a list of words under `uids`, and then **one
+field per contact**, with the id as the name of the field. In the first
+answer the value is the time the contact last changed; in the second it is
+the vCard text. [V]
+
+```json
+{"uids": ["1", "3"], "1": 1700000000000, "3": 1700000001000}
+{"uids": ["1"], "1": "BEGIN:VCARD\nVERSION:3.0\nFN:John Smith\n..."}
+```
+
+Three things about these packets are easy to get wrong:
+
+- **The request type is in the singular:** `kdeconnect.contacts.request_vcards_by_uid`.
+  The constant in the phone's source is named `..._BY_UIDS`, but the string
+  it holds has no `s`. The phone only reads the string, so the plural form
+  is answered with silence. [V]
+- The ids are **words**, not numbers, in both directions. [V]
+- One request for every contact does not work. A phone with a thousand
+  contacts answers with a packet of several megabytes, which no reader can
+  take in one piece. The ids are asked for in batches of fifty, and the
+  phone answers with one packet for each batch. [V]
+
+The phone keeps the time a contact last changed, so only the contacts that
+changed have to be asked for again. The `REV` line of the vCard holds the
+same time, and the card carries the phone's own id in
+`X-KDECONNECT-ID-DEV-<device id>`. [V]
+
+The phone only answers when it has been allowed to. It lists the plugin in
+its capabilities even when the plugin is off, and it needs the
+`READ_CONTACTS` permission **and** the user's agreement, per device, in the
+plugin's settings. [V]
+
+### One number, written in different ways
+
+The phone writes a number the way the network gives it: `+46700000001`.
+A person writes the same number the way they dial it: `0700000001`. The
+phone can hold both as two different conversations, so the Mac has to know
+that they are one number, or the list has a conversation twice and the
+contacts do not line up with it.
+
+The rules are the ones a phone's own contact list uses:
+
+- the `00` in front of a country code is an international prefix,
+- the `0` in front of a national number is a trunk prefix,
+- two numbers that both carry a country code are only the same when they
+  agree all the way, so `+46700000001` and `+44700000001` stay two numbers,
+- when only one carries a country code, the last nine digits are compared,
+  because that is the part both of them have,
+- an address that is not a number at all is the name a service gives its
+  messages, such as `Telegram`, and two of the same name are the same
+  conversation. [V]
+
 ### Clipboard images
 
 - The desktop client sends an image on the clipboard as `kdeconnect.clipboard.file`
@@ -171,6 +237,27 @@ pass on.
   program can talk to it. The password is handed over through `SSH_ASKPASS`
   and never written down. [V](https://github.com/KDE/kdeconnect-android/blob/master/src/main/java/org/kde/kdeconnect/plugins/sftp/SimpleSftpServer.kt)
 
+The listing from the phone's own server has three quirks, each of which
+looked like a broken folder the first time it was seen:
+
+- **The program says "Password authentication" on its way in.** That is
+  normal chatter from the SSH client, not a complaint from the server. [V]
+- **The server gives only the name of each file**, with no path in front of
+  it, so the path has to be made from the folder that was asked for. [V]
+- **A file's mode can be `----------`**, and a folder's `d---------`, because
+  the phone's server has no permissions of its own to report. The kind is
+  the first letter of the mode, so the listing still tells file from
+  folder. [V]
+
+A folder with nothing in it gives no rows at all, and that is not an
+error either. A path that is not there gives `Can't ls: "..." not found`,
+which is. [V]
+
+The password can be used more than once, and the port and the password
+change every time the phone answers `kdeconnect.sftp.request`. The answer
+that comes back is the one to use, so the app asks again when the link
+comes up and keeps the newest answer. [V]
+
 ### Calls
 
 - The phone's telephony plugin reports the calls that come in and can mute
@@ -178,6 +265,24 @@ pass on.
 - **There is no packet that places a call on the phone.** A call from the
   Mac therefore has to be placed by the Mac, with the system's own phone
   app, and the number is copied as the way to it when there is no such app.
+- **There is no packet for the phone's call log either.** The history on
+  the Mac is what the Mac has seen the phone report, so it starts empty and
+  fills up as calls happen. [V]
+- The event is one of `ringing`, `talking` and `missedCall`. The phone
+  sends `isCancel` as the **word** `"true"`, not as a boolean, so a reader
+  that only knows booleans misses the end of a call. [V]
+
+The calls the phone reports, in the order the events arrive:
+
+| Event | What the Mac shows |
+| --- | --- |
+| `ringing` | an alert, and a call in the history that is ringing |
+| `talking` | the call in the history becomes answered |
+| `isCancel` | the call in the history is over |
+| `missedCall` | an alert, and a call in the history that was missed |
+
+A call that rang and was never answered is a missed call, so the end of a
+ringing call is recorded as one.
 
 ### SMS message object
 
@@ -232,6 +337,7 @@ Patterns: users love the native Mac feel and drop-a-file-on-the-menu-bar trick. 
 | Dual SIM picker | partial, `subscriptionId` present | yes | later |
 | Contacts | yes, vCards | yes | yes |
 | Call ring and missed alert | yes, notify only | yes, with accept and decline | yes, notify only |
+| Call history | no packet for a log, only the calls the Mac has seen | yes | yes, from the events |
 | Answer or decline a call | **no packet exists** | yes | no |
 | Place a call on the phone | **no packet exists** | yes, with its own app | no, the Mac dials for itself |
 | Mute the phone ringer | yes | yes | later |
@@ -254,12 +360,13 @@ Patterns: users love the native Mac feel and drop-a-file-on-the-menu-bar trick. 
 7. Use `NWListener` and `NWBrowser`. The app must be able to bind a specific port from the 1716 to 1764 range, which the App Sandbox prevents. [K]
 8. Keep one connection per device and pick it the way the phone picks it: the connection whose handshake finished last. See "The link to one device" above. [V]
 9. Keep the identity and the pinned certificates in the app's own folder under Application Support, with the folder at 0700 and the files at 0600. The login Keychain asks for permission on every launch, because the app is signed ad hoc and the signature changes with every build. [V]
+10. Ask the phone for its contacts in batches of fifty, and keep the time each contact last changed, so only the contacts that changed are asked for again. One request for every contact answers with a packet of megabytes, which no reader can take in one piece. [V]
+11. Match a number by its digits, not by its spelling, so one number is one conversation and one contact, however the phone and the person wrote it. The country code decides when two numbers are the same, so `+46` and `+44` numbers never are. [V]
+12. Keep the calls the phone reports in a history of their own. The protocol has no packet for a call log, so the history is what the Mac has seen, and it says so when it is empty. [V]
 
 ## Open questions
 
 - Does the phone's Android app send `sub_id` on this specific device and GrapheneOS build? Test: send an SMS request and inspect the message objects. If present, a dual-SIM picker is feasible.
-- Does the phone answer `kdeconnect.sftp.request` with its file server on this device? The request is sent every time the link comes up, but the phone was off the network during the test. Test: open the Phone Files page and see whether the folders appear.
-- Does the phone's contacts plugin answer `kdeconnect.contacts.request_all_uids_timestamps`? It did not on this device, which points at the Contacts permission or the plugin being off in the phone's settings.
 - Does the phone report `isClearable` and `actions` for third-party apps like WhatsApp and Telegram? Test: trigger a notification on the phone and inspect the packet.
 - Is the notification `text` field populated for apps that mark their content sensitive? Test: send a WhatsApp message and check for the "Sensitive notification content hidden" case.
 
@@ -270,3 +377,9 @@ Patterns: users love the native Mac feel and drop-a-file-on-the-menu-bar trick. 
 - How is a conversation asked for? With `kdeconnect.sms.request_conversation` and a numeric `threadID`. The underscore form `thread_id` is what the phone puts in the messages, and a thread id sent as a string finds nothing. [V]
 - Is the UDP identity broadcast enough on its own? No. It finds the phone, but the mDNS path is what carries the host name. Both are needed, because the phone's Bonjour registration goes stale while its broadcast does not. [V]
 - Can an image be put on the Android clipboard? No. The Android clipboard plugin reads text only, so an image goes to the phone as a shared file. [V]
+- Does the phone answer `kdeconnect.sftp.request` with its file server on this device? Yes. It answers with the address, the port, the user and the password, and the folders can be listed and a file pulled over SFTP. [V]
+- Does the phone answer `kdeconnect.contacts.request_all_uids_timestamps`? Yes, once the phone has been given the Contacts permission and has been told, per device, that it may send its contacts to this Mac. Until then it says nothing, and the plugin is listed in its capabilities either way. [V]
+- Which packet asks the phone for the cards of some contacts? `kdeconnect.contacts.request_vcards_by_uid`, in the singular. The phone's constant is named in the plural, but the string it holds is not. [V]
+- Is there a packet for the phone's call log? No. The phone reports calls as they happen, and the history on the Mac is what it has seen. [V]
+- What did "Password authentication" in the middle of a listing mean? It is the SSH client saying that it got in. It is not a complaint from the server. [V]
+- Why did the file list look empty? The phone's server gives only the name of each file, with no path, so the path has to be made from the folder that was asked for. A folder with nothing in it gives no rows at all. [V]

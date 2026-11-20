@@ -58,11 +58,7 @@ struct ContentView: View {
         case .messages:
             MessagesView()
         case .calls:
-            PlaceholderPage(
-                title: "Calls",
-                symbol: "phone.down",
-                message: "Call history will appear here"
-            )
+            CallsView()
         case .notifications:
             NotificationsView()
         case .clipboard:

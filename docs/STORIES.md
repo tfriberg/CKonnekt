@@ -184,6 +184,13 @@ threads, the app keeps them newest first, and the sidebar badge counts the
 unread messages. The phone's thread id is kept apart from the id the Mac
 gives the thread, so the two can never be mixed up.
 
+The phone can know one number by two ids, when the number is written in
+two ways: `+46700000001` from the network and `0700000001` from the
+person. The app finds the conversation by the number as well as by the id,
+keeps every id the phone knows the conversation by, and puts two rows for
+one number into one. The phone is asked for both of its threads, so no
+message is left out. One number is one row in the list.
+
 ### S-007 Read a conversation
 As the user, I open a thread and read it the way I read Messages on a Mac.
 Screens: 05-conversation.png
@@ -443,6 +450,17 @@ were tested against a local SSH server: the password is handed over through
 an askpass helper and never written down. The phone was off the network
 during the test, so its own file server has not been read yet.
 
+Then the phone's own file server was read, and it answered. The listing
+has three quirks that each looked like a broken folder the first time:
+the SSH client says "Password authentication" on its way in, the server
+gives only the name of each file with no path in front of it, and a file's
+mode can be `----------` because the phone's server has no permissions of
+its own to report. The path is made from the folder that was asked for,
+the chatter is not read as a complaint, and a folder with nothing in it
+shows as empty rather than as an error. Fifteen folders were listed at
+the root of the phone's storage, sixty-one photos in DCIM/Camera, and a
+1.7 MB JPEG was pulled whole.
+
 ### S-022 Search contacts and dial
 As the user, I find a contact and call them from the Mac.
 Screens: 13-contacts.png
@@ -459,9 +477,23 @@ Status: done, except the test with the real phone. The protocol has no packet
 that places a call on the phone: the phone's telephony plugin reports the
 calls that come in and can mute its ringer, and nothing more. So Call dials
 on the Mac with a `tel:` link, and Copy is the way to the number when there
-is no phone app. The phone's contacts plugin did not answer on this device,
-which points at the Contacts permission or the plugin being off in the
-phone's settings.
+is no phone app.
+
+The phone's contacts did not answer at first, because the phone had not
+been given the Contacts permission, or had not been told that it may send
+its contacts to this Mac. The plugin is listed in the phone's capabilities
+either way, so the app could not tell "not allowed" from "not there". The
+Contacts page now asks for the contacts again every time it is opened, and
+says where to say yes on the phone when the list is empty.
+
+The phone sends its contacts in two steps: the ids with the time each
+contact last changed, and then the cards themselves. The request for the
+cards is `kdeconnect.contacts.request_vcards_by_uid`, in the singular,
+which the phone's own constant does not tell you. One request for every
+contact answers with a packet of megabytes, so the ids are asked for in
+batches of fifty, and only the contacts that changed are asked for again.
+Three hundred and fifty contacts arrived from the phone, and the
+conversations took the names of the contacts they belong to.
 
 ### S-023 Show incoming calls
 As the user, I see who is calling on the Mac.
@@ -477,6 +509,10 @@ Acceptance:
 Status: done, except the test with the real phone. Ringing and missed calls
 raise two different alerts, with no Accept or Decline because the protocol
 has no way to answer. The end of a call takes the ringing alert away.
+
+The phone sends `isCancel` as the word `"true"` and not as a boolean, so a
+reader that only knows booleans never hears that a call is over. The app
+reads both ways of saying yes.
 
 ### S-024 Start at login
 As the user, I have OsxConnect running when I sit down at the Mac.
@@ -521,6 +557,27 @@ Acceptance:
 Status: in progress. The menu bar item and Open OsxConnect work, and the app
 keeps its Dock icon. The app quits when the last window closes, so there is
 no background state for a Dock icon to hide in.
+
+### S-027 See the calls the phone has reported
+As the user, I see the calls that came in while the app was running.
+Screens: 15-calls.png
+Depends: S-023
+Acceptance:
+- [self] A `kdeconnect.telephony` packet with `event: ringing` puts a
+  ringing call in the history, and one with `event: talking` makes it
+  answered.
+- [self] A call that rang and was never answered ends up as a missed call.
+- [snap] The Calls page lists the calls newest first, with the name or the
+  number, how the call went and how long ago it was.
+- [snap] The empty page says that the phone reports calls as they happen,
+  and that the Telephony plugin has to be on for it to do so.
+- [unit] A call with no number still shows, with the kind of call it was.
+Status: done, except the test with the real phone. The protocol has no
+packet for the phone's call log, so the history is what the Mac has seen
+the phone report, and the empty page says so rather than pretending the
+phone has no calls. The page is built and its snapshots are reviewed in
+light and dark. The phone's Telephony plugin has to be on for it to report
+anything at all.
 
 ---
 

@@ -9,6 +9,10 @@ public enum DebugLog {
     public static let path = "/tmp/osxconnect-debug.log"
 
     /// Writes one line.
+    ///
+    /// The lines come from the network thread and from the main thread at
+    /// the same time, so the file is written under a lock. Without it, two
+    /// lines can land on top of each other and the log loses one of them.
     public static func write(_ message: String) {
         #if DEBUG
         let stamp = Clock.stamp.string(from: Date())
@@ -16,6 +20,8 @@ public enum DebugLog {
         print(line)
         let data = (line + "\n").data(using: .utf8) ?? Data()
         let url = URL(fileURLWithPath: path)
+        lock.lock()
+        defer { lock.unlock() }
         if let handle = try? FileHandle(forWritingTo: url) {
             handle.seekToEndOfFile()
             handle.write(data)
@@ -25,6 +31,9 @@ public enum DebugLog {
         }
         #endif
     }
+
+    /// Keeps two lines from landing on top of each other.
+    private static let lock = NSLock()
 
     /// The clock on each line.
     ///

@@ -35,8 +35,9 @@ enum SelfTest {
             checkMirroredAlerts(model: model, context: context)
             checkBlockedApps(model: model, context: context)
             checkTexts(model: model, context: context)
+            checkDuplicateThreads(model: model, context: context)
             checkRingAndClipboard(model: model, context: context)
-            checkCalls()
+            checkCalls(model: model, context: context)
             checkDrops()
             checkClipboardImage(context: context)
             checkPhoneFiles()
@@ -130,6 +131,68 @@ enum SelfTest {
         check("the message belongs to the conversation", found?.messages.first?.body == "Hello there")
 
         if let found { context.delete(found) }
+        try? context.save()
+    }
+
+    /// The conversations that are the same number in two ways.
+    ///
+    /// The phone can know one number by two ids, and the Mac can be left
+    /// with two rows for it. One number is one row.
+    private static func checkDuplicateThreads(model: AppModel, context: ModelContext) {
+        // The row the Mac made when the user wrote the number without the
+        // country code.
+        let mine = MessageThread(threadId: "0700000001", address: "0700000001")
+        let myMessage = Message(messageId: "mine-1", body: "Hello from the Mac")
+        myMessage.thread = mine
+        context.insert(myMessage)
+        context.insert(mine)
+
+        // The row the phone made, with the country code.
+        let theirs = MessageThread(threadId: "2", address: "+46700000001")
+        theirs.phoneThreadIds = ["2"]
+        let theirMessage = Message(messageId: "theirs-1", body: "Hello from the phone")
+        theirMessage.thread = theirs
+        context.insert(theirMessage)
+        context.insert(theirs)
+        try? context.save()
+
+        model.mergeDuplicateThreads()
+
+        let threads = (try? context.fetch(FetchDescriptor<MessageThread>())) ?? []
+        let rows = threads.filter { PhoneNumber.same($0.address, "0700000001") }
+        check("one number is one conversation", rows.count == 1)
+        check("the conversation keeps the number with the country code",
+              rows.first?.address == "+46700000001")
+        check("the conversation keeps both messages", rows.first?.messages.count == 2)
+        check("the conversation knows both of the phone's ids",
+              rows.first?.phoneThreadIds.contains("2") == true)
+
+        // A message from the phone in another way of writing the number
+        // lands in the same conversation.
+        let echo = NetworkPacket(type: .smsMessages, body: [
+            "version": .number(2),
+            "messages": .array([
+                .object([
+                    "_id": .number(3),
+                    "thread_id": .number(2),
+                    "addresses": .array([.object(["address": .string("+46700000001")])]),
+                    "body": .string("Hello again"),
+                    "date": .number(Date.now.timeIntervalSince1970 * 1000),
+                    "type": .number(1),
+                    "read": .number(1),
+                ]),
+            ]),
+        ])
+        model.merge(SmsMessage.parse(echo))
+        let after = (try? context.fetch(FetchDescriptor<MessageThread>())) ?? []
+        let rowsAfter = after.filter { PhoneNumber.same($0.address, "0700000001") }
+        check("a message in another way of writing the number stays in the conversation",
+              rowsAfter.count == 1)
+        check("the message is in the conversation",
+              rowsAfter.first?.messages.contains { $0.body == "Hello again" } == true)
+
+        // The test leaves the store as it found it.
+        for row in rowsAfter { context.delete(row) }
         try? context.save()
     }
 
@@ -246,7 +309,7 @@ enum SelfTest {
         model.merge(SmsMessage.parse(conversation))
 
         let threads = (try? context.fetch(FetchDescriptor<MessageThread>())) ?? []
-        let anna = threads.first { $0.phoneThreadId == "42" }
+        let anna = threads.first { $0.phoneThreadIds.contains("42") }
         check("the conversation from the phone is kept", anna != nil)
         check("the conversation keeps the phone's id", anna?.threadId == "42")
         check("the conversation keeps the number", anna?.address == "+1 202 555 0100")
@@ -294,7 +357,7 @@ enum SelfTest {
         check("the sidebar badge goes away", model.unreadTotal == 0)
 
         // The packets the app asks the phone with are the ones the phone reads.
-        let ask = SmsRequests.conversation(threadId: anna.remoteThreadId ?? "")
+        let ask = SmsRequests.conversation(threadId: anna.remoteThreadIds.first ?? "")
         check("the conversation is asked for by its phone id", ask["threadID"] == .number(42))
         let request = SmsRequests.send(address: anna.address, body: "See you at seven")
         check("a text goes out as a request", request.type == NetworkPacket.PacketType.smsRequest.rawValue)
@@ -353,7 +416,7 @@ enum SelfTest {
     }
 
     /// The calls the phone reports.
-    private static func checkCalls() {
+    private static func checkCalls(model: AppModel, context: ModelContext) {
         func packet(_ body: [String: JSONValue]) -> NetworkPacket {
             NetworkPacket(type: .telephony, body: body)
         }
@@ -378,6 +441,34 @@ enum SelfTest {
             "phoneNumber": .string("+1 202 555 0101"),
         ]))
         check("a call being talked on raises no alert", talking?.notice == nil)
+
+        // The call goes in the history, so the Calls page has it.
+        let number = "+1 202 555 0100"
+        if let ringing { model.record(call: ringing) }
+        check("a call is in the history", model.callHistory().first?.number == number)
+        check("a call that is ringing says so", model.callHistory().first?.kind == "ringing")
+
+        // The phone says the call was answered.
+        model.record(call: PhoneCall(event: .talking, phoneNumber: number, contactName: "Alex"))
+        check("a call that was answered says so", model.callHistory().first?.kind == "answered")
+
+        // The phone says the call is over.
+        model.record(call: PhoneCall(event: .ringing, phoneNumber: number, isCancelled: true))
+        check("a call that was answered stays answered", model.callHistory().first?.kind == "answered")
+
+        // A call that rang and was never answered was missed.
+        let other = "+1 202 555 0101"
+        model.record(call: PhoneCall(event: .ringing, phoneNumber: other))
+        model.record(call: PhoneCall(event: .ringing, phoneNumber: other, isCancelled: true))
+        check("a call that rang and ended is over",
+              model.callHistory().first { $0.number == other }?.kind == "ended")
+        model.record(call: PhoneCall(event: .missedCall, phoneNumber: other))
+        check("a call that was missed says so",
+              model.callHistory().first { $0.number == other }?.kind == "missed")
+
+        // The test leaves the store as it found it.
+        for call in model.callHistory() { context.delete(call) }
+        try? context.save()
     }
 
     /// The files that are dropped on the app.
@@ -466,6 +557,17 @@ enum SelfTest {
         check("a file on the phone is read", listing.entries.first?.name == "notes.txt")
         check("a folder on the phone is told apart from a file",
               listing.entries.last?.isDirectory == true)
+
+        // The phone's own server gives only the name of the file, so the
+        // path is made from the folder that was asked for.
+        let bare = SftpListing.parse("""
+        d---------   2 u0_a999  media_rw     3452 Jul 21 14:20 Alarms
+        d---------   4 u0_a999  media_rw     3452 Jul 24 13:15 DCIM
+        """, in: "/storage/emulated/0")
+        check("the phone's files get their path from the folder",
+              bare.entries.first?.path == "/storage/emulated/0/Alarms")
+        check("the phone's folders get their path from the folder",
+              bare.entries.last?.path == "/storage/emulated/0/DCIM")
     }
 
     /// Calling a contact from the Mac.
@@ -566,8 +668,55 @@ enum SelfTest {
         check("the contact is stored", kept != nil)
         check("the stored contact keeps its name", kept?.name == "Alex Sample")
 
+        // The phone sends its contacts one field per contact, with the id of
+        // the contact as the name of the field.
+        let fromPhone = NetworkPacket(type: .contactsResponseVCards, body: [
+            "uids": .array([.string("uid-phone")]),
+            "uid-phone": .string(card),
+        ])
+        let phoneContacts = ContactPackets.parseVCards(fromPhone)
+        check("the cards the phone sends one by one are read",
+              phoneContacts.first?.name == "Alex Sample")
+
+        // The list of contact ids comes as words, with a time for each.
+        let ids = NetworkPacket(type: .contactsResponseUIDsTimestamps, body: [
+            "uids": .array([.string("uid-phone")]),
+            "uid-phone": .number(1_700_000_000_000),
+        ])
+        check("the ids the phone sends as words are read",
+              ContactPackets.parseUIDs(ids) == ["uid-phone"])
+        check("the time each contact changed is read",
+              ContactPackets.parseTimestamps(ids)["uid-phone"] == 1_700_000_000_000)
+
+        // Only the contacts that are new or changed are asked for again.
+        model.merge(contacts: [PhoneContact(uid: "uid-phone", name: "Alex Sample",
+                                             numbers: ["+1 202 555 0100"],
+                                             timestamp: 1_700_000_000_000)])
+        let wanted = model.contactsToAsk(uids: ["uid-phone", "uid-new"],
+                                         timestamps: ["uid-phone": 1_700_000_000_000,
+                                                      "uid-new": 1_700_000_000_001])
+        check("a contact that has not changed is not asked for again",
+              wanted == ["uid-new"])
+        let changed = model.contactsToAsk(uids: ["uid-phone"],
+                                           timestamps: ["uid-phone": 1_700_000_000_999])
+        check("a contact that changed is asked for again",
+              changed == ["uid-phone"])
+
+        // A conversation with the number gets the name of the contact, even
+        // when the number is written in another way.
+        let thread = MessageThread(threadId: "0700000001", address: "+46700000001")
+        context.insert(thread)
+        try? context.save()
+        model.merge(contacts: [PhoneContact(uid: "uid-self", name: "Alex Sample",
+                                             numbers: ["0700000001"])])
+        let named = (try? context.fetch(FetchDescriptor<MessageThread>())) ?? []
+        check("a conversation gets the name of the contact",
+              named.first { $0.threadId == "0700000001" }?.contactName == "Alex Sample")
+
         // The test leaves the store as it found it.
         if let kept { context.delete(kept) }
+        for row in named where row.threadId == "0700000001" { context.delete(row) }
+        for row in stored where row.uid == "uid-phone" { context.delete(row) }
         try? context.save()
     }
 

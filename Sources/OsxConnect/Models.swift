@@ -63,11 +63,12 @@ final class MessageThread {
     /// A conversation the Mac started has the number as its id, until the
     /// phone answers and gives it one of its own.
     var threadId: String
-    /// The id the phone knows this conversation by.
+    /// The ids the phone knows this conversation by.
     ///
-    /// It is empty for a conversation the Mac started, until the phone
-    /// answers.
-    var phoneThreadId: String = ""
+    /// The phone can have two conversations for one number, when the number
+    /// is written in two ways. The Mac shows one conversation, and asks the
+    /// phone for both of its threads, so no message is left out.
+    var phoneThreadIds: [String] = []
     /// The address the conversation is with.
     var address: String
     /// The name the phone shows for the address.
@@ -95,21 +96,33 @@ final class MessageThread {
         contactName.isEmpty ? address : contactName
     }
 
-    /// The id to ask the phone for.
+    /// The ids to ask the phone for.
     ///
     /// The phone names its conversations with a number, so a conversation the
     /// Mac started has no id to ask for until the phone has answered.
-    var remoteThreadId: String? {
-        if phoneThreadId.isEmpty == false { return phoneThreadId }
-        if threadId.isEmpty == false, threadId.allSatisfy(\.isNumber), Int(threadId) != nil {
-            return threadId
+    var remoteThreadIds: [String] {
+        if phoneThreadIds.isEmpty == false { return phoneThreadIds }
+        // A conversation the phone made has the phone's id as its own id.
+        // A conversation the Mac made has the number as its id, and the
+        // number is the address too.
+        if threadId.isEmpty == false,
+           threadId.allSatisfy(\.isNumber), Int(threadId) != nil,
+           PhoneNumber.same(threadId, address) == false {
+            return [threadId]
         }
-        return nil
+        return []
     }
 
     /// The messages in the order they were sent.
     var orderedMessages: [Message] {
         messages.sorted { $0.date < $1.date }
+    }
+
+    /// Keeps the id the phone knows this conversation by.
+    func remember(phoneThreadId id: String) {
+        guard id.isEmpty == false else { return }
+        guard phoneThreadIds.contains(id) == false else { return }
+        phoneThreadIds.append(id)
     }
 }
 
@@ -215,13 +228,54 @@ final class Contact {
     var name: String = ""
     /// The first number the contact has.
     var number: String = ""
+    /// Every number the contact has.
+    ///
+    /// A conversation can be with any of them, so they are all kept.
+    var numbers: [String] = []
+    /// When the contact last changed on the phone.
+    ///
+    /// The phone tells the time with every contact, so the card is only
+    /// asked for again when the contact has changed.
+    var timestamp: Int = 0
     /// A stable id for links, sync, and the agent CLI.
     var uidKey: UUID = UUID()
 
-    init(uid: String, name: String = "", number: String = "") {
+    init(uid: String, name: String = "", number: String = "", numbers: [String] = [], timestamp: Int = 0) {
         self.uid = uid
         self.name = name
         self.number = number
+        self.numbers = numbers.isEmpty ? (number.isEmpty ? [] : [number]) : numbers
+        self.timestamp = timestamp
+    }
+}
+
+/// One call the phone has reported.
+///
+/// The protocol has no packet for the phone's call log. The phone reports
+/// calls as they happen, and this is what the Mac has seen.
+@Model
+final class CallRecord {
+    /// The number the call was with.
+    var number: String = ""
+    /// The name the phone shows for the number.
+    var contactName: String = ""
+    /// How the call went: `ringing`, `answered`, `missed` or `ended`.
+    var kind: String = "missed"
+    /// When the call started.
+    var date: Date = Date.now
+    /// A stable id for links, sync, and the agent CLI.
+    var uid: UUID = UUID()
+
+    init(number: String = "", contactName: String = "", kind: String = "missed", date: Date = Date.now) {
+        self.number = number
+        self.contactName = contactName
+        self.kind = kind
+        self.date = date
+    }
+
+    /// The name to show: the contact name, or the number.
+    var title: String {
+        contactName.isEmpty ? number : contactName
     }
 }
 
@@ -435,6 +489,9 @@ final class AppModel {
         MenuState.shared.sendClipboard = { [weak self] in self?.sendClipboardNow() }
         MenuState.shared.sendFiles = { [weak self] files in self?.sendFiles(files) }
         loadKnownDevices()
+        // The store can hold two rows for one number, from before the app
+        // knew they were the same. They are put together.
+        mergeDuplicateThreads()
     }
 
     /// What the menu bar shows.
@@ -762,9 +819,11 @@ final class AppModel {
         markRead(thread)
         guard let device = pairedDevice else { return }
         // A conversation the Mac started has no id on the phone yet, so there
-        // is nothing to ask for yet.
-        guard let remoteId = thread.remoteThreadId else { return }
-        manager.send(SmsRequests.conversation(threadId: remoteId), to: device.id)
+        // is nothing to ask for yet. A conversation the phone knows by two
+        // ids is asked for by both, so no message is left out.
+        for id in thread.remoteThreadIds {
+            manager.send(SmsRequests.conversation(threadId: id), to: device.id)
+        }
     }
 
     /// Sends a text to the number the thread is with.
@@ -816,7 +875,9 @@ final class AppModel {
         let number = address.trimmingCharacters(in: .whitespacesAndNewlines)
         let context = container.mainContext
         let stored = (try? context.fetch(FetchDescriptor<MessageThread>())) ?? []
-        if let found = stored.first(where: { $0.address == number || $0.threadId == number }) {
+        if let found = stored.first(where: {
+            $0.address == number || $0.threadId == number || PhoneNumber.same($0.address, number)
+        }) {
             return found
         }
         let thread = MessageThread(threadId: number, address: number)
@@ -845,6 +906,11 @@ final class AppModel {
     /// asks for the conversations, so the list is built from the messages.
     /// A message the phone echoed back confirms the bubble the Mac drew when
     /// it sent, instead of adding a second one.
+    ///
+    /// The phone names a conversation by an id of its own, and the same
+    /// conversation can have two ids, when the number is written in two
+    /// ways. The conversation is found by the number as well, so one number
+    /// is one row in the list.
     func merge(_ messages: [SmsMessage], threadId fallbackThreadId: String = "") {
         guard messages.isEmpty == false else { return }
         let context = container.mainContext
@@ -859,14 +925,14 @@ final class AppModel {
             // conversation by an id the Mac does not have yet, so the bubble
             // finds its conversation first.
             if incoming.isOutgoing,
-               let pending = pendingMessage(body: incoming.body, in: stored) {
+               let pending = pendingMessage(body: incoming.body, address: incoming.address, in: stored) {
                 pending.deliveryState = "sent"
                 pending.phoneId = incoming.id
                 if let date = incoming.date { pending.date = date }
                 if let thread = pending.thread {
-                    thread.phoneThreadId = remoteId
-                    if thread.address.isEmpty, incoming.address.isEmpty == false {
-                        thread.address = incoming.address
+                    thread.remember(phoneThreadId: remoteId)
+                    if incoming.address.isEmpty == false {
+                        thread.address = PhoneNumber.preferred(thread.address, incoming.address)
                     }
                 }
                 continue
@@ -874,21 +940,27 @@ final class AppModel {
 
             let thread: MessageThread
             if let found = stored.first(where: {
-                $0.phoneThreadId == remoteId || $0.threadId == remoteId
+                $0.phoneThreadIds.contains(remoteId) || $0.threadId == remoteId
             }) {
+                thread = found
+            } else if incoming.address.isEmpty == false,
+                      let found = stored.first(where: {
+                          PhoneNumber.same($0.address, incoming.address)
+                      }) {
+                // The phone knows the conversation by another number, written
+                // in another way. It is the same conversation.
                 thread = found
             } else {
                 thread = MessageThread(threadId: remoteId, address: incoming.address)
-                thread.phoneThreadId = remoteId
                 // The conversation is as old as its newest message, not as
                 // old as the moment the app made the row.
                 thread.lastMessageDate = incoming.date ?? Date.now
                 context.insert(thread)
                 stored.append(thread)
             }
-            if thread.phoneThreadId.isEmpty { thread.phoneThreadId = remoteId }
-            if thread.address.isEmpty, incoming.address.isEmpty == false {
-                thread.address = incoming.address
+            thread.remember(phoneThreadId: remoteId)
+            if incoming.address.isEmpty == false {
+                thread.address = PhoneNumber.preferred(thread.address, incoming.address)
             }
             if thread.contactName.isEmpty, incoming.address.isEmpty == false {
                 thread.contactName = contactName(for: incoming.address)
@@ -934,25 +1006,93 @@ final class AppModel {
             }
         }
         try? context.save()
+        // One number is one row in the list, even when the phone knows it
+        // by two ids.
+        mergeDuplicateThreads()
     }
 
     /// The bubble the Mac drew for a message that is on its way to the phone.
-    private func pendingMessage(body: String, in threads: [MessageThread]) -> Message? {
-        for thread in threads {
-            if let found = thread.messages.first(where: {
-                $0.deliveryState == "sending" && $0.body == body && $0.isOutgoing
-            }) {
-                return found
-            }
+    ///
+    /// The conversation with the same number is the right one, because the
+    /// same words can be on their way to two people at once.
+    private func pendingMessage(body: String, address: String, in threads: [MessageThread]) -> Message? {
+        let waiting = threads.flatMap { thread in
+            thread.messages
+                .filter { $0.deliveryState == "sending" && $0.body == body && $0.isOutgoing }
+                .map { (thread: thread, message: $0) }
         }
-        return nil
+        if address.isEmpty == false,
+           let found = waiting.first(where: { PhoneNumber.same($0.thread.address, address) }) {
+            return found.message
+        }
+        return waiting.first?.message
     }
 
     /// The name of the contact with this number, when the phone's contacts
     /// have it.
+    ///
+    /// The phone writes the number one way and the conversation another, so
+    /// every number of every contact is looked at.
     private func contactName(for address: String) -> String {
+        guard address.isEmpty == false else { return "" }
         let stored = (try? container.mainContext.fetch(FetchDescriptor<Contact>())) ?? []
-        return stored.first { $0.number == address }?.name ?? ""
+        for contact in stored {
+            let numbers = contact.numbers.isEmpty ? [contact.number] : contact.numbers
+            for number in numbers where PhoneNumber.same(number, address) {
+                return contact.name
+            }
+        }
+        return ""
+    }
+
+    /// Puts the conversations that are the same number into one.
+    ///
+    /// The store can hold two rows for one number, when the number was
+    /// written in two ways before the app knew they were the same. The rows
+    /// are put together, so the list has one row for one number.
+    func mergeDuplicateThreads() {
+        let context = container.mainContext
+        let stored = (try? context.fetch(FetchDescriptor<MessageThread>())) ?? []
+        var kept: [MessageThread] = []
+        var changed = false
+
+        for thread in stored {
+            guard let twin = kept.first(where: { PhoneNumber.same($0.address, thread.address) }) else {
+                kept.append(thread)
+                continue
+            }
+            merge(thread, into: twin)
+            changed = true
+        }
+        if changed { try? context.save() }
+    }
+
+    /// Puts one conversation into another.
+    private func merge(_ thread: MessageThread, into target: MessageThread) {
+        // The messages move to the row that stays.
+        let messages = Array(thread.messages)
+        for message in messages {
+            message.thread = target
+        }
+
+        // The phone's ids for the conversation are all kept, so the whole
+        // conversation can be asked for.
+        for id in thread.phoneThreadIds where target.phoneThreadIds.contains(id) == false {
+            target.phoneThreadIds.append(id)
+        }
+        if target.address.isEmpty {
+            target.address = thread.address
+        } else if thread.address.isEmpty == false {
+            target.address = PhoneNumber.preferred(target.address, thread.address)
+        }
+        if target.contactName.isEmpty { target.contactName = thread.contactName }
+        if thread.lastMessageDate > target.lastMessageDate {
+            target.lastMessageDate = thread.lastMessageDate
+            target.snippet = thread.snippet
+        }
+        target.unreadCount += thread.unreadCount
+
+        container.mainContext.delete(thread)
     }
 
     // MARK: - Events from the network
@@ -1037,8 +1177,10 @@ final class AppModel {
         Task.detached(priority: .userInitiated) {
             do {
                 let entries = try client.list(path)
+                DebugLog.write("[OsxConnect] the phone has \(entries.count) things in \(path)")
                 await MainActor.run { self.finishReading(entries: entries, path: path, error: nil) }
             } catch {
+                DebugLog.write("[OsxConnect] the folder \(path) could not be read: \(error.localizedDescription)")
                 await MainActor.run {
                     self.finishReading(entries: [], path: path, error: error.localizedDescription)
                 }
@@ -1077,8 +1219,10 @@ final class AppModel {
         Task.detached(priority: .userInitiated) {
             do {
                 try client.download(entry.path, to: destination)
+                DebugLog.write("[OsxConnect] took \(entry.path) from the phone")
                 await MainActor.run { self.finishPulling(name: name, error: nil) }
             } catch {
+                DebugLog.write("[OsxConnect] could not take \(entry.path) from the phone: \(error.localizedDescription)")
                 await MainActor.run { self.finishPulling(name: name, error: error.localizedDescription) }
             }
         }
@@ -1124,30 +1268,139 @@ final class AppModel {
 
     // MARK: - Contacts
 
+    /// When each contact last changed on the phone.
+    ///
+    /// The phone says this with the list of contacts, and the cards of the
+    /// contacts come after it.
+    @ObservationIgnored private var contactTimestamps: [String: Int] = [:]
+
     /// Asks the phone for its contacts.
     func requestContacts() {
         guard let device = pairedDevice else { return }
         manager.send(ContactPackets.allUIDsAndTimestamps(), to: device.id)
     }
 
+    /// The contacts that have to be asked for.
+    ///
+    /// A contact is asked for when the Mac does not have it, or has an
+    /// older copy of it. A phone can have thousands of contacts, and asking
+    /// for all of them every time is slow on both sides.
+    func contactsToAsk(uids: [String], timestamps: [String: Int]) -> [String] {
+        let stored = (try? container.mainContext.fetch(FetchDescriptor<Contact>())) ?? []
+        let known = Dictionary(stored.map { ($0.uid, $0) }, uniquingKeysWith: { first, _ in first })
+        return uids.filter { uid in
+            guard let record = known[uid] else { return true }
+            guard let stamp = timestamps[uid] else { return false }
+            return record.timestamp != stamp
+        }
+    }
+
     /// Takes the contacts the phone sent and puts them in the store.
-    func merge(contacts: [PhoneContact]) {
+    ///
+    /// Every number of a contact is kept, because a conversation can be with
+    /// any of them, and the phone writes a number in more than one way.
+    func merge(contacts: [PhoneContact], timestamps: [String: Int] = [:]) {
         guard contacts.isEmpty == false else { return }
         let context = container.mainContext
         let stored = (try? context.fetch(FetchDescriptor<Contact>())) ?? []
         for contact in contacts {
+            let numbers = contact.numbers.filter { $0.isEmpty == false }
+            // The list of contacts and the card itself carry the same time,
+            // so the card knows when it was written even on its own.
+            let stamp = timestamps[contact.uid] ?? contact.timestamp
             if let record = stored.first(where: { $0.uid == contact.uid }) {
                 record.name = contact.name
-                record.number = contact.numbers.first ?? ""
+                record.numbers = numbers
+                record.number = numbers.first ?? ""
+                record.timestamp = stamp
             } else {
                 context.insert(Contact(
                     uid: contact.uid,
                     name: contact.name,
-                    number: contact.numbers.first ?? ""
+                    number: numbers.first ?? "",
+                    numbers: numbers,
+                    timestamp: stamp
                 ))
             }
         }
         try? context.save()
+        // The conversations get the name of the contact, now that the phone
+        // has told us who the number belongs to.
+        nameConversations()
+    }
+
+    /// Puts the name of the contact on the conversations with that number.
+    private func nameConversations() {
+        let context = container.mainContext
+        let stored = (try? context.fetch(FetchDescriptor<MessageThread>())) ?? []
+        var changed = false
+        for thread in stored {
+            let name = contactName(for: thread.address)
+            guard name.isEmpty == false, name != thread.contactName else { continue }
+            thread.contactName = name
+            changed = true
+        }
+        if changed { try? context.save() }
+    }
+
+    // MARK: - Calls
+
+    /// Keeps a call the phone reported in the store.
+    ///
+    /// The protocol has no packet for the phone's call log. The phone reports
+    /// calls as they happen, so this is what the Mac has seen.
+    func record(call: PhoneCall) {
+        let context = container.mainContext
+        let stored = (try? context.fetch(FetchDescriptor<CallRecord>())) ?? []
+        let number = call.phoneNumber
+        let name = call.contactName.isEmpty ? contactName(for: number) : call.contactName
+
+        // The call that is going on with this number, if there is one.
+        let open = stored.first {
+            $0.number == number && ($0.kind == "ringing" || $0.kind == "answered")
+        }
+
+        if call.isCancelled {
+            // The call is over. A call that was ringing and was never
+            // answered was missed; the phone says so itself, a moment later.
+            guard let open else { return }
+            if open.kind == "ringing" { open.kind = "ended" }
+            try? context.save()
+            return
+        }
+
+        let record: CallRecord
+        switch call.event {
+        case .ringing:
+            record = open ?? makeCall(number: number, name: name, kind: "ringing")
+            record.kind = "ringing"
+        case .talking:
+            record = open ?? makeCall(number: number, name: name, kind: "answered")
+            record.kind = "answered"
+        case .missedCall:
+            record = open ?? makeCall(number: number, name: name, kind: "missed")
+            record.kind = "missed"
+        case nil:
+            return
+        }
+        if name.isEmpty == false { record.contactName = name }
+        try? context.save()
+    }
+
+    /// A call in the store.
+    private func makeCall(number: String, name: String, kind: String) -> CallRecord {
+        let record = CallRecord(number: number, contactName: name, kind: kind)
+        container.mainContext.insert(record)
+        return record
+    }
+
+    /// The calls the phone has reported, newest first.
+    func callHistory() -> [CallRecord] {
+        (try? container.mainContext.fetch(
+            FetchDescriptor<CallRecord>(
+                sortBy: [SortDescriptor(\CallRecord.date, order: .reverse)]
+            )
+        )) ?? []
     }
 
     // MARK: - Files
@@ -1258,11 +1511,20 @@ final class AppModel {
             Task { await presenter.present(alert) }
         case NetworkPacket.PacketType.contactsResponseUIDsTimestamps.rawValue:
             let uids = ContactPackets.parseUIDs(packet)
-            if uids.isEmpty == false, let device = pairedDevice {
-                manager.send(ContactPackets.vCards(uids: uids), to: device.id)
+            let timestamps = ContactPackets.parseTimestamps(packet)
+            contactTimestamps = timestamps
+            // Only the contacts the Mac does not have, or has an older copy
+            // of, are asked for. A phone can have thousands of contacts.
+            let wanted = contactsToAsk(uids: uids, timestamps: timestamps)
+            if wanted.isEmpty == false, let device = pairedDevice {
+                // The cards come in one packet for every batch, so the
+                // packets stay small enough for the phone to answer.
+                for batch in ContactPackets.batches(of: wanted) {
+                    manager.send(ContactPackets.vCards(uids: batch), to: device.id)
+                }
             }
         case NetworkPacket.PacketType.contactsResponseVCards.rawValue:
-            merge(contacts: ContactPackets.parseVCards(packet))
+            merge(contacts: ContactPackets.parseVCards(packet), timestamps: contactTimestamps)
         case NetworkPacket.PacketType.sftp.rawValue:
             if let server = SftpPackets.parse(packet) {
                 DebugLog.write("[OsxConnect] the phone shares its files at \(server.host):\(server.port)")
@@ -1286,6 +1548,8 @@ final class AppModel {
             }
         case NetworkPacket.PacketType.telephony.rawValue:
             if let call = PhoneCall.parse(packet) {
+                // The call goes in the history, so the Calls page has it.
+                record(call: call)
                 if let notice = call.notice {
                     Task { await presenter.present(call: notice, identifier: call.identifier) }
                 } else if call.isCancelled {

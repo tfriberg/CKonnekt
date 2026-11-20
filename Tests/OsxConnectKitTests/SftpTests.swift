@@ -49,6 +49,30 @@ struct SftpListingTests {
         #expect(listing.messages.first?.contains("No such file") == true)
     }
 
+    @Test("What the program says on its way in is not a complaint")
+    func chatter() {
+        let output = """
+        Password authentication
+        sftp> ls -l /storage
+        d---------   2 u0_a999  media_rw     3452 Jul 21 14:20 Alarms
+        """
+        let listing = SftpListing.parse(output, in: "/storage")
+        #expect(listing.messages.isEmpty)
+        #expect(listing.entries.count == 1)
+    }
+
+    @Test("A folder with nothing in it has no entries and no complaints")
+    func emptyFolder() {
+        let output = """
+        Password authentication
+        sftp> ls -l /storage/Alarms
+        sftp> quit
+        """
+        let listing = SftpListing.parse(output, in: "/storage")
+        #expect(listing.entries.isEmpty)
+        #expect(listing.messages.isEmpty)
+    }
+
     @Test("A file of last year keeps its year")
     func olderFile() throws {
         let output = "-rw-r--r--    1 user  wheel         512 Nov 20  2023 /storage/old.txt"
@@ -56,6 +80,45 @@ struct SftpListingTests {
         let file = try #require(listing.entries.first)
         let calendar = Calendar(identifier: .gregorian)
         #expect(calendar.component(.year, from: file.modified ?? .now) == 2023)
+    }
+
+    @Test("The phone gives only the name, so the path is made from the folder")
+    func bareNames() throws {
+        // This is what the phone's own server sends: the name of the file,
+        // with no path in front of it.
+        let output = """
+        d---------   2 u0_a999  media_rw     3452 Jul 21 14:20 Alarms
+        d---------   4 u0_a999  media_rw     3452 Jul 24 13:15 DCIM
+        """
+        let listing = SftpListing.parse(output, in: "/storage/emulated/0")
+        #expect(listing.entries.count == 2)
+        #expect(listing.entries.first?.name == "Alarms")
+        #expect(listing.entries.first?.path == "/storage/emulated/0/Alarms")
+        #expect(listing.entries.last?.path == "/storage/emulated/0/DCIM")
+        #expect(listing.entries.last?.isDirectory == true)
+    }
+}
+
+@Suite("The helper that gives the password to the sftp program")
+struct SftpAskpassTests {
+    @Test("The helper hands over the password from the environment")
+    func password() throws {
+        let program = try SftpAskpass.program()
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/sh")
+        process.arguments = [program.path]
+        var environment = ProcessInfo.processInfo.environment
+        environment[SftpAskpass.passwordVariable] = "s3cret pass"
+        process.environment = environment
+
+        let output = Pipe()
+        process.standardOutput = output
+        try process.run()
+        let data = output.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+
+        #expect(process.terminationStatus == 0)
+        #expect(String(decoding: data, as: UTF8.self).trimmingCharacters(in: .newlines) == "s3cret pass")
     }
 }
 

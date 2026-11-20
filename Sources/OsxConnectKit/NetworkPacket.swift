@@ -39,7 +39,9 @@ public struct NetworkPacket: Sendable, Equatable {
         case telephonyRequestMute = "kdeconnect.telephony.request_mute"
 
         case contactsRequestAllUIDsTimestamps = "kdeconnect.contacts.request_all_uids_timestamps"
-        case contactsRequestVCardsByUIDs = "kdeconnect.contacts.request_vcards_by_uids"
+        // The phone spells this one in the singular, though the constant it
+        // comes from is in the plural.
+        case contactsRequestVCardsByUID = "kdeconnect.contacts.request_vcards_by_uid"
         case contactsResponseUIDsTimestamps = "kdeconnect.contacts.response_uids_timestamps"
         case contactsResponseVCards = "kdeconnect.contacts.response_vcards"
 
@@ -88,7 +90,7 @@ public struct NetworkPacket: Sendable, Equatable {
         PacketType.shareRequest.rawValue,
         PacketType.telephonyRequestMute.rawValue,
         PacketType.contactsRequestAllUIDsTimestamps.rawValue,
-        PacketType.contactsRequestVCardsByUIDs.rawValue,
+        PacketType.contactsRequestVCardsByUID.rawValue,
         PacketType.sftp.rawValue,
         PacketType.sftpRequest.rawValue,
         PacketType.ping.rawValue,
@@ -154,9 +156,11 @@ public struct NetworkPacket: Sendable, Equatable {
     }
 
     /// One body field as a boolean.
+    ///
+    /// The phone writes some flags as a word, such as `"isCancel": "true"`,
+    /// so both ways of saying yes are read.
     public func bool(_ key: String) -> Bool? {
-        guard case .bool(let value) = body[key] else { return nil }
-        return value
+        body[key]?.boolValue
     }
 
     /// One body field as a list of strings.
@@ -200,6 +204,22 @@ public enum JSONValue: Sendable, Equatable {
     public var objectValue: [String: JSONValue]? {
         guard case .object(let value) = self else { return nil }
         return value
+    }
+
+    /// The value as a boolean.
+    ///
+    /// The phone writes some flags as a word, such as `"true"`, so both ways
+    /// of saying yes are read.
+    public var boolValue: Bool? {
+        switch self {
+        case .bool(let value): return value
+        case .string(let text):
+            if text.lowercased() == "true" { return true }
+            if text.lowercased() == "false" { return false }
+            return nil
+        case .number(let value): return value != 0
+        default: return nil
+        }
     }
 }
 

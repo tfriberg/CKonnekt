@@ -24,7 +24,10 @@ public enum SftpListing {
     }
 
     /// Reads a listing.
-    public static func parse(_ output: String) -> Result {
+    ///
+    /// The folder the listing came from is needed because the phone's server
+    /// gives only the name of each file, without the path to it.
+    public static func parse(_ output: String, in directory: String? = nil) -> Result {
         var entries: [SftpEntry] = []
         var messages: [String] = []
 
@@ -32,7 +35,9 @@ public enum SftpListing {
             let text = String(line)
             // The program echoes the commands it runs after its prompt.
             guard text.hasPrefix("sftp>") == false else { continue }
-            if let entry = parseLine(text) {
+            // The program says what it is doing on its way in.
+            guard chatter.contains(text.trimmingCharacters(in: .whitespaces)) == false else { continue }
+            if let entry = parseLine(text, in: directory) {
                 entries.append(entry)
             } else {
                 messages.append(text.trimmingCharacters(in: .whitespaces))
@@ -41,8 +46,14 @@ public enum SftpListing {
         return Result(entries: entries, messages: messages)
     }
 
+    /// The lines the sftp program writes that are not errors.
+    private static let chatter = [
+        "Password authentication",
+        "Entering interactive mode.",
+    ]
+
     /// Reads one line of a listing.
-    private static func parseLine(_ line: String) -> SftpEntry? {
+    private static func parseLine(_ line: String, in directory: String?) -> SftpEntry? {
         let parts = line.split(separator: " ", omittingEmptySubsequences: true)
         guard parts.count >= 8 else { return nil }
 
@@ -70,11 +81,23 @@ public enum SftpListing {
 
         return SftpEntry(
             name: (name as NSString).lastPathComponent,
-            path: name,
+            path: fullPath(name, in: directory),
             isDirectory: kind == "d",
             size: size,
             modified: date(month: month!, day: day, time: time)
         )
+    }
+
+    /// The path to a file in the folder.
+    ///
+    /// The phone's server gives only the name of the file. The path is the
+    /// name in the folder that was asked for.
+    private static func fullPath(_ name: String, in directory: String?) -> String {
+        guard let directory, directory.isEmpty == false else { return name }
+        // Some servers give the whole path already.
+        guard name.hasPrefix("/") == false else { return name }
+        let folder = directory.hasSuffix("/") ? String(directory.dropLast()) : directory
+        return folder + "/" + name
     }
 
     /// The number of a month, from its three letter name.
