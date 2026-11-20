@@ -73,6 +73,16 @@ public enum ContactSearch {
     ///
     /// Three digits are in a lot of numbers, but not in all of them.
     public static let minimumNumberLength = 3
+    /// How many digits a number has when it is written out.
+    ///
+    /// A shorter number is the start of a number, and is looked for in the
+    /// numbers that begin with it.
+    private static let fullNumberLength = 7
+    /// How many digits a number has when it is dialled from here.
+    ///
+    /// The country code and the trunk zero are in front of it, and neither
+    /// is part of it.
+    private static let nationalLength = 9
 
     /// The contacts that fit the query, the best first.
     ///
@@ -175,26 +185,66 @@ public enum ContactSearch {
     private static func numberScore(queryDigits: String, number: String) -> Int {
         let digits = PhoneNumber.digits(number)
         guard digits.isEmpty == false, queryDigits.isEmpty == false else { return 0 }
-
-        let numbers = [digits, PhoneNumber.normalized(number)]
-        let queries = [queryDigits, PhoneNumber.normalized(queryDigits)]
         var best = 0
-        for query in queries where query.isEmpty == false {
-            for candidate in numbers where candidate.isEmpty == false {
-                if candidate == query {
-                    best = max(best, 100)
-                } else if candidate.hasSuffix(query) || query.hasSuffix(candidate) {
-                    best = max(best, 85)
-                } else if candidate.hasPrefix(query) || query.hasPrefix(candidate) {
-                    best = max(best, 80)
-                } else if query.count >= 4, candidate.contains(query) {
-                    // A few digits inside a number is a weak fit, and only a
-                    // few digits are specific enough to be worth showing.
-                    best = max(best, 65)
+
+        // A number that is written out finds the same number in any way.
+        if queryDigits.count >= fullNumberLength {
+            let forms = [digits, PhoneNumber.normalized(number)]
+            for query in [queryDigits, PhoneNumber.normalized(queryDigits)] where query.isEmpty == false {
+                for form in forms where form.isEmpty == false {
+                    if form == query {
+                        best = max(best, 100)
+                    } else if form.hasSuffix(query) || query.hasSuffix(form) {
+                        best = max(best, 85)
+                    } else if form.hasPrefix(query) || query.hasPrefix(form) {
+                        best = max(best, 80)
+                    }
                 }
             }
         }
+
+        // The start of a number finds the numbers that begin with it, the
+        // way the number is dialled from here. A trunk zero is in front of a
+        // national number and a country code is in front of that, and
+        // neither is part of the number the person dials.
+        let national = nationalForm(digits)
+        for query in [queryDigits, trunkless(queryDigits)] where query.isEmpty == false {
+            if national.hasPrefix(query) {
+                best = max(best, 90)
+            }
+        }
+
+        // The end of a number finds the numbers that end with it.
+        if digits.hasSuffix(queryDigits) {
+            best = max(best, 85)
+        }
+
+        // A few digits inside a number is a weak fit, and only a few digits
+        // are specific enough to be worth showing.
+        if queryDigits.count >= 4, digits.contains(queryDigits) {
+            best = max(best, 65)
+        }
         return best
+    }
+
+    /// The number as it is dialled from here: the last nine digits.
+    ///
+    /// A number with a country code has the country code in front of it, and
+    /// a national number has a trunk zero in front of that. Neither is part
+    /// of the number the person dials.
+    private static func nationalForm(_ digits: String) -> String {
+        guard digits.count > nationalLength else { return digits }
+        return String(digits.suffix(nationalLength))
+    }
+
+    /// The number without the trunk zero in front of it.
+    ///
+    /// The "00" in front of a country code is not a trunk zero, so it stays.
+    private static func trunkless(_ digits: String) -> String {
+        guard digits.hasPrefix("0"), digits.hasPrefix("00") == false, digits.count > 1 else {
+            return digits
+        }
+        return String(digits.dropFirst())
     }
 
     /// The text without its case and its accents.

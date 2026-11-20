@@ -443,6 +443,14 @@ final class AppModel {
     var pairing: PairingSheetState?
     /// Why the search for phones failed, when it did.
     private(set) var discoveryError: String?
+    /// The contacts of the phone, as the search for a recipient looks at them.
+    ///
+    /// The phone knows a thousand contacts and the sheet searches them on
+    /// every keystroke, so they are kept in memory and read again when the
+    /// phone sends new ones.
+    @ObservationIgnored private var contactBook: [ContactEntry] = []
+    /// True once the contacts have been read into memory.
+    @ObservationIgnored private var contactBookLoaded = false
 
     @ObservationIgnored private let certificateStore: CertificateStore
     /// Shows the phone's alerts in Notification Center.
@@ -529,6 +537,7 @@ final class AppModel {
         for contact in stored { context.delete(contact) }
         try? context.save()
         UserDefaults.standard.set(Self.contactsReaderVersion, forKey: key)
+        reloadContacts()
         DebugLog.write("[OsxConnect] the contacts are asked for again, to read their names the new way")
     }
 
@@ -1196,12 +1205,42 @@ final class AppModel {
     /// best fits first. The whole book is never offered: the search needs
     /// enough of a name or a number to be worth looking for.
     func contactRecipients(for query: String, limit: Int = 6) -> [SmsRecipient] {
-        let stored = (try? container.mainContext.fetch(FetchDescriptor<Contact>())) ?? []
+        if contactBookLoaded == false { reloadContacts() }
         return ContactSearch.suggestions(
             query: query,
-            in: stored.map(\.entry),
+            in: contactBook,
             limit: limit
         ).map(\.recipient)
+    }
+
+    /// Reads the contacts of the phone into memory.
+    ///
+    /// The search for a recipient runs on every keystroke, and the phone
+    /// knows a thousand contacts. Reading them from the store every time
+    /// would make the field slow, so they are read once and kept until the
+    /// phone sends new ones.
+    func reloadContacts() {
+        let stored = (try? container.mainContext.fetch(FetchDescriptor<Contact>())) ?? []
+        contactBook = stored.map(\.entry)
+        contactBookLoaded = true
+    }
+
+    /// Keeps the contacts in memory in step with the phone.
+    ///
+    /// The phone sends its contacts in batches, and the whole book is not
+    /// read again for every batch. The new cards are put in the book that
+    /// is already in memory.
+    private func remember(_ contacts: [PhoneContact]) {
+        guard contactBookLoaded else { return }
+        for contact in contacts {
+            let numbers = contact.numbers.filter { $0.isEmpty == false }
+            let entry = ContactEntry(id: contact.uid, name: contact.name, numbers: numbers)
+            if let index = contactBook.firstIndex(where: { $0.id == contact.uid }) {
+                contactBook[index] = entry
+            } else {
+                contactBook.append(entry)
+            }
+        }
     }
 
     /// The conversations the user had lately.
@@ -1227,16 +1266,15 @@ final class AppModel {
     func contactNumber(named name: String) -> String {
         let wanted = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard wanted.isEmpty == false else { return "" }
+        if contactBookLoaded == false { reloadContacts() }
         let folded = wanted.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
-        let stored = (try? container.mainContext.fetch(FetchDescriptor<Contact>())) ?? []
-        for contact in stored {
+        for contact in contactBook {
             let contactName = contact.name.folding(
                 options: [.caseInsensitive, .diacriticInsensitive],
                 locale: .current
             )
             guard contactName == folded else { continue }
-            let numbers = contact.numbers.isEmpty ? [contact.number] : contact.numbers
-            if let number = numbers.first(where: { $0.isEmpty == false }) { return number }
+            if let number = contact.numbers.first(where: { $0.isEmpty == false }) { return number }
         }
         return ""
     }
@@ -1247,7 +1285,14 @@ final class AppModel {
     /// The sheet for a new text shows it under the recipient field, so the
     /// person can see who the text is going to.
     func nameOfContact(with number: String) -> String {
-        contactName(for: number)
+        guard number.isEmpty == false else { return "" }
+        if contactBookLoaded == false { reloadContacts() }
+        for contact in contactBook {
+            for candidate in contact.numbers where PhoneNumber.same(candidate, number) {
+                return contact.name
+            }
+        }
+        return ""
     }
 
     /// Puts the conversations that are the same number into one.
@@ -1532,6 +1577,8 @@ final class AppModel {
         // The conversations get the name of the contact, now that the phone
         // has told us who the number belongs to.
         nameConversations()
+        // The search for a recipient looks at the contacts in memory.
+        remember(contacts)
     }
 
     /// Puts the name of the contact on the conversations with that number.

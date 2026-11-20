@@ -31,6 +31,8 @@ enum SeedData {
         insertContacts(into: context)
         insertCalls(into: context)
         try? context.save()
+        // The search for a recipient looks at the contacts in memory.
+        model.reloadContacts()
 
         // The dashboard reads the live state, so the sample phone is put on
         // it directly. The store keeps the durable record.

@@ -829,6 +829,7 @@ enum SelfTest {
         for row in named where row.threadId == "0700000001" { context.delete(row) }
         for row in stored where row.uid == "uid-phone" { context.delete(row) }
         try? context.save()
+        model.reloadContacts()
     }
 
     /// The alerts, the clipboard, and the transfers the store keeps.

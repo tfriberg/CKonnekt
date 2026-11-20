@@ -70,6 +70,26 @@ struct ContactSearchTests {
         #expect(found.id == "anna")
     }
 
+    @Test("The start of a number finds the numbers that begin with it")
+    func findsByTheStartOfANumber() throws {
+        let book = [ContactEntry(id: "mobile", name: "Morgan", numbers: ["+12025550100"])]
+        let found = try #require(ContactSearch.suggestions(query: "070", in: book).first)
+        #expect(found.id == "mobile")
+    }
+
+    @Test("A number that only ends with the digits is not one that begins with them")
+    func theStartIsNotTheEnd() {
+        let book = [ContactEntry(id: "landline", name: "Sample Store", numbers: ["415-555-0123"])]
+        #expect(ContactSearch.suggestions(query: "070", in: book).isEmpty)
+    }
+
+    @Test("A number with a country code is found by the start it is dialled with")
+    func findsByTheStartWithACountryCode() throws {
+        let book = [ContactEntry(id: "mobile", name: "Morgan", numbers: ["+1 202 555 0108"])]
+        let found = try #require(ContactSearch.suggestions(query: "0705", in: book).first)
+        #expect(found.id == "mobile")
+    }
+
     @Test("One letter is not a search")
     func oneLetterIsNotEnough() {
         #expect(ContactSearch.suggestions(query: "a", in: contacts).isEmpty)
