@@ -139,6 +139,7 @@ enum Store {
             Device.self,
             MessageThread.self,
             Message.self,
+            MessageAttachment.self,
             PhoneNotification.self,
             NotificationApp.self,
             ClipboardEntry.self,

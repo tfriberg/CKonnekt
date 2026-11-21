@@ -1,5 +1,32 @@
 import Foundation
 
+/// One file attached to a message.
+///
+/// The phone sends a small preview with the message and keeps the full file
+/// in its message database. The part id asks for the full file later.
+public struct SmsAttachment: Sendable, Equatable {
+    /// The phone's id for the file part.
+    public let partId: Int64
+    /// The kind of file, such as `image/jpeg`.
+    public let mimeType: String
+    /// The small preview, encoded as base64.
+    public let encodedThumbnail: String?
+    /// The name the phone knows the file by.
+    public let uniqueIdentifier: String
+
+    public init(
+        partId: Int64 = -1,
+        mimeType: String = "",
+        encodedThumbnail: String? = nil,
+        uniqueIdentifier: String = ""
+    ) {
+        self.partId = partId
+        self.mimeType = mimeType
+        self.encodedThumbnail = encodedThumbnail
+        self.uniqueIdentifier = uniqueIdentifier
+    }
+}
+
 /// One text message, either on the phone or sent from the Mac.
 public struct SmsMessage: Sendable, Equatable {
     /// The phone's id for the message. A message the Mac sent before the
@@ -25,6 +52,8 @@ public struct SmsMessage: Sendable, Equatable {
     public let isRead: Bool
     /// The SIM the message came in on, for phones with two.
     public let subscriptionId: String
+    /// The files attached to the message.
+    public let attachments: [SmsAttachment]
 
     public init(
         id: String,
@@ -35,7 +64,8 @@ public struct SmsMessage: Sendable, Equatable {
         isOutgoing: Bool = false,
         deliveryState: String? = nil,
         isRead: Bool = true,
-        subscriptionId: String = ""
+        subscriptionId: String = "",
+        attachments: [SmsAttachment] = []
     ) {
         self.id = id
         self.threadId = threadId
@@ -46,6 +76,7 @@ public struct SmsMessage: Sendable, Equatable {
         self.deliveryState = deliveryState
         self.isRead = isRead
         self.subscriptionId = subscriptionId
+        self.attachments = attachments
     }
 
     /// Reads the messages out of a packet.
@@ -75,7 +106,8 @@ public struct SmsMessage: Sendable, Equatable {
                 isOutgoing: isOutgoing(fields),
                 deliveryState: deliveryState(fields),
                 isRead: isRead(fields),
-                subscriptionId: field(fields["sub_id"]) ?? field(fields["subscriptionId"]) ?? ""
+                subscriptionId: field(fields["sub_id"]) ?? field(fields["subscriptionId"]) ?? "",
+                attachments: attachments(fields)
             )
         }
     }
@@ -94,6 +126,27 @@ public struct SmsMessage: Sendable, Equatable {
             }
         }
         return ""
+    }
+
+    /// The files attached to a message.
+    ///
+    /// The phone names every part of an MMS and gives a small preview for
+    /// pictures and videos. The full file is fetched separately with the
+    /// part id.
+    private static func attachments(_ fields: [String: JSONValue]) -> [SmsAttachment] {
+        guard let list = fields["attachments"]?.arrayValue else { return [] }
+        return list.compactMap { value in
+            guard let fields = value.objectValue else { return nil }
+            let identifier = field(fields["unique_identifier"]) ?? ""
+            guard identifier.isEmpty == false else { return nil }
+            let partId = field(fields["part_id"]).flatMap(Int64.init) ?? -1
+            return SmsAttachment(
+                partId: partId,
+                mimeType: field(fields["mime_type"]) ?? "",
+                encodedThumbnail: field(fields["encoded_thumbnail"]),
+                uniqueIdentifier: identifier
+            )
+        }
     }
 
     /// Whether the message went out.

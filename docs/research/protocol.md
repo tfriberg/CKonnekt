@@ -426,6 +426,15 @@ Each entry in the `messages` array of `kdeconnect.sms.messages`: [V](https://git
 
 The packet itself carries `version: 2` and the `messages` array. [V](https://github.com/KDE/kdeconnect-android/blob/master/src/main/java/org/kde/kdeconnect/helpers/SMSHelper.kt)
 
+An MMS message can carry an `attachments` array. Each attachment has a
+`part_id`, a `mime_type`, a `unique_identifier`, and often an
+`encoded_thumbnail` with a small base64 preview. The full file stays in the
+phone's message database. The Mac asks for it with
+`kdeconnect.sms.request_attachment`, carrying the same `part_id` and
+`unique_identifier`; the phone answers with `kdeconnect.sms.attachment_file`,
+whose `filename` is the unique identifier and whose bytes arrive over the
+payload socket. [V](https://github.com/KDE/kdeconnect-android/blob/master/src/main/java/org/kde/kdeconnect/plugins/sms/SMSPlugin.kt) [V](https://github.com/KDE/kdeconnect-android/blob/master/src/main/java/org/kde/kdeconnect/plugins/sms/SmsMmsUtils.kt)
+
 `subscriptionId` exists in the message object, which is how a dual-SIM picker becomes possible if the phone reports it. [V]
 
 ### File transfer
@@ -456,7 +465,7 @@ Patterns: users love the native Mac feel and drop-a-file-on-the-menu-bar trick. 
 | Clipboard text | yes | yes | yes |
 | Clipboard image | yes, via `kdeconnect.clipboard.file`, but the Android app reads text only | yes | yes, as a shared file on Android |
 | SMS read and send | yes | yes | yes |
-| SMS attachments | yes | yes | later |
+| SMS attachments | yes | yes | yes, received |
 | Dual SIM picker | partial, `subscriptionId` present | yes | later |
 | Contacts | yes, vCards | yes | yes |
 | Call ring and missed alert | yes, notify only | yes, with accept and decline | yes, notify only |

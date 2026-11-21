@@ -1,3 +1,4 @@
+import AppKit
 import OsxConnectKit
 import SwiftData
 import SwiftUI
@@ -258,6 +259,7 @@ private struct MessageBubble: View {
     let message: Message
     let showsTime: Bool
     let showsInitials: Bool
+    @State private var imagePreview: MessageImagePreview?
 
     var body: some View {
         HStack(alignment: .bottom, spacing: Space.sm) {
@@ -267,8 +269,25 @@ private struct MessageBubble: View {
                 avatar
             }
             VStack(alignment: message.isOutgoing ? .trailing : .leading, spacing: Space.xs) {
-                Text(message.body)
-                    .textSelection(.enabled)
+                if message.attachments.isEmpty == false || message.body.isEmpty == false {
+                    VStack(alignment: .leading, spacing: Space.xs) {
+                        if message.attachments.isEmpty == false {
+                            VStack(spacing: Space.xs) {
+                                ForEach(message.attachments, id: \.uid) { attachment in
+                                    MessageAttachmentView(attachment: attachment) { image in
+                                        imagePreview = MessageImagePreview(
+                                            image: image,
+                                            name: attachment.filename
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        if message.body.isEmpty == false {
+                            Text(message.body)
+                                .textSelection(.enabled)
+                        }
+                    }
                     .padding(.horizontal, Space.md)
                     .padding(.vertical, Space.sm)
                     .foregroundStyle(message.isOutgoing ? Palette.onAccent : Color.primary)
@@ -276,7 +295,9 @@ private struct MessageBubble: View {
                         message.isOutgoing ? Palette.accent : Color(nsColor: .quaternaryLabelColor).opacity(0.35),
                         in: RoundedRectangle(cornerRadius: 12)
                     )
-                    .accessibilityLabel(message.isOutgoing ? "You said \(message.body)" : message.body)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityLabel(accessibilityLabel)
+                }
                 if showsTime || message.deliveryState == "sending" || message.deliveryState == "failed" {
                     caption
                 }
@@ -287,6 +308,24 @@ private struct MessageBubble: View {
                 Spacer(minLength: Space.xxl)
             }
         }
+        .sheet(item: $imagePreview) { preview in
+            MessageImageSheet(preview: preview)
+        }
+    }
+
+    /// What VoiceOver reads for the whole message.
+    private var accessibilityLabel: String {
+        var parts: [String] = []
+        if message.body.isEmpty == false {
+            parts.append(message.isOutgoing ? "You said \(message.body)" : message.body)
+        }
+        if message.attachments.contains(where: \.isImage) {
+            parts.append("Image attachment")
+        }
+        if message.attachments.contains(where: { $0.isImage == false }) {
+            parts.append("File attachment")
+        }
+        return parts.isEmpty ? "Message" : parts.joined(separator: ", ")
     }
 
     /// The line under a bubble: when it was sent, or that it is still going.
@@ -333,6 +372,73 @@ private struct MessageBubble: View {
         let name = message.thread?.title ?? ""
         let letters = name.split(separator: " ").prefix(2).compactMap(\.first)
         return letters.isEmpty ? "#" : String(letters).uppercased()
+    }
+}
+
+/// A picture attached to a message.
+///
+/// The phone sends a small preview with the message and the full picture
+/// follows when it is ready. The preview is shown right away.
+private struct MessageAttachmentView: View {
+    let attachment: MessageAttachment
+    let onOpen: (NSImage) -> Void
+
+    var body: some View {
+        if attachment.isImage,
+           let data = attachment.displayData,
+           let image = NSImage(data: data) {
+            Button {
+                onOpen(image)
+            } label: {
+                Image(nsImage: image)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(maxWidth: 260, maxHeight: 320)
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+            }
+            .buttonStyle(.plain)
+            .help("Open picture")
+            .accessibilityLabel(attachment.filename.isEmpty ? "Picture" : attachment.filename)
+        } else {
+            Label(
+                attachment.filename.isEmpty ? "Attachment" : attachment.filename,
+                systemImage: attachment.isImage ? "photo" : "paperclip"
+            )
+            .font(.subheadline)
+            .lineLimit(1)
+        }
+    }
+}
+
+/// The full picture, opened from a message.
+private struct MessageImagePreview: Identifiable {
+    let id = UUID()
+    let image: NSImage
+    let name: String
+}
+
+private struct MessageImageSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let preview: MessageImagePreview
+
+    var body: some View {
+        VStack(spacing: Space.md) {
+            HStack {
+                Text(preview.name.isEmpty ? "Picture" : preview.name)
+                    .font(.headline)
+                Spacer()
+                Button("Done") { dismiss() }
+                    .keyboardShortcut(.defaultAction)
+            }
+            Image(nsImage: preview.image)
+                .resizable()
+                .scaledToFit()
+                .frame(maxWidth: 900, maxHeight: 640)
+                .accessibilityLabel(preview.name.isEmpty ? "Picture" : preview.name)
+        }
+        .padding(Space.lg)
+        .frame(minWidth: 560, minHeight: 440)
+        .background(Color(nsColor: .windowBackgroundColor))
     }
 }
 

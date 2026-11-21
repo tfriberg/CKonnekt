@@ -12,6 +12,7 @@ OsxConnect. Every name the app puts on screen lives here. One word per idea.
 | Messages | SMS threads from the phone | SMS, Texts, Chat |
 | Conversation | One message thread with one address | thread, chat, session |
 | Message | One text inside a conversation | SMS, text, bubble |
+| Attachment | A picture or file sent with a message | media, image |
 | Send | Put a message on the phone | submit, post, deliver |
 | Reply | Answer a message or notification | respond, answer back |
 | Notification | An alert mirrored from the phone | alert, toast, banner |

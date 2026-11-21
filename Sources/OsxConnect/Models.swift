@@ -148,6 +148,9 @@ final class Message {
     var deliveryState: String = "sent"
     /// The phone's id for a message the Mac sent, once the phone echoed it.
     var phoneId: String = ""
+    /// The files attached to the message.
+    @Relationship(deleteRule: .cascade, inverse: \MessageAttachment.message)
+    var attachments: [MessageAttachment] = []
     /// The conversation the message belongs to.
     var thread: MessageThread?
     /// A stable id for links, sync, and the agent CLI.
@@ -158,6 +161,58 @@ final class Message {
         self.body = body
         self.date = date
         self.isOutgoing = isOutgoing
+    }
+}
+
+/// A file attached to a message.
+///
+/// The phone sends a small preview with the message and keeps the full file
+/// in its message database. The preview is enough to show the attachment at
+/// once; the full file is fetched when it is needed.
+@Model
+final class MessageAttachment {
+    /// The name the phone knows the file by.
+    var uniqueIdentifier: String
+    /// The phone's id for the file part.
+    var partId: Int64 = -1
+    /// The kind of file, such as `image/jpeg`.
+    var mimeType: String = ""
+    /// The name shown for the file.
+    var filename: String = ""
+    /// The small preview that came with the message.
+    var thumbnailData: Data? = nil
+    /// The full file, when the phone has sent it.
+    var data: Data? = nil
+    /// The message the file belongs to.
+    var message: Message?
+    /// A stable id for links, sync, and the agent CLI.
+    var uid: UUID = UUID()
+
+    init(
+        uniqueIdentifier: String,
+        partId: Int64 = -1,
+        mimeType: String = "",
+        filename: String = "",
+        thumbnailData: Data? = nil
+    ) {
+        self.uniqueIdentifier = uniqueIdentifier
+        self.partId = partId
+        self.mimeType = mimeType
+        self.filename = filename
+        self.thumbnailData = thumbnailData
+    }
+
+    /// True when the file is a picture.
+    var isImage: Bool {
+        if mimeType.lowercased().hasPrefix("image/") { return true }
+        let suffix = URL(fileURLWithPath: filename).pathExtension.lowercased()
+        return ["jpg", "jpeg", "png", "gif", "heic", "webp"].contains(suffix)
+    }
+
+    /// The picture to show: the full file when it is here, and the preview
+    /// until then.
+    var displayData: Data? {
+        data ?? thumbnailData
     }
 }
 
@@ -268,6 +323,11 @@ final class CallRecord {
     var contactName: String = ""
     /// How the call went: `ringing`, `answered`, `missed` or `ended`.
     var kind: String = "missed"
+    /// True while this is the call the phone is reporting now.
+    ///
+    /// The protocol has no call id. This lets the next event for the same
+    /// number update this row, while a later call gets a new one.
+    var isActive: Bool = false
     /// When the call started.
     var date: Date = Date.now
     /// A stable id for links, sync, and the agent CLI.
@@ -456,6 +516,8 @@ final class AppModel {
     @ObservationIgnored private var contactBook: [ContactEntry] = []
     /// True once the contacts have been read into memory.
     @ObservationIgnored private var contactBookLoaded = false
+    /// The attachments whose full file has already been asked for.
+    @ObservationIgnored private var requestedAttachmentIds = Set<UUID>()
 
     @ObservationIgnored private let certificateStore: CertificateStore
     /// Shows the phone's alerts in Notification Center.
@@ -1121,7 +1183,7 @@ final class AppModel {
             // made before the phone said anything gets its preview too.
             if thread.snippet.isEmpty || thread.lastMessageDate <= messageDate {
                 thread.lastMessageDate = messageDate
-                thread.snippet = SmsPreview.preview(incoming.body, lines: 1)
+                thread.snippet = SmsPreview.preview(messagePreview(incoming), lines: 1)
             }
 
             let existing = thread.messages.first {
@@ -1133,6 +1195,7 @@ final class AppModel {
                 existing.deliveryState = incoming.deliveryState ?? SmsDelivery.sent.rawValue
                 existing.phoneId = incoming.id
                 if incoming.isRead { existing.isRead = true }
+                mergeAttachments(incoming.attachments, into: existing)
                 continue
             }
 
@@ -1148,6 +1211,7 @@ final class AppModel {
             message.phoneId = incoming.id
             message.thread = thread
             context.insert(message)
+            mergeAttachments(incoming.attachments, into: message)
 
             if incoming.isOutgoing == false, incoming.isRead == false,
                openThreadId != thread.threadId {
@@ -1158,6 +1222,94 @@ final class AppModel {
         // One number is one row in the list, even when the phone knows it
         // by two ids.
         mergeDuplicateThreads()
+    }
+
+    /// What the conversation list shows for a message.
+    ///
+    /// A picture can arrive without any words, so the row says what the
+    /// message holds instead of showing an empty preview.
+    private func messagePreview(_ message: SmsMessage) -> String {
+        if message.body.isEmpty == false { return message.body }
+        let hasImage = message.attachments.contains { attachment in
+            if attachment.mimeType.lowercased().hasPrefix("image/") { return true }
+            let suffix = URL(fileURLWithPath: attachment.uniqueIdentifier).pathExtension.lowercased()
+            return ["jpg", "jpeg", "png", "gif", "heic", "webp"].contains(suffix)
+        }
+        if hasImage { return "Image" }
+        if message.attachments.isEmpty == false { return "Attachment" }
+        return ""
+    }
+
+    /// Puts the files attached to a phone message in the store.
+    ///
+    /// The preview comes with the message. The full file is asked for
+    /// separately, because it is still in the phone's message database.
+    private func mergeAttachments(_ incoming: [SmsAttachment], into message: Message) {
+        guard incoming.isEmpty == false else { return }
+        let context = container.mainContext
+
+        for descriptor in incoming {
+            let identifier = descriptor.uniqueIdentifier
+            guard identifier.isEmpty == false else { continue }
+            let thumbnail = descriptor.encodedThumbnail.flatMap {
+                Data(base64Encoded: $0, options: .ignoreUnknownCharacters)
+            }
+            let attachment: MessageAttachment
+            if let existing = message.attachments.first(where: {
+                $0.uniqueIdentifier == identifier
+            }) {
+                attachment = existing
+                attachment.partId = descriptor.partId
+                if descriptor.mimeType.isEmpty == false { attachment.mimeType = descriptor.mimeType }
+                if existing.filename.isEmpty { attachment.filename = identifier }
+                if existing.thumbnailData == nil, thumbnail != nil {
+                    attachment.thumbnailData = thumbnail
+                }
+            } else {
+                attachment = MessageAttachment(
+                    uniqueIdentifier: identifier,
+                    partId: descriptor.partId,
+                    mimeType: descriptor.mimeType,
+                    filename: identifier,
+                    thumbnailData: thumbnail
+                )
+                attachment.message = message
+                context.insert(attachment)
+            }
+            requestFullAttachment(attachment)
+        }
+    }
+
+    /// Asks the phone for the full picture attached to a message.
+    private func requestFullAttachment(_ attachment: MessageAttachment) {
+        guard attachment.isImage else { return }
+        guard attachment.data == nil else { return }
+        guard attachment.partId >= 0 else { return }
+        guard requestedAttachmentIds.contains(attachment.uid) == false else { return }
+        guard let device = pairedDevice else { return }
+
+        let packet = SmsRequests.attachment(
+            partId: attachment.partId,
+            uniqueIdentifier: attachment.uniqueIdentifier
+        )
+        let outcome = manager.send(packet, to: device.id)
+        if outcome.isSent {
+            requestedAttachmentIds.insert(attachment.uid)
+        }
+    }
+
+    /// Puts the full picture the phone sent into its attachment.
+    func applySmsAttachment(uniqueIdentifier: String, data: Data) {
+        guard uniqueIdentifier.isEmpty == false, data.isEmpty == false else { return }
+        let context = container.mainContext
+        let stored = (try? context.fetch(FetchDescriptor<MessageAttachment>())) ?? []
+        guard let attachment = stored.first(where: {
+            $0.data == nil
+                && ($0.uniqueIdentifier == uniqueIdentifier || $0.filename == uniqueIdentifier)
+        }) else { return }
+        attachment.data = data
+        try? context.save()
+        requestedAttachmentIds.remove(attachment.uid)
     }
 
     /// The bubble the Mac drew for a message that is on its way to the phone.
@@ -1376,6 +1528,8 @@ final class AppModel {
             finishTransfer(transferId: transferId, ok: ok, message: message)
         case .clipboardImage(_, let filename, let data):
             applyClipboardImage(data, name: filename)
+        case .smsAttachment(_, let uniqueIdentifier, let data):
+            applySmsAttachment(uniqueIdentifier: uniqueIdentifier, data: data)
         }
     }
 
@@ -1613,15 +1767,17 @@ final class AppModel {
         let name = call.contactName.isEmpty ? contactName(for: number) : call.contactName
 
         // The call that is going on with this number, if there is one.
-        let open = stored.first {
-            $0.number == number && ($0.kind == "ringing" || $0.kind == "answered")
+        let active = stored.first {
+            $0.number == number && $0.isActive
         }
 
         if call.isCancelled {
             // The call is over. A call that was ringing and was never
-            // answered was missed; the phone says so itself, a moment later.
-            guard let open else { return }
-            if open.kind == "ringing" { open.kind = "ended" }
+            // answered is over for now; the phone says it was missed a
+            // moment later.
+            guard let active else { return }
+            active.isActive = false
+            if active.kind == "ringing" { active.kind = "ended" }
             try? context.save()
             return
         }
@@ -1629,17 +1785,26 @@ final class AppModel {
         let record: CallRecord
         switch call.event {
         case .ringing:
-            record = open ?? makeCall(number: number, name: name, kind: "ringing")
-            record.kind = "ringing"
+            // A new ring is always a new call. If the end of an older call
+            // was lost, the old row is retired here instead of being reused.
+            if let active { active.isActive = false }
+            record = makeCall(number: number, name: name, kind: "ringing")
         case .talking:
-            record = open ?? makeCall(number: number, name: name, kind: "answered")
+            record = active ?? makeCall(number: number, name: name, kind: "answered")
             record.kind = "answered"
         case .missedCall:
-            record = open ?? makeCall(number: number, name: name, kind: "missed")
+            // The phone sends the end of a ringing call first, and then the
+            // missed-call event. Both belong to the same row.
+            let ended = stored
+                .filter { $0.number == number && $0.kind == "ended" }
+                .sorted { $0.date > $1.date }
+                .first
+            record = active ?? ended ?? makeCall(number: number, name: name, kind: "missed")
             record.kind = "missed"
         case nil:
             return
         }
+        record.isActive = call.event == .ringing || call.event == .talking
         if name.isEmpty == false { record.contactName = name }
         try? context.save()
     }
@@ -1826,6 +1991,8 @@ final class AppModel {
                 SmsMessage.parse(packet),
                 threadId: packet.string("thread_id") ?? packet.string("threadId") ?? ""
             )
+        case NetworkPacket.PacketType.smsAttachmentFile.rawValue:
+            manager.receiveSmsAttachment(packet: packet, from: deviceId)
         default:
             // The other plugins pick their packets up in their own story.
             break

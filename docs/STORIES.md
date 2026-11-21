@@ -213,11 +213,18 @@ Acceptance:
   avatar appears only on the first of a group.
 - [unit] A message body is truncated to three lines in the list preview and
   full in the thread.
+- [unit] A picture attached to a message keeps its part id, kind, name and
+  preview.
+- [self] The full picture is asked for with `kdeconnect.sms.request_attachment`
+  and is put back in the message when the phone sends it.
+- [snap] A picture shows in its message bubble and opens at a larger size.
 - [manual] Scrolling a long thread stays smooth with 500 messages.
 Status: done, and tested against the real phone: 57 threads with 87 messages
 show on the Messages page, with the right snippets, dates and unread dots.
 Which way a message went is read from the phone's `type` field, the Android
-message type. The 500-message scroll was not measured.
+message type. Pictures now show with their phone-provided preview first and
+are replaced by the full file when it arrives. The 500-message scroll was not
+measured.
 
 ### S-008 Send a text
 As the user, I type and send from the Mac.
@@ -632,6 +639,7 @@ Acceptance:
   ringing call in the history, and one with `event: talking` makes it
   answered.
 - [self] A call that rang and was never answered ends up as a missed call.
+- [self] A later call with the same number gets its own row in the history.
 - [snap] The Calls page lists the calls newest first, with the name or the
   number, how the call went and how long ago it was.
 - [snap] The empty page says that the phone reports calls as they happen,
@@ -644,7 +652,8 @@ phone has no calls. The page is built and its snapshots are reviewed in
 light and dark. The phone's Telephony plugin has to be on for it to report
 anything at all, and it has to have the Phone and Call log permissions, or
 it never starts at all. The history therefore fills only as calls happen
-while the app is running.
+while the app is running. Each call gets its own row, even when the same
+number calls again.
 
 ---
 

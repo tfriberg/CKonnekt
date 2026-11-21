@@ -34,6 +34,51 @@ struct SmsMessagesTests {
         #expect(message.date?.timeIntervalSince1970 == 1_700_000_000)
     }
 
+    @Test("An image attached to a message is read")
+    func parsesAttachments() throws {
+        let packet = messagePacket([
+            "_id": .number(12),
+            "thread_id": .number(42),
+            "body": .string("Look at this"),
+            "attachments": .array([
+                .object([
+                    "part_id": .number(77),
+                    "mime_type": .string("image/jpeg"),
+                    "encoded_thumbnail": .string("aW1hZ2U="),
+                    "unique_identifier": .string("photo.jpg"),
+                ]),
+            ]),
+        ])
+        let message = try #require(SmsMessage.parse(packet).first)
+        let attachment = try #require(message.attachments.first)
+        #expect(message.attachments.count == 1)
+        #expect(attachment.partId == 77)
+        #expect(attachment.mimeType == "image/jpeg")
+        #expect(attachment.encodedThumbnail == "aW1hZ2U=")
+        #expect(attachment.uniqueIdentifier == "photo.jpg")
+    }
+
+    @Test("A picture can be the whole message")
+    func parsesImageOnlyMessage() throws {
+        let packet = messagePacket([
+            "_id": .number(13),
+            "thread_id": .number(42),
+            "body": .string(""),
+            "attachments": .array([
+                .object([
+                    "part_id": .number(78),
+                    "mime_type": .string("image/png"),
+                    "encoded_thumbnail": .string("aW1hZ2U="),
+                    "unique_identifier": .string("photo.png"),
+                ]),
+            ]),
+        ])
+        let message = try #require(SmsMessage.parse(packet).first)
+        #expect(message.body.isEmpty)
+        #expect(message.attachments.count == 1)
+        #expect(message.attachments.first?.uniqueIdentifier == "photo.png")
+    }
+
     @Test("The phone says which way a message went with its type")
     func typeSaysTheDirection() {
         let inbox = messagePacket(["body": .string("No"), "type": .number(1)])
@@ -140,6 +185,16 @@ struct SmsRequestsTests {
     func sendPacketWithSim() {
         let packet = SmsRequests.send(address: "+1 202 555 0100", body: "Hello", subscriptionId: "3")
         #expect(packet["subID"] == .number(3))
+    }
+
+    @Test("An attached image is asked for by its part id")
+    func attachmentRequest() {
+        let packet = SmsRequests.attachment(partId: 77, uniqueIdentifier: "photo.jpg")
+        #expect(packet.type == NetworkPacket.PacketType.smsRequestAttachment.rawValue)
+        #expect(packet["part_id"] == .number(77))
+        #expect(packet["unique_identifier"] == .string("photo.jpg"))
+        #expect(NetworkPacket.outgoingCapabilities.contains(NetworkPacket.PacketType.smsRequestAttachment.rawValue))
+        #expect(NetworkPacket.incomingCapabilities.contains(NetworkPacket.PacketType.smsAttachmentFile.rawValue))
     }
 
     @Test("An empty message is not sent")

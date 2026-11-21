@@ -122,6 +122,27 @@ enum SeedData {
             message.thread = anna
             context.insert(message)
         }
+        // A picture with a message, so the conversation shows what an image
+        // from the phone looks like.
+        let pictureMessage = Message(
+            messageId: "m6",
+            body: "Look at this",
+            date: Date(timeIntervalSinceNow: -170),
+            isOutgoing: false
+        )
+        pictureMessage.thread = anna
+        context.insert(pictureMessage)
+        if let picture = samplePicture() {
+            let attachment = MessageAttachment(
+                uniqueIdentifier: "sample-photo.jpg",
+                partId: 1,
+                mimeType: "image/jpeg",
+                filename: "sample-photo.jpg",
+                thumbnailData: picture
+            )
+            attachment.message = pictureMessage
+            context.insert(attachment)
+        }
         // A text that never reached the phone, so the state is there to see.
         let lost = Message(
             messageId: "m5",
@@ -273,6 +294,10 @@ enum SeedData {
         let missed = CallRecord(number: "+1 202 555 0100", contactName: "Alex Sample", kind: "missed")
         missed.date = Date(timeIntervalSinceNow: -5_400)
         context.insert(missed)
+
+        let answeredAgain = CallRecord(number: "+1 202 555 0100", contactName: "Alex Sample", kind: "answered")
+        answeredAgain.date = Date(timeIntervalSinceNow: -7_200)
+        context.insert(answeredAgain)
 
         let answered = CallRecord(number: "+1 202 555 0101", contactName: "Jordan Sample", kind: "answered")
         answered.date = Date(timeIntervalSinceNow: -86_400)

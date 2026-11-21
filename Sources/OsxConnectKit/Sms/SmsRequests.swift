@@ -47,6 +47,17 @@ public enum SmsRequests {
         return packet
     }
 
+    /// Asks the phone for the full file attached to a message.
+    ///
+    /// The phone sends a small preview with the message. The full file stays
+    /// in the phone's message database and is named by its part id.
+    public static func attachment(partId: Int64, uniqueIdentifier: String) -> NetworkPacket {
+        var packet = NetworkPacket(type: .smsRequestAttachment)
+        packet["part_id"] = .number(Double(partId))
+        packet["unique_identifier"] = .string(uniqueIdentifier)
+        return packet
+    }
+
     /// The thread id the way the phone expects it.
     ///
     /// Android groups threads by a number, and a number sent as a string is

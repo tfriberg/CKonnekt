@@ -115,6 +115,8 @@ public final class ConnectionManager: @unchecked Sendable {
         case transferFinished(deviceId: String, transferId: String, ok: Bool, message: String)
         /// An image came from the phone's clipboard.
         case clipboardImage(deviceId: String, filename: String, data: Data)
+        /// A full file attached to a message came from the phone.
+        case smsAttachment(deviceId: String, uniqueIdentifier: String, data: Data)
     }
 
     /// One phone, and the work around it.
@@ -605,6 +607,55 @@ public final class ConnectionManager: @unchecked Sendable {
                 ))
             } catch {
                 DebugLog.write("[OsxConnect] the clipboard image did not arrive: \(error)")
+            }
+        }
+    }
+
+    /// Takes the full file attached to a message.
+    ///
+    /// The phone sends the routing information in the packet. The bytes
+    /// travel over a second TLS socket, the same way a shared file does.
+    public func receiveSmsAttachment(packet: NetworkPacket, from deviceId: String) {
+        Task { [weak self] in
+            guard let self else { return }
+            do {
+                guard let port = packet.payloadTransferInfo?["port"]?.numberValue.map({ UInt16($0) }),
+                      let size = packet.payloadSize
+                else {
+                    throw LinkError.transport("The phone did not say where the attachment is.")
+                }
+                let identifier = packet.string("filename") ?? ""
+                let host = self.lock.withLock { self.peers[deviceId]?.device.host } ?? ""
+                guard host.isEmpty == false else {
+                    throw LinkError.transport("The phone's address is not known.")
+                }
+                guard let tls = self.lock.withLock({ self.tlsContext }) else {
+                    throw LinkError.transport("The link is not ready.")
+                }
+                let pinned = self.certificateStore.pinnedCertificate(for: deviceId)
+                let folder = FileManager.default.temporaryDirectory
+                    .appending(path: "OsxConnect", directoryHint: .isDirectory)
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                let file = folder.appending(path: ".sms-attachment-\(UUID().uuidString).payload")
+                try await PayloadTransfer.receive(
+                    from: host,
+                    port: port,
+                    size: size,
+                    deviceId: deviceId,
+                    tls: tls,
+                    pinnedCertificate: pinned,
+                    group: self.group,
+                    to: file
+                ) { _ in }
+                let data = try Data(contentsOf: file)
+                try? FileManager.default.removeItem(at: file)
+                self.onEvent(.smsAttachment(
+                    deviceId: deviceId,
+                    uniqueIdentifier: identifier,
+                    data: data
+                ))
+            } catch {
+                DebugLog.write("[OsxConnect] the message attachment did not arrive: \(error)")
             }
         }
     }

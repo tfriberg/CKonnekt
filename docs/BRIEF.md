@@ -26,6 +26,7 @@ is, and replaces only the Mac side.
   charging, last seen
 - **Thread**: id, address, contact name, messages, unread count
 - **Message**: id, thread id, body, date, direction, read state, subscription id
+- **MessageAttachment**: part id, kind, filename, preview, full file
 - **Notification**: id, app name, title, text, timestamp, actions, reply id
 - **ClipboardEntry**: content, kind (text or image), timestamp, source
 - **Transfer**: id, direction, filename, bytes sent and received, state

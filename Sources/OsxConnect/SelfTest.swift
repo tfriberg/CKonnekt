@@ -437,6 +437,38 @@ enum SelfTest {
         check("the number is in the request",
               request["addresses"] == .array([.object(["address": .string("+1 202 555 0100")])]))
 
+        // A picture attached to a message is kept with the message.
+        let preview = Data([0x89, 0x50, 0x4E, 0x47]).base64EncodedString()
+        let pictureMessage = NetworkPacket(type: .smsMessages, body: [
+            "version": .number(2),
+            "messages": .array([
+                .object([
+                    "_id": .number(4),
+                    "thread_id": .number(42),
+                    "addresses": .array([.object(["address": .string("+1 202 555 0100")])]),
+                    "body": .string("Look at this"),
+                    "date": .number(Date.now.timeIntervalSince1970 * 1000),
+                    "type": .number(1),
+                    "read": .number(1),
+                    "attachments": .array([
+                        .object([
+                            "part_id": .number(77),
+                            "mime_type": .string("image/png"),
+                            "encoded_thumbnail": .string(preview),
+                            "unique_identifier": .string("photo.png"),
+                        ]),
+                    ]),
+                ]),
+            ]),
+        ])
+        model.merge(SmsMessage.parse(pictureMessage))
+        let attachments = (try? context.fetch(FetchDescriptor<MessageAttachment>())) ?? []
+        let attachment = attachments.first { $0.uniqueIdentifier == "photo.png" }
+        check("the picture is attached to the message", attachment != nil)
+        check("the picture keeps its preview", attachment?.thumbnailData?.isEmpty == false)
+        model.applySmsAttachment(uniqueIdentifier: "photo.png", data: Data([1, 2, 3, 4]))
+        check("the full picture can be put in the message", attachment?.data?.count == 4)
+
         // The test leaves the store as it found it.
         context.delete(anna)
         try? context.save()
@@ -528,6 +560,16 @@ enum SelfTest {
         model.record(call: PhoneCall(event: .ringing, phoneNumber: number, isCancelled: true))
         check("a call that was answered stays answered", model.callHistory().first?.kind == "answered")
 
+        // A later call with the same number is a new call, not an update of
+        // the old one.
+        model.record(call: PhoneCall(event: .ringing, phoneNumber: number, contactName: "Alex"))
+        model.record(call: PhoneCall(event: .talking, phoneNumber: number, contactName: "Alex"))
+        model.record(call: PhoneCall(event: .ringing, phoneNumber: number, isCancelled: true))
+        let answeredCalls = model.callHistory().filter { $0.number == number }
+        check("each answered call has its own row", answeredCalls.count == 2)
+        check("both answered calls are in the history",
+              answeredCalls.allSatisfy { $0.kind == "answered" })
+
         // A call that rang and was never answered was missed.
         let other = "+1 202 555 0101"
         model.record(call: PhoneCall(event: .ringing, phoneNumber: other))
@@ -537,6 +579,8 @@ enum SelfTest {
         model.record(call: PhoneCall(event: .missedCall, phoneNumber: other))
         check("a call that was missed says so",
               model.callHistory().first { $0.number == other }?.kind == "missed")
+        check("a missed call has one row",
+              model.callHistory().filter { $0.number == other }.count == 1)
 
         // The test leaves the store as it found it.
         for call in model.callHistory() { context.delete(call) }

@@ -30,6 +30,7 @@ public struct NetworkPacket: Sendable, Equatable {
         case smsRequest = "kdeconnect.sms.request"
         case smsRequestConversations = "kdeconnect.sms.request_conversations"
         case smsRequestConversation = "kdeconnect.sms.request_conversation"
+        case smsRequestAttachment = "kdeconnect.sms.request_attachment"
         case smsAttachmentFile = "kdeconnect.sms.attachment_file"
 
         case shareRequest = "kdeconnect.share.request"
@@ -86,6 +87,7 @@ public struct NetworkPacket: Sendable, Equatable {
         PacketType.smsRequest.rawValue,
         PacketType.smsRequestConversations.rawValue,
         PacketType.smsRequestConversation.rawValue,
+        PacketType.smsRequestAttachment.rawValue,
         PacketType.smsAttachmentFile.rawValue,
         PacketType.shareRequest.rawValue,
         PacketType.telephonyRequestMute.rawValue,
