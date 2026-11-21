@@ -37,7 +37,7 @@ OsxConnect. Every name the app puts on screen lives here. One word per idea.
 | --- | --- | --- |
 | Find Phone | Search for a phone to pair with | Discover, Scan, Add Device |
 | Open OsxConnect | Bring the main window forward | Show, Launch, Reveal |
-| Send Clipboard Now | Send the current clipboard to the phone at once | Push Clipboard, Sync Now |
+| Send Clipboard to Phone | Send the current clipboard to the phone at once | Push Clipboard, Sync Now |
 | Mark as Read | Clear a notification's unread state | Read, Acknowledge |
 | Dismiss | Clear a notification without acting on it | Clear, Remove, Close |
 | Delete | Erase something that cannot be brought back | Remove, Erase |

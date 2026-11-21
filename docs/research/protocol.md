@@ -284,6 +284,27 @@ worth sending, because a phone that does accept it gets the picture, and a
 phone that does not gets the picture as a shared file, which it can open and
 pass on.
 
+### Who asks for the clipboard
+
+- `kdeconnect.clipboard.connect` carries `send` in the desktop client: the
+  field says "send me your clipboard". The desktop client sends it when the
+  user turns clipboard sharing on, and answers it with its own clipboard when
+  the other side asks. [V](https://github.com/KDE/kdeconnect-kde/blob/master/core/plugins/clipboard/clipboardplugin.cpp)
+- **The Android app ignores `send`.** It reads `timestamp` and `content` from
+  the connect packet, and sets its clipboard when the packet carries content.
+  It never asks the other side for its clipboard. [V](https://github.com/KDE/kdeconnect-android/blob/master/src/main/java/org/kde/kdeconnect/plugins/clipboard/ClipboardPlugin.kt)
+- The Android app pushes its clipboard when its clipboard plugin is made, and
+  when the user taps "Send clipboard" in the plugin page. On Android 10 and
+  later it cannot watch the clipboard by itself, so that button is the way the
+  phone's clipboard goes to the computer. [V](https://github.com/KDE/kdeconnect-android/blob/master/src/main/java/org/kde/kdeconnect/plugins/clipboard/ClipboardPlugin.kt)
+- The Android app writes what it receives to the system clipboard, so the
+  computer's text can be pasted there. It says nothing about it: no toast,
+  no notification. [V](https://github.com/KDE/kdeconnect-android/blob/master/src/main/java/org/kde/kdeconnect/plugins/clipboard/ClipboardListener.kt)
+
+So the explicit paste on the phone is driven from the computer: the user
+sends, and the phone holds the text on its clipboard until it is pasted. A
+phone that asks with `send` turned on is answered at once.
+
 ### The phone's file server
 
 - The Mac asks with `kdeconnect.sftp.request` and `startBrowsing: true`. The

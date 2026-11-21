@@ -38,7 +38,7 @@ Works offline on the local network. No accounts, no cloud, no server.
 
 ## System hooks
 
-Menu bar item with a drag-and-drop file target and a "Send Clipboard Now"
+Menu bar item with a drag-and-drop file target and a "Send Clipboard to Phone"
 action. Local Network permission. Notification permission. Finder Services
 ("Send to phone") in a later milestone. URL scheme `osxconnect` in a later
 milestone.

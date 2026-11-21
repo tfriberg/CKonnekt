@@ -24,7 +24,7 @@ Seven pages, one level deep. No folders, no tabs inside a page.
 | Messages | What did my conversations say |
 | Calls | Who called, and when |
 | Notifications | What did my phone want to tell me |
-| Clipboard | What did I copy |
+| Clipboard | What did I copy, and what do I want on my phone |
 | Files | What is moving, and what moved |
 | Contacts | Who is in my phone book |
 
@@ -39,7 +39,7 @@ first and the record of what happened next.
 | Find Phone | Phone menu, Dashboard empty state | Command-F |
 | Ring Phone | Phone menu, phone card | |
 | Open OsxConnect | Menu Bar Item | |
-| Send Clipboard Now | Menu Bar Item | |
+| Send Clipboard to Phone | Menu Bar Item, Clipboard page | |
 | Show Sidebar | View menu | Command-Control-S |
 | Settings | OsxConnect menu | Command-, |
 

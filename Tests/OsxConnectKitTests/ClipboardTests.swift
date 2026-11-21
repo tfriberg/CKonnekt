@@ -49,6 +49,13 @@ struct ClipboardPacketsTests {
         #expect(packet["send"] == .bool(true))
     }
 
+    @Test("A connect packet with send turned on asks for the clipboard")
+    func asksForClipboard() {
+        #expect(ClipboardPackets.asksForClipboard(in: ClipboardPackets.connect(send: true)))
+        #expect(ClipboardPackets.asksForClipboard(in: ClipboardPackets.connect(send: false)) == false)
+        #expect(ClipboardPackets.asksForClipboard(in: ClipboardPackets.text("See you at seven")) == false)
+    }
+
     @Test("An empty clipboard is not worth sending")
     func emptyClipboard() {
         #expect(ClipboardPackets.text(in: ClipboardPackets.text("")) == nil)

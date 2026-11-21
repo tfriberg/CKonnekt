@@ -497,23 +497,45 @@ enum SelfTest {
               clips.first?.content == "https://example.org/tickets/4821")
         check("the history says where it came from", clips.first?.source == "phone")
 
-        // The app's own write is not sent back to the phone.
+        // The app's own write is not a new copy, and not sent back.
         let before = clips.count
-        model.checkClipboard()
+        model.recordClipboardChange()
         let after = (try? context.fetch(FetchDescriptor<ClipboardEntry>())) ?? []
-        check("the app's own write is not sent back", after.count == before)
+        check("the app's own write is not a new copy", after.count == before)
+        check("the phone's text is not sent back to the phone", model.lastClipboardSent == nil)
 
-        // Text copied here goes to the phone and into the history.
-        model.copyToPhone("See you at seven")
+        // A copy on the Mac is kept in the history, and goes nowhere else.
+        pasteboard.clearContents()
+        pasteboard.setString("See you at seven", forType: .string)
+        model.recordClipboardChange()
         let copied = (try? context.fetch(FetchDescriptor<ClipboardEntry>())) ?? []
         check("copied text is in the history", copied.contains { $0.content == "See you at seven" })
         check("the history keeps the newest twenty", copied.count <= 20)
+        check("a copy on the Mac is not sent to the phone", model.lastClipboardSent == nil)
+        check("the page can show what is on the clipboard",
+              model.clipboardNow.text == "See you at seven")
+
+        // The clipboard goes to the phone when the user asks for it.
+        check("the clipboard goes to the phone when the user asks",
+              model.sendClipboardNow())
+        check("the phone gets what is on the clipboard",
+              model.lastClipboardSent == "See you at seven")
+        check("the user is told that it went", model.clipboardNotice != nil)
+
+        // The phone can ask for the clipboard, and gets it.
+        pasteboard.clearContents()
+        pasteboard.setString("Paste this", forType: .string)
+        model.answerClipboardRequest()
+        check("a phone that asks for the clipboard gets it",
+              model.lastClipboardSent == "Paste this")
 
         // Put the clipboard back, and take the test entries out of the store.
         pasteboard.clearContents()
         if let saved { pasteboard.setString(saved, forType: .string) }
         for entry in (try? context.fetch(FetchDescriptor<ClipboardEntry>())) ?? []
-        where entry.content == "https://example.org/tickets/4821" || entry.content == "See you at seven" {
+        where entry.content == "https://example.org/tickets/4821"
+            || entry.content == "See you at seven"
+            || entry.content == "Paste this" {
             context.delete(entry)
         }
         try? context.save()

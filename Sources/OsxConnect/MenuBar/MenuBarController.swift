@@ -83,11 +83,11 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         }
         menu.addItem(.separator())
 
-        let send = NSMenuItem(title: "Send Clipboard Now", action: #selector(sendClipboard), keyEquivalent: "")
+        let send = NSMenuItem(title: "Send Clipboard to Phone", action: #selector(sendClipboard), keyEquivalent: "")
         send.target = self
         send.isEnabled = snapshot.canSendClipboard
         send.toolTip = snapshot.canSendClipboard
-            ? "Send what is on the Mac clipboard"
+            ? "Send what is on the Mac clipboard, so you can paste it on your phone"
             : "The clipboard is empty"
         menu.addItem(send)
 

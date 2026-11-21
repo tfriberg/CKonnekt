@@ -660,12 +660,18 @@ final class AppModel {
         started = false
     }
 
-    /// Checks the Mac clipboard twice a second, the way the phone does.
+    /// Watches the Mac clipboard twice a second, so the page can show what is
+    /// on it.
+    ///
+    /// The watch only watches. Nothing goes to the phone from here: the
+    /// clipboard is sent when the user asks for it, so a password or a
+    /// picture that is copied by accident never leaves the Mac.
     private func startClipboardWatch() {
         guard clipboardTimer == nil else { return }
         lastChangeCount = pasteboard.changeCount
+        clipboardNow = ClipboardNow.read(pasteboard)
         clipboardTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
-            Task { @MainActor in self?.checkClipboard() }
+            Task { @MainActor in self?.recordClipboardChange() }
         }
     }
 
@@ -688,6 +694,14 @@ final class AppModel {
         filePlaces = places
         fileBrowserPath = path
         fileBrowserEntries = entries
+    }
+
+    /// Puts something on the Mac clipboard, without a copy on the pasteboard.
+    ///
+    /// The sample data uses this, so the Clipboard page can be looked at
+    /// without changing what the user has copied.
+    func showSampleClipboard(_ now: ClipboardNow) {
+        clipboardNow = now
     }
 
     /// The phone the dashboard shows: the paired one, or the first we know.
@@ -762,23 +776,61 @@ final class AppModel {
 
     // MARK: - Clipboard
 
+    /// What is on the Mac clipboard right now.
+    ///
+    /// The Clipboard page shows it, so the user can see what is waiting to
+    /// be pasted on the phone before sending it.
+    private(set) var clipboardNow = ClipboardNow()
+    /// What the user is told after the clipboard went to the phone.
+    var clipboardNotice: String?
+    /// The last text that went to the phone, so the self-test can tell what
+    /// was sent and what was not.
+    private(set) var lastClipboardSent: String?
+    /// The last text the phone sent, so it is not sent straight back.
+    private var lastTextFromPhone = ""
+
     /// Sends what is on the Mac clipboard now, when there is text or an image.
     ///
-    /// The menu bar calls this. It returns false when there is nothing to
-    /// send, so the action can say why.
+    /// The menu bar calls this, and so does the Clipboard page. It returns
+    /// false when there is nothing to send, so the action can say why.
     @discardableResult
     func sendClipboardNow() -> Bool {
         if let text = pasteboard.string(forType: .string), text.isEmpty == false {
-            copyToPhone(text)
-            return true
+            return sendClipboardText(text)
         }
         return sendClipboardImage()
+    }
+
+    /// Sends one entry of the clipboard history to the phone.
+    ///
+    /// The entry does not have to be on the Mac clipboard right now: it can
+    /// be something that was copied an hour ago.
+    @discardableResult
+    func sendClipboardEntry(_ entry: ClipboardEntry) -> Bool {
+        if entry.kind == "image", let data = entry.imageData {
+            return sendImageToPhone(data, filename: entry.content)
+        }
+        return sendClipboardText(entry.content)
     }
 
     /// True when the Mac clipboard has text or an image to send.
     var canSendClipboard: Bool {
         if let text = pasteboard.string(forType: .string), text.isEmpty == false { return true }
         return ClipboardImage.hasImage(pasteboard)
+    }
+
+    /// Sends text to the phone.
+    ///
+    /// This is the one way the Mac clipboard goes to the phone, so it is
+    /// only called when the user asks for it.
+    @discardableResult
+    private func sendClipboardText(_ text: String) -> Bool {
+        guard text.isEmpty == false else { return false }
+        guard let device = pairedDevice else { return false }
+        manager.send(ClipboardPackets.text(text), to: device.id)
+        lastClipboardSent = text
+        clipboardNotice = "Sent to \(device.name). Paste it on your phone."
+        return true
     }
 
     /// Sends the image on the Mac clipboard to the phone.
@@ -790,15 +842,19 @@ final class AppModel {
     @discardableResult
     func sendClipboardImage() -> Bool {
         guard let data = ClipboardImage.pngData(from: pasteboard) else { return false }
-        guard let device = pairedDevice else { return false }
-        let filename = ClipboardImage.filename()
-        keepClipboard(ClipboardEntry(kind: "image", content: filename, source: "mac", imageData: data))
+        return sendImageToPhone(data, filename: ClipboardImage.filename())
+    }
 
+    /// Sends a picture to the phone.
+    @discardableResult
+    private func sendImageToPhone(_ data: Data, filename: String) -> Bool {
+        guard let device = pairedDevice else { return false }
         if manager.accepts(NetworkPacket.PacketType.clipboardFile.rawValue, from: device.id) {
             manager.sendClipboardFile(data: data, filename: filename, to: device.id)
         } else {
             shareImageFile(data: data, filename: filename)
         }
+        clipboardNotice = "Sent to \(device.name). Open it on your phone."
         return true
     }
 
@@ -822,11 +878,14 @@ final class AppModel {
         pasteboard.setData(data, forType: .png)
         clipboardSync.rememberWrite(changeCount: pasteboard.changeCount)
         lastChangeCount = pasteboard.changeCount
+        clipboardNow = ClipboardNow(text: "", image: data)
         keepClipboard(ClipboardEntry(kind: "image", content: name, source: "phone", imageData: data))
     }
 
-    /// Puts text from the phone on the Mac clipboard, without echoing it
-    /// back to the phone.
+    /// Puts text from the phone on the Mac clipboard.
+    ///
+    /// The text is not sent back to the phone, and it is remembered so the
+    /// phone is not sent its own words when it asks for the Mac clipboard.
     ///
     /// This is not private, because the self-test feeds it the phone's
     /// clipboard packet.
@@ -836,15 +895,9 @@ final class AppModel {
         pasteboard.setString(phone, forType: .string)
         clipboardSync.rememberWrite(changeCount: pasteboard.changeCount)
         lastChangeCount = pasteboard.changeCount
+        lastTextFromPhone = phone
+        clipboardNow = ClipboardNow(text: phone, image: nil)
         keepClipboard(ClipboardEntry(kind: "text", content: phone, source: "phone"))
-    }
-
-    /// Sends text to the phone and keeps it in the list.
-    func copyToPhone(_ text: String) {
-        guard text.isEmpty == false else { return }
-        keepClipboard(ClipboardEntry(kind: "text", content: text, source: "mac"))
-        guard let device = pairedDevice else { return }
-        manager.send(ClipboardPackets.text(text), to: device.id)
     }
 
     /// Puts a phone number on the Mac clipboard.
@@ -871,14 +924,16 @@ final class AppModel {
 
     /// Puts an entry back on the Mac clipboard.
     ///
-    /// The write is remembered, so the watcher does not send it to the phone
-    /// again.
+    /// The write is remembered, so the watcher does not take it for a new
+    /// copy.
     func copyLocally(_ entry: ClipboardEntry) {
         pasteboard.clearContents()
         if entry.kind == "image", let data = entry.imageData {
             pasteboard.setData(data, forType: .png)
+            clipboardNow = ClipboardNow(text: "", image: data)
         } else {
             pasteboard.setString(entry.content, forType: .string)
+            clipboardNow = ClipboardNow(text: entry.content, image: nil)
         }
         clipboardSync.rememberWrite(changeCount: pasteboard.changeCount)
         lastChangeCount = pasteboard.changeCount
@@ -898,22 +953,46 @@ final class AppModel {
         try? context.save()
     }
 
-    /// Watches the Mac clipboard, so a copy here reaches the phone.
+    /// Notices a change on the Mac clipboard and keeps it in the history.
     ///
-    /// A change the app made itself, because the phone sent it, is not sent
-    /// back: the two sides would keep echoing the same text.
-    func checkClipboard() {
+    /// The change is only remembered here. It does not go to the phone: the
+    /// clipboard goes to the phone when the user asks for it, so nothing on
+    /// this Mac leaves it by accident.
+    ///
+    /// A change the app made itself, because the phone sent it, is not a new
+    /// copy here: the phone's text is already in the history.
+    func recordClipboardChange() {
         let count = pasteboard.changeCount
         guard count != lastChangeCount else { return }
         lastChangeCount = count
         clipboardSync.forgetIfStale(changeCount: count)
         guard clipboardSync.shouldSend(changeCount: count) else { return }
-        if let text = pasteboard.string(forType: .string), text.isEmpty == false {
-            copyToPhone(text)
+        clipboardNow = ClipboardNow.read(pasteboard)
+        clipboardNotice = nil
+        if clipboardNow.hasText {
+            keepClipboard(ClipboardEntry(kind: "text", content: clipboardNow.text, source: "mac"))
             return
         }
-        // A picture with no text on it is an image to send.
-        sendClipboardImage()
+        // A picture with no text on it is an image to keep.
+        guard let data = clipboardNow.image else { return }
+        keepClipboard(ClipboardEntry(kind: "image", content: ClipboardImage.filename(), source: "mac", imageData: data))
+    }
+
+    /// The phone asked for the Mac clipboard.
+    ///
+    /// The request is the connect packet with `send` turned on, and the
+    /// answer is the same text the user would send by hand. The phone's own
+    /// words are not sent back: the phone knows them.
+    ///
+    /// This is not private, because the self-test asks for the clipboard the
+    /// way the phone does.
+    func answerClipboardRequest() {
+        guard let text = pasteboard.string(forType: .string), text.isEmpty == false else {
+            sendClipboardImage()
+            return
+        }
+        guard text != lastTextFromPhone else { return }
+        sendClipboardText(text)
     }
 
     // MARK: - Texts
@@ -1978,10 +2057,21 @@ final class AppModel {
                     Task { await presenter.remove(call.identifier) }
                 }
             }
-        case NetworkPacket.PacketType.clipboard.rawValue,
-             NetworkPacket.PacketType.clipboardConnect.rawValue:
+        case NetworkPacket.PacketType.clipboard.rawValue:
+            // The phone sent its clipboard: it lands on the Mac pasteboard.
             if let text = ClipboardPackets.text(in: packet) {
                 applyClipboard(from: text)
+            }
+        case NetworkPacket.PacketType.clipboardConnect.rawValue:
+            // The connect packet carries the phone's clipboard, if it has one.
+            if let text = ClipboardPackets.text(in: packet) {
+                applyClipboard(from: text)
+            }
+            // The phone asked for the Mac clipboard. That is the one request
+            // that is answered with the Mac clipboard: the user asked for it
+            // on the phone.
+            if ClipboardPackets.asksForClipboard(in: packet) {
+                answerClipboardRequest()
             }
         case NetworkPacket.PacketType.clipboardFile.rawValue:
             manager.receiveClipboardFile(packet: packet, from: deviceId)

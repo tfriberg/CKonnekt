@@ -20,6 +20,15 @@ public enum ClipboardPackets {
         return packet
     }
 
+    /// True when the packet asks the other side for its clipboard.
+    ///
+    /// The request is the connect packet with `send` turned on. The answer is
+    /// the same text packet the user would send by hand, so the phone can
+    /// paste it.
+    public static func asksForClipboard(in packet: NetworkPacket) -> Bool {
+        packet.bool("send") == true
+    }
+
     /// An image on the Mac clipboard, on its way to the phone.
     ///
     /// The bytes travel over a second TLS socket, the same way a shared

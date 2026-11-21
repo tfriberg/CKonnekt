@@ -51,6 +51,10 @@ enum SeedData {
             )
         ])
 
+        // The Clipboard page shows what is on the Mac clipboard, so the
+        // sample data puts something there.
+        model.showSampleClipboard(ClipboardNow(text: "https://example.org/tickets/4821", image: nil))
+
         // The file browser reads the phone, so its sample folders are put
         // in directly.
         model.showSamplePhoneFiles(

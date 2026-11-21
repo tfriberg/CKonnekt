@@ -411,30 +411,37 @@ a newly made status item off screen, at x = -3793, so the icon cannot be
 seen or used here and the window drop is the way that works.
 
 ### S-017 Copy on the Mac, paste on the phone
-As the user, I copy text on the Mac and it is on the phone's clipboard.
+As the user, I copy text on the Mac and send it to the phone when I want it there.
 Screens: 11-clipboard.png
 Depends: S-003
 Acceptance:
-- [self] A change in `NSPasteboard.general.changeCount` sends
-  `kdeconnect.clipboard` with the text.
+- [self] A copy on the Mac is kept in the Clipboard page, and goes nowhere
+  else. Nothing is sent to the phone on its own, so a password or a picture
+  that is copied by accident never leaves the Mac.
+- [self] The Mac clipboard goes to the phone when the user asks: the Send to
+  phone button on the Clipboard page, the Send button on an entry, or the
+  menu bar.
 - [self] A `kdeconnect.clipboard` packet from the phone is written to the Mac
   pasteboard.
-- [self] The sync pauses when the Mac pasteboard holds something the app did
-  not put there, so the two sides do not fight.
-- [snap] The Clipboard screen shows the last twenty entries with a Copy
-  button on each.
-- [manual] Text copied on the Mac can be pasted on the phone within a second.
+- [self] A phone that asks for the clipboard with `kdeconnect.clipboard.connect`
+  and `send` turned on gets the Mac clipboard at once.
+- [snap] The Clipboard screen shows what is on the Mac clipboard, says that
+  nothing is sent until the user sends it, and shows the last twenty entries
+  with a Copy and a Send button on each.
 Status: done, except the test with the real phone. The Mac clipboard is
-checked twice a second, and a write the app made itself is not sent back.
-The list keeps the newest twenty entries.
+watched twice a second, but only to keep the history and to show what is on
+the clipboard. The phone's text still lands on the Mac pasteboard, and the
+text the phone sent is not sent straight back. The list keeps the newest
+twenty entries.
 
 ### S-018 Copy an image to the phone
-As the user, I copy an image on the Mac and it reaches the phone.
+As the user, I copy an image on the Mac and send it to the phone.
 Screens: 11-clipboard.png
 Depends: S-017
 Acceptance:
 - [self] An image on the pasteboard sends `kdeconnect.clipboard.file` with
-  the image as payload, when the phone says it takes that packet.
+  the image as payload, when the phone says it takes that packet, and only
+  when the user sends it.
 - [self] A phone that does not take it gets the image as a shared file
   instead, because the phone's clipboard plugin reads text only.
 - [unit] A clipboard entry with no text and no image is not sent.
@@ -442,22 +449,23 @@ Acceptance:
 - [manual] An image copied on the Mac can be pasted into a chat on the phone.
 Status: done, except the test with the real phone. The picture is read as a
 PNG, sent over the payload socket, and kept in the Clipboard page with the
-bytes, so it can be put back on the clipboard.
+bytes, so it can be put back on the clipboard. Like text, it goes to the
+phone when the user sends it.
 
 ### S-019 Send the clipboard on demand
 As the user, I send the clipboard to the phone from the menu bar, right now.
 Screens: 10-menubar.png
 Depends: S-017
 Acceptance:
-- [manual] Choosing "Send Clipboard Now" in the menu bar sends the current
-  clipboard immediately.
+- [manual] Choosing "Send Clipboard to Phone" in the menu bar sends the
+  current clipboard immediately.
 - [self] The action is disabled with a tooltip when the pasteboard is empty.
 - [snap] The menu bar dropdown shows the phone name, the battery pill, the
-  Send Clipboard Now action and the Open OsxConnect action.
+  Send Clipboard to Phone action and the Open OsxConnect action.
 Status: done, except the test with the real phone. The dropdown shows the
-phone name, its state and battery, Send Clipboard Now, and Open OsxConnect.
-A menu cannot hold a pill, so the battery is a line of text. The dropdown
-itself has no snapshot: screencapture cannot open a menu bar menu.
+phone name, its state and battery, Send Clipboard to Phone, and Open
+OsxConnect. A menu cannot hold a pill, so the battery is a line of text. The
+dropdown itself has no snapshot: screencapture cannot open a menu bar menu.
 
 ### S-020 Ring the phone
 As the user, I make my phone ring, to find it in the room.
