@@ -42,7 +42,11 @@ mkdir -p "$HOME/Applications"
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$bin" "$app/Contents/MacOS/$name"
-sed -e "s/__BUILD__/$(date +%Y%m%d%H%M)/" "$here/Info.plist.in" > "$app/Contents/Info.plist"
+signing=apple
+[[ "$identity" == "-" ]] && signing=adhoc
+sed -e "s/__BUILD__/$(date +%Y%m%d%H%M)/" \
+    -e "s/__SIGNING__/$signing/" \
+    "$here/Info.plist.in" > "$app/Contents/Info.plist"
 # The icon: Icon/AppIcon.icon -> Resources/Assets.car + AppIcon.icns, rebuilt when it changed.
 if [[ -d "$here/Icon/AppIcon.icon" ]]; then
   car="$here/Resources/Assets.car"
@@ -52,8 +56,20 @@ if [[ -d "$here/Icon/AppIcon.icon" ]]; then
   cp -X "$car" "$here/Resources/AppIcon.icns" "$app/Contents/Resources/"
 fi
 xattr -cr "$app"
-codesign --force --sign "$identity" "$app" 2>&1 | grep -v "replacing existing signature" || true
+if [[ "$identity" == "-" ]]; then
+  # An ad-hoc signature has no identity of its own. Give it a stable
+  # designated requirement so macOS can keep permission decisions when the
+  # app is rebuilt.
+  codesign --force --sign - \
+    --requirements '=designated => identifier "com.ckonnekt.osxconnect"' \
+    "$app" 2>&1 | grep -v "replacing existing signature" || true
+else
+  codesign --force --sign "$identity" "$app" 2>&1 | grep -v "replacing existing signature" || true
+fi
 echo "installed $app (signed: ${identity})"
+if [[ "$identity" == "-" ]]; then
+  echo "warning: no Apple Development identity was found; Notification Center is blocked for ad-hoc builds"
+fi
 
 if [[ " $* " == *" --open "* ]]; then
   osascript -e "quit app \"$name\"" 2>/dev/null || true

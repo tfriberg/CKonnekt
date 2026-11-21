@@ -132,4 +132,43 @@ struct ContactSearchTests {
         let found = ContactSearch.suggestions(query: "anna", in: contacts, limit: 20)
         #expect(found.count == 1)
     }
+
+    @Test("The Mac user's own contact comes first among common surnames")
+    func preferredContactComesFirst() throws {
+        let family = [
+            ContactEntry(id: "pia", name: "Alice Sample", numbers: ["+1 202 555 0101"]),
+            ContactEntry(id: "hans", name: "Bob Sample", numbers: ["+1 202 555 0102"]),
+            ContactEntry(id: "lena", name: "Carol Sample", numbers: ["+1 202 555 0103"]),
+            ContactEntry(id: "bernt", name: "David Sample", numbers: ["+1 202 555 0104"]),
+            ContactEntry(id: "marie", name: "Emma Sample", numbers: ["+1 202 555 0105"]),
+            ContactEntry(id: "user", name: "Alex Sample", numbers: ["+46 70 000 00 01"]),
+            ContactEntry(id: "marina", name: "Greta Sample", numbers: ["+1 202 555 0107"]),
+        ]
+
+        let found = ContactSearch.suggestions(
+            query: "sample",
+            in: family,
+            limit: 6,
+            preferredName: "Alex Sample"
+        )
+
+        #expect(found.first?.id == "user")
+        #expect(found.contains { $0.id == "user" })
+    }
+
+    @Test("The preferred contact is not offered when it does not match")
+    func preferredContactStillHasToMatch() {
+        let book = [
+            ContactEntry(id: "anna", name: "Alex Sample", numbers: ["+1 202 555 0100"]),
+            ContactEntry(id: "user", name: "Alex Sample", numbers: ["+46 70 000 00 01"]),
+        ]
+
+        let found = ContactSearch.suggestions(
+            query: "anna",
+            in: book,
+            preferredName: "Alex Sample"
+        )
+
+        #expect(found.map(\.id) == ["anna"])
+    }
 }

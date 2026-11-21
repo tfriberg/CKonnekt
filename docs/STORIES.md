@@ -241,6 +241,8 @@ Acceptance:
 - [unit] An empty message is not sent.
 - [self] The recipient field looks up the phone's contacts as the user
   types, by name and by number, and puts the best fits first.
+- [unit] When several contacts share a common surname, the contact whose
+  full name matches the person using the Mac comes first.
 - [self] One letter or two digits are not a search, and the list holds a
   few people, not the whole book.
 - [self] The conversations the user had lately are offered when the field
@@ -264,7 +266,9 @@ called failed at once, and a text the phone never echoes is called failed
 after half a minute, because the phone never says that a text did not go out.
 The recipient field looks up the contacts of the phone by name and by number,
 needs two letters or three digits before it looks, and offers the best fits
-first, so the book of a thousand contacts is never shown at once. The sheet
+first, so the book of a thousand contacts is never shown at once. The contact
+for the person using this Mac is raised above other people with the same
+surname, so searching for `sample` finds `Alex Sample` first. The sheet
 does not move while the user types: the panel of matches has its room from
 the start, what is left over stays empty, a longer list is scrolled, and the
 message field has the room for three lines and scrolls a longer text. On the
@@ -280,15 +284,25 @@ Acceptance:
   `UNNotificationRequest` carrying app name, title, text and timestamp.
 - [self] The Mac asks the phone for the alerts it is showing when the link
   comes up, so the list is not empty after a restart.
+- [self] Settings shows the current Notification Center permission and can
+  ask macOS for it when it has not been decided yet.
+- [self] A phone alert is presented in Notification Center even when
+  OsxConnect is the active app.
 - [manual] A WhatsApp message shows on the Mac within a second of arriving
   on the phone.
 - [snap] The notification shows the app name as the subtitle and the body as
   the text.
 - [unit] A packet with `isCancel: true` removes the notification instead of
   showing it.
-Status: done. The packet is read, the notification is shown, and an alert
-the phone takes away is taken off the desktop. The list in the app keeps the
-same alerts, newest first. What is left is the test with the real phone.
+Status: in progress. The packet is read, the notification is shown, and an
+alert the phone takes away is taken off the desktop. The list in the app
+keeps the same alerts, newest first. The Mac now asks for Notification
+Center permission, shows that state in Settings, and shows an alert even
+while the app is in front. On this Mac the installed build is signed ad hoc,
+and macOS rejects Notification Center for such a build with `UNErrorDomain`
+code 1. The app says so instead of pretending the alert was delivered. A
+build signed with an Apple Development identity is still needed for the live
+phone test.
 
 ### S-010 Reply to a notification inline
 As the user, I type a reply in the notification popup and send it.
@@ -347,9 +361,13 @@ Acceptance:
   presented.
 - [snap] The settings screen lists the apps seen so far with a toggle each.
 - [self] The block list survives an app restart.
+- [self] A switch is on when the app is allowed and off when it is blocked.
 - [unit] Blocking an app does not block its notification dismissals.
 Status: done. The Settings window reads the main window's store, so the tab
 lists the seeded apps; tools/snap.sh captures settings-notifications-*.png.
+Turning a switch off blocks the app and turning it on allows the app again.
+The Mac's own Notification Center permission is shown above these switches,
+so it is clear when macOS, rather than one phone app, is stopping delivery.
 
 ---
 
@@ -521,6 +539,10 @@ Acceptance:
   numbers.
 - [manual] Choosing Call places the call on the Mac, with the system's own
   phone app.
+- [snap] A contact with a number has Call, Message, and Copy actions, shown
+  as familiar icons with tooltips.
+- [self] Message opens the new-message sheet with the contact's number, and
+  a sent text opens that contact's conversation.
 - [unit] A contact with no number shows "No phone number" instead of a Call
   button.
 Status: done. The contacts were tested with the real phone: a thousand of
@@ -529,6 +551,9 @@ conversations took them. The protocol has no packet that places a call on
 the phone: the phone's telephony plugin reports the calls that come in and
 can mute its ringer, and nothing more. So Call dials on the Mac with a
 `tel:` link, and Copy is the way to the number when there is no phone app.
+A contact with a number also has a Message action. It opens the same new
+message sheet as the Messages page, with that number already filled in, and
+opens the conversation after the text is sent.
 
 The phone's contacts did not answer at first, because the phone had not
 been given the Contacts permission, or had not been told that it may send
@@ -647,6 +672,12 @@ Acceptance:
   ringing call in the history, and one with `event: talking` makes it
   answered.
 - [self] A call that rang and was never answered ends up as a missed call.
+- [self] The end of a call is matched to the active call even when the
+  number is written in another format.
+- [self] Only a call that ended in the current session can become a missed
+  call; an old ended row is never changed by a later event.
+- [self] A call left active by an app restart is retired when the app comes
+  back, because the protocol cannot ask whether it is still running.
 - [self] A later call with the same number gets its own row in the history.
 - [snap] The Calls page lists the calls newest first, with the name or the
   number, how the call went and how long ago it was.
@@ -661,7 +692,11 @@ light and dark. The phone's Telephony plugin has to be on for it to report
 anything at all, and it has to have the Phone and Call log permissions, or
 it never starts at all. The history therefore fills only as calls happen
 while the app is running. Each call gets its own row, even when the same
-number calls again.
+number calls again. Phone numbers are compared by their normalized form, so
+a change in spacing or country-code form does not leave a call open. A call
+that was active when the app stopped is closed on the next start, and only
+the ringing call that just ended can become missed; old rows in the store
+stay as they were.
 
 ---
 

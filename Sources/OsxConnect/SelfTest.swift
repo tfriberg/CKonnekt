@@ -278,8 +278,10 @@ enum SelfTest {
             check("the app can be stopped", false)
             return
         }
-        model.setBlocked(true, for: spotify)
-        check("the app is blocked", model.blockedApps().contains("Spotify"))
+        model.setAllowed(false, for: spotify)
+        check("turning the switch off blocks the app",
+              model.allowsNotifications(for: spotify) == false
+                && model.blockedApps().contains("Spotify"))
 
         // The list of blocked apps survives a restart of the app.
         let stored = (try? context.fetch(FetchDescriptor<NotificationApp>())) ?? []
@@ -299,9 +301,11 @@ enum SelfTest {
         let dismissal = AlertPolicy.decision(for: dismissed, blockedApps: model.blockedApps())
         check("a dismissal from a blocked app still goes through", dismissal == .remove)
 
-        // The app is let through again.
-        model.setBlocked(false, for: spotify)
-        check("the app can be let through", model.blockedApps().isEmpty)
+        // Turning the switch on lets the app through again.
+        model.setAllowed(true, for: spotify)
+        check("turning the switch on allows the app",
+              model.allowsNotifications(for: spotify)
+                && model.blockedApps().isEmpty)
 
         // The test leaves the store as it found it.
         let alerts = (try? context.fetch(FetchDescriptor<PhoneNotification>())) ?? []
@@ -436,6 +440,17 @@ enum SelfTest {
         check("the text is in the request", request["messageBody"] == .string("See you at seven"))
         check("the number is in the request",
               request["addresses"] == .array([.object(["address": .string("+1 202 555 0100")])]))
+
+        // A contact can start the same new-message flow from another page.
+        model.beginCompose(recipient: anna.address)
+        check("a contact opens the new-message sheet",
+              model.isComposePresented && model.composePreset == anna.address)
+        let composed = model.sendComposedMessage(address: anna.address, text: "From a contact")
+        check("a message started from a contact is sent", composed != nil)
+        check("the contact's conversation is opened",
+              model.openThreadId == anna.threadId && model.sidebar == .messages)
+        check("the new-message sheet closes after sending",
+              model.isComposePresented == false && model.composePreset.isEmpty)
 
         // A picture attached to a message is kept with the message.
         let preview = Data([0x89, 0x50, 0x4E, 0x47]).base64EncodedString()
@@ -603,6 +618,41 @@ enum SelfTest {
               model.callHistory().first { $0.number == other }?.kind == "missed")
         check("a missed call has one row",
               model.callHistory().filter { $0.number == other }.count == 1)
+
+        // The phone can write the same number in two ways. The end of the
+        // call still belongs to the row that was made when it rang.
+        let international = "+1 202 555 0198"
+        let national = "02025550198"
+        model.record(call: PhoneCall(event: .ringing, phoneNumber: international))
+        model.record(call: PhoneCall(event: .ringing, phoneNumber: national, isCancelled: true))
+        let reformatted = model.callHistory().filter { PhoneNumber.same($0.number, international) }
+        check("the end of a call is found when its number is written another way",
+              reformatted.count == 1 && reformatted.first?.kind == "ended")
+
+        // An old ended call must not be turned into a new missed call.
+        let oldEnded = CallRecord(number: "+1 202 555 0195",
+                                  contactName: "Old call",
+                                  kind: "ended",
+                                  date: Date.now.addingTimeInterval(-2 * 24 * 60 * 60))
+        context.insert(oldEnded)
+        try? context.save()
+        model.record(call: PhoneCall(event: .missedCall, phoneNumber: oldEnded.number))
+        check("an old ended call is left alone",
+              oldEnded.kind == "ended")
+        check("a new missed call gets its own row",
+              model.callHistory().filter { $0.number == oldEnded.number }.count == 2)
+
+        // A call cannot still be active after the app has stopped. Starting
+        // the app again closes it instead of leaving a stale ringing row.
+        let interrupted = CallRecord(number: "+1 202 555 0196",
+                                    contactName: "Interrupted",
+                                    kind: "ringing")
+        interrupted.isActive = true
+        context.insert(interrupted)
+        try? context.save()
+        _ = AppModel(container: model.container)
+        check("a call interrupted by a restart is closed",
+              interrupted.isActive == false && interrupted.kind == "ended")
 
         // The test leaves the store as it found it.
         for call in model.callHistory() { context.delete(call) }

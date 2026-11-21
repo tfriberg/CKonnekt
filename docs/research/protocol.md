@@ -1,6 +1,6 @@
 # KDE Connect protocol
 
-Research for OsxConnect. Done 2026-11-18.
+Research for OsxConnect. Updated 2026-11-21.
 [V] verified in a source, [K] from knowledge, [U] unverified, test first.
 
 Sources:
@@ -348,6 +348,10 @@ comes up and keeps the newest answer. [V]
 - **There is no packet for the phone's call log either.** The history on
   the Mac is what the Mac has seen the phone report, so it starts empty and
   fills up as calls happen. [V]
+- **There is no call id either.** The phone reports a state change, not a
+  particular call. The end of a call is the previous event again with
+  `isCancel: true`; a `missedCall` follows only when that previous event
+  was `ringing`. [V](https://github.com/KDE/kdeconnect-android/blob/master/src/main/java/org/kde/kdeconnect/plugins/telephony/TelephonyPlugin.kt)
 - The event is one of `ringing`, `talking` and `missedCall`. The phone
   sends `isCancel` as the **word** `"true"`, not as a boolean, so a reader
   that only knows booleans misses the end of a call. [V]
@@ -366,7 +370,13 @@ The calls the phone reports, in the order the events arrive:
 | `missedCall` | an alert, and a call in the history that was missed |
 
 A call that rang and was never answered is a missed call, so the end of a
-ringing call is recorded as one.
+ringing call is recorded as one. The Mac has to match the number by its
+normalized form rather than by its text, because the same call may be
+written with a country code, a trunk zero, or spaces in another event.
+There is no way to ask whether a call is still running after a restart, so
+an active row is retired when the app starts again. A `missedCall` may only
+change the ringing call that ended in the current session; otherwise an
+old ended row from the store could be turned into a new missed call.
 
 ### The phone runs GrapheneOS
 

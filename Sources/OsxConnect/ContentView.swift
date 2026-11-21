@@ -17,6 +17,17 @@ struct ContentView: View {
             FindPhoneSheet()
                 .environment(model)
         }
+        .sheet(isPresented: $model.isComposePresented) {
+            ComposeSheet(
+                model: model,
+                preset: model.composePreset,
+                textPreset: model.composeTextPreset
+            ) { address, text in
+                model.sendComposedMessage(address: address, text: text)
+            } onCancel: {
+                model.endCompose()
+            }
+        }
         .onAppear {
             // The menu bar icon is an AppKit status item, so it asks this
             // action to bring the window forward.

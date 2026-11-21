@@ -2,6 +2,47 @@ import Foundation
 import OsxConnectKit
 import UserNotifications
 
+/// What macOS says about permission to use Notification Center.
+enum NotificationPermission: Equatable, Sendable {
+    /// The app has not checked the permission yet.
+    case unknown
+    /// macOS has not asked the user yet.
+    case notDetermined
+    /// The user or macOS has blocked notifications.
+    case denied
+    /// Notifications are allowed.
+    case allowed
+    /// Notifications are allowed, but quietly.
+    case provisional
+
+    /// Reads the system's authorization state.
+    init(status: UNAuthorizationStatus) {
+        switch status {
+        case .notDetermined: self = .notDetermined
+        case .denied: self = .denied
+        case .authorized: self = .allowed
+        case .provisional: self = .provisional
+        @unknown default: self = .unknown
+        }
+    }
+
+    /// True when macOS can show a notification.
+    var allowsDelivery: Bool {
+        self == .allowed || self == .provisional
+    }
+
+    /// The state in the words the settings screen uses.
+    var title: String {
+        switch self {
+        case .unknown: "Checking…"
+        case .notDetermined: "Not asked yet"
+        case .denied: "Blocked"
+        case .allowed: "Allowed"
+        case .provisional: "Allowed quietly"
+        }
+    }
+}
+
 /// Shows the phone's alerts in Notification Center.
 ///
 /// The phone sends the alerts it shows in its shade. This turns them into
@@ -51,15 +92,22 @@ final class NotificationPresenter {
         center.delegate = delegate
     }
 
+    /// What macOS currently allows the app to do.
+    func currentPermission() async -> NotificationPermission {
+        let settings = await center.notificationSettings()
+        return NotificationPermission(status: settings.authorizationStatus)
+    }
+
     /// Asks the user for permission to show notifications.
     ///
-    /// The prompt comes once. If the user says no, the phone's alerts are
-    /// still kept in the app, they just do not appear on the desktop.
-    func requestPermission() async {
-        let settings = await center.notificationSettings()
-        DebugLog.write(
-            "[OsxConnect] notification status before asking: \(settings.authorizationStatus.rawValue)"
-        )
+    /// The prompt comes once. If the user says no, or macOS has already
+    /// blocked the app, the phone's alerts are still kept in the app, they
+    /// just do not appear on the desktop.
+    func requestPermission() async -> NotificationPermission {
+        let current = await currentPermission()
+        DebugLog.write("[OsxConnect] notification status before asking: \(current)")
+        guard current == .notDetermined else { return current }
+
         do {
             let granted = try await center.requestAuthorization(options: [.alert, .sound, .badge])
             DebugLog.write("[OsxConnect] notification permission granted: \(granted)")
@@ -70,7 +118,9 @@ final class NotificationPresenter {
                     + " domain=\(nsError.domain) code=\(nsError.code)"
                     + " underlying=\(String(describing: nsError.userInfo))"
             )
+            return .denied
         }
+        return await currentPermission()
     }
 
     /// Shows an alert from the phone, or takes it away when the phone has
@@ -78,6 +128,10 @@ final class NotificationPresenter {
     func present(_ alert: PhoneAlert) async {
         guard alert.isCancelled == false else {
             await remove(alert.id)
+            return
+        }
+        guard await currentPermission().allowsDelivery else {
+            DebugLog.write("[OsxConnect] the notification was kept in the app, but Notification Center is blocked")
             return
         }
 
@@ -118,6 +172,10 @@ final class NotificationPresenter {
     /// The alert has no actions, because the protocol has no way to answer
     /// or decline a call. The phone keeps the audio.
     func present(call: CallNotice, identifier: String) async {
+        guard await currentPermission().allowsDelivery else {
+            DebugLog.write("[OsxConnect] the call was kept in the app, but Notification Center is blocked")
+            return
+        }
         let content = UNMutableNotificationContent()
         content.title = call.title
         content.body = call.body
@@ -210,6 +268,16 @@ final class NotificationDelegate: NSObject, UNUserNotificationCenterDelegate {
     var onDismiss: ((String) -> Void)?
     /// The user clicked the alert itself.
     var onOpen: ((String) -> Void)?
+
+    nonisolated func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        willPresent _: UNNotification,
+        withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+    ) {
+        // The app may be in front when the phone's alert arrives. It still
+        // belongs in Notification Center, where the user expects to find it.
+        completionHandler([.banner, .list, .sound])
+    }
 
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter,

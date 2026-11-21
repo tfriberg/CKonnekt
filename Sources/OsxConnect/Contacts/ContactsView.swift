@@ -4,8 +4,8 @@ import SwiftUI
 
 /// The contacts on the phone.
 ///
-/// The list is searched as you type. A contact with a number can be called
-/// from the Mac or copied; one without shows "No phone number".
+/// The list is searched as you type. A contact with a number can be called,
+/// messaged, or copied; one without shows "No phone number".
 struct ContactsView: View {
     @Environment(AppModel.self) private var model
     @Query(sort: \Contact.name) private var contacts: [Contact]
@@ -109,10 +109,29 @@ private struct ContactRow: View {
             }
             Spacer(minLength: Space.md)
             if contact.number.isEmpty == false {
-                Button("Call") { model.call(contact.number) }
-                    .help("Call this number on the Mac")
-                Button("Copy") { model.copyNumber(contact.number) }
-                    .help("Put the number on the clipboard")
+                Button {
+                    model.call(contact.number)
+                } label: {
+                    Label("Call", systemImage: "phone")
+                }
+                .labelStyle(.iconOnly)
+                .help("Call this number on the Mac")
+
+                Button {
+                    model.beginCompose(recipient: contact.number)
+                } label: {
+                    Label("Message", systemImage: "square.and.pencil")
+                }
+                .labelStyle(.iconOnly)
+                .help("Start a new message to this contact")
+
+                Button {
+                    model.copyNumber(contact.number)
+                } label: {
+                    Label("Copy", systemImage: "doc.on.doc")
+                }
+                .labelStyle(.iconOnly)
+                .help("Put the number on the clipboard")
             }
         }
         .padding(.vertical, Space.xs)

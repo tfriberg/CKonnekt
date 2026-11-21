@@ -11,19 +11,27 @@ struct CallsView: View {
     @Query(sort: \CallRecord.date, order: .reverse) private var calls: [CallRecord]
 
     var body: some View {
-        if calls.isEmpty {
-            ContentUnavailableView {
-                Label("No calls yet", systemImage: "phone.down")
-            } description: {
-                Text("The phone reports the calls that come in, so they show up here as they happen. Turn on the Telephony plugin on the phone and allow KDE Connect the Phone and Call log permissions, then call the phone once.")
+        VStack(spacing: 0) {
+            Text("Only incoming calls reported while OsxConnect is running are shown. KDE Connect does not provide the phone's full call log.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, Space.lg)
+                .padding(.vertical, Space.sm)
+            Divider()
+            if calls.isEmpty {
+                ContentUnavailableView {
+                    Label("No calls yet", systemImage: "phone.down")
+                } description: {
+                    Text("The phone reports the calls that come in, so they show up here as they happen. Turn on the Telephony plugin on the phone and allow KDE Connect the Phone and Call log permissions, then call the phone once.")
+                }
+            } else {
+                List(calls) { call in
+                    CallRow(call: call)
+                }
             }
-            .navigationTitle("Calls")
-        } else {
-            List(calls) { call in
-                CallRow(call: call)
-            }
-            .navigationTitle("Calls")
         }
+        .navigationTitle("Calls")
     }
 }
 

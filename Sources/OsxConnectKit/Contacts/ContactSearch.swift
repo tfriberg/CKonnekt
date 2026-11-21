@@ -73,6 +73,11 @@ public enum ContactSearch {
     ///
     /// Three digits are in a lot of numbers, but not in all of them.
     public static let minimumNumberLength = 3
+    /// How much a match for the person using this Mac is raised.
+    ///
+    /// It puts their own contact above an exact number match and above the
+    /// many contacts that share a common surname.
+    private static let preferredNameBoost = 50
     /// How many digits a number has when it is written out.
     ///
     /// A shorter number is the start of a number, and is looked for in the
@@ -90,10 +95,13 @@ public enum ContactSearch {
     ///   - query: what the user has typed
     ///   - contacts: the contacts on the phone
     ///   - limit: how many suggestions to give
+    ///   - preferredName: the full name of the person using this Mac, when
+    ///     the phone has a contact with that name
     public static func suggestions(
         query: String,
         in contacts: [ContactEntry],
-        limit: Int = limit
+        limit: Int = limit,
+        preferredName: String? = nil
     ) -> [ContactSuggestion] {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard trimmed.isEmpty == false else { return [] }
@@ -128,6 +136,13 @@ public enum ContactSearch {
             }
 
             guard best > 0 else { continue }
+            if let preferredName,
+               sameName(contact.name, preferredName) {
+                // The person using the Mac often shares a name with many
+                // other contacts. Their own contact goes first even when a
+                // common surname is all that was typed.
+                best += preferredNameBoost
+            }
             scored.append(ContactSuggestion(
                 id: contact.id,
                 name: contact.name,
@@ -253,5 +268,19 @@ public enum ContactSearch {
     /// "asa".
     private static func folded(_ text: String) -> String {
         text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
+    }
+
+    /// True when two names are the same name.
+    ///
+    /// Spaces between words do not matter, so a phone that writes a name with
+    /// two spaces still has the contact of the person using this Mac.
+    private static func sameName(_ first: String, _ second: String) -> Bool {
+        func words(_ name: String) -> String {
+            folded(name)
+                .split(whereSeparator: { $0.isWhitespace })
+                .joined(separator: " ")
+        }
+        let left = words(first)
+        return left.isEmpty == false && left == words(second)
     }
 }

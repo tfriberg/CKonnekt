@@ -25,21 +25,11 @@ struct MessagesView: View {
         .navigationTitle("Messages")
         .toolbar {
             Button {
-                model.isComposePresented = true
+                model.beginCompose()
             } label: {
                 Label("New Message", systemImage: "square.and.pencil")
             }
             .help("Start a new conversation")
-        }
-        .sheet(isPresented: $model.isComposePresented) {
-            ComposeSheet(model: model, preset: model.composePreset, textPreset: model.composeTextPreset) { address, text in
-                let thread = model.conversation(with: address)
-                model.sendText(text, to: thread)
-                selectedThreadId = thread.threadId
-                model.isComposePresented = false
-            } onCancel: {
-                model.isComposePresented = false
-            }
         }
         .task {
             model.requestConversations()
@@ -47,7 +37,11 @@ struct MessagesView: View {
         }
         .onChange(of: threads.map(\.threadId)) { _, ids in
             if let selectedThreadId, ids.contains(selectedThreadId) { return }
-            self.selectedThreadId = ids.first
+            if let openThreadId = model.openThreadId, ids.contains(openThreadId) {
+                self.selectedThreadId = openThreadId
+            } else {
+                self.selectedThreadId = ids.first
+            }
             openSelection()
         }
     }
@@ -88,7 +82,12 @@ struct MessagesView: View {
 
     private func selectFirstThreadIfNeeded() {
         guard selectedThreadId == nil else { return }
-        selectedThreadId = threads.first?.threadId
+        if let openThreadId = model.openThreadId,
+           threads.contains(where: { $0.threadId == openThreadId }) {
+            selectedThreadId = openThreadId
+        } else {
+            selectedThreadId = threads.first?.threadId
+        }
         openSelection()
     }
 
@@ -448,7 +447,7 @@ private struct MessageImageSheet: View {
 /// offers the conversations they had lately when the field is empty. Both
 /// fields have a label of their own and are left aligned, the way a compose
 /// sheet on a Mac is.
-private struct ComposeSheet: View {
+struct ComposeSheet: View {
     /// The app's model, for the contacts and the conversations.
     let model: AppModel
     /// What the recipient field starts with.
@@ -505,7 +504,15 @@ private struct ComposeSheet: View {
         .onAppear {
             address = preset
             text = textPreset
-            focus = .address
+            if PhoneNumber.digits(preset).isEmpty == false {
+                // A contact was picked on another page. The person is known,
+                // so the message field can take the cursor at once.
+                pickedNumber = preset
+                pickedName = model.nameOfContact(with: preset)
+                focus = .text
+            } else {
+                focus = .address
+            }
         }
     }
 

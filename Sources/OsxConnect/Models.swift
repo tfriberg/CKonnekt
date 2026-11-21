@@ -494,6 +494,8 @@ final class AppModel {
     var isFindPhonePresented = false
     /// True while the sheet for a new text is open. Snapshot mode uses it.
     var isComposePresented = false
+    /// What macOS allows OsxConnect to show in Notification Center.
+    private(set) var notificationPermission: NotificationPermission = .unknown
     /// What the sheet for a new text starts with.
     ///
     /// The snapshot mode puts a name in here, so the sheet can be seen with
@@ -516,6 +518,12 @@ final class AppModel {
     @ObservationIgnored private var contactBook: [ContactEntry] = []
     /// True once the contacts have been read into memory.
     @ObservationIgnored private var contactBookLoaded = false
+    /// Calls that ended in this app session and can still become missed.
+    ///
+    /// The phone sends the end of a ringing call and then the missed-call
+    /// event. Only the call that ended just now may be turned into a missed
+    /// call; an old row in the store must not change.
+    @ObservationIgnored private var recentlyEndedCallIds: Set<UUID> = []
     /// The attachments whose full file has already been asked for.
     @ObservationIgnored private var requestedAttachmentIds = Set<UUID>()
 
@@ -583,6 +591,37 @@ final class AppModel {
         // A text that was on its way when the app was closed never got an
         // echo, so it is called failed instead of waiting forever.
         lookAfterTextsOnTheirWay()
+        // A call cannot still be ringing after the app has restarted. The
+        // phone will report the next call as a new one.
+        retireInterruptedCalls()
+    }
+
+    /// True when this build is signed only with an ad-hoc signature.
+    ///
+    /// macOS does not allow an ad-hoc app to use Notification Center. The
+    /// build writes this into the app's Info.plist so the settings screen
+    /// can explain the block instead of sending the user to a setting that
+    /// is not there.
+    var usesAdHocCodeSignature: Bool {
+        Bundle.main.object(forInfoDictionaryKey: "OsxConnectSigning") as? String == "adhoc"
+    }
+
+    /// Reads the current Notification Center permission.
+    func refreshNotificationPermission() async {
+        notificationPermission = await presenter.currentPermission()
+    }
+
+    /// Asks macOS for permission to show notifications.
+    func requestNotificationPermission() async {
+        notificationPermission = await presenter.requestPermission()
+    }
+
+    /// Opens the macOS Notifications settings.
+    func openNotificationSettings() {
+        guard let url = URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension") else {
+            return
+        }
+        NSWorkspace.shared.open(url)
     }
 
     /// The version of the card reader.
@@ -649,7 +688,10 @@ final class AppModel {
         startClipboardWatch()
         // The phone's alerts show up in Notification Center, so the app
         // needs permission for that. macOS asks once.
-        Task { await presenter.requestPermission() }
+        Task { [weak self] in
+            guard let self else { return }
+            self.notificationPermission = await self.presenter.requestPermission()
+        }
     }
 
     /// Stops the connection.
@@ -1440,12 +1482,17 @@ final class AppModel {
     /// The recipient field of the sheet for a new text offers these, the
     /// best fits first. The whole book is never offered: the search needs
     /// enough of a name or a number to be worth looking for.
-    func contactRecipients(for query: String, limit: Int = 6) -> [SmsRecipient] {
+    func contactRecipients(
+        for query: String,
+        limit: Int = 6,
+        preferredName: String = NSFullUserName()
+    ) -> [SmsRecipient] {
         if contactBookLoaded == false { reloadContacts() }
         return ContactSearch.suggestions(
             query: query,
             in: contactBook,
-            limit: limit
+            limit: limit,
+            preferredName: preferredName
         ).map(\.recipient)
     }
 
@@ -1845,10 +1892,13 @@ final class AppModel {
         let number = call.phoneNumber
         let name = call.contactName.isEmpty ? contactName(for: number) : call.contactName
 
-        // The call that is going on with this number, if there is one.
-        let active = stored.first {
-            $0.number == number && $0.isActive
-        }
+        // The call that is going on with this number, if there is one. The
+        // phone can write the same number with and without a country code,
+        // so the rows are found by the number itself and not by its text.
+        let active = stored
+            .filter { $0.isActive && PhoneNumber.same($0.number, number) }
+            .sorted { $0.date > $1.date }
+            .first
 
         if call.isCancelled {
             // The call is over. A call that was ringing and was never
@@ -1856,7 +1906,10 @@ final class AppModel {
             // moment later.
             guard let active else { return }
             active.isActive = false
-            if active.kind == "ringing" { active.kind = "ended" }
+            if active.kind == "ringing" {
+                active.kind = "ended"
+                recentlyEndedCallIds.insert(active.uid)
+            }
             try? context.save()
             return
         }
@@ -1873,12 +1926,18 @@ final class AppModel {
             record.kind = "answered"
         case .missedCall:
             // The phone sends the end of a ringing call first, and then the
-            // missed-call event. Both belong to the same row.
+            // missed-call event. Only the call that ended in this session
+            // may become missed; an old row in the store must not change.
             let ended = stored
-                .filter { $0.number == number && $0.kind == "ended" }
+                .filter {
+                    $0.kind == "ended"
+                        && recentlyEndedCallIds.contains($0.uid)
+                        && PhoneNumber.same($0.number, number)
+                }
                 .sorted { $0.date > $1.date }
                 .first
             record = active ?? ended ?? makeCall(number: number, name: name, kind: "missed")
+            if let ended { recentlyEndedCallIds.remove(ended.uid) }
             record.kind = "missed"
         case nil:
             return
@@ -1886,6 +1945,23 @@ final class AppModel {
         record.isActive = call.event == .ringing || call.event == .talking
         if name.isEmpty == false { record.contactName = name }
         try? context.save()
+    }
+
+    /// Retires calls that were active when the app stopped.
+    ///
+    /// The protocol has no call id and no way to ask whether a call is still
+    /// running. A call left active in the store would therefore look current
+    /// forever after a restart, so it is closed when the app comes back.
+    private func retireInterruptedCalls() {
+        let context = container.mainContext
+        let stored = (try? context.fetch(FetchDescriptor<CallRecord>())) ?? []
+        var changed = false
+        for call in stored where call.isActive {
+            call.isActive = false
+            if call.kind == "ringing" { call.kind = "ended" }
+            changed = true
+        }
+        if changed { try? context.save() }
     }
 
     /// A call in the store.
@@ -2142,6 +2218,16 @@ final class AppModel {
     /// The apps the user has stopped.
     func blockedApps() -> Set<String> {
         Set(notificationApps().filter(\.isBlocked).map(\.appName))
+    }
+
+    /// True when an app's alerts are allowed through.
+    func allowsNotifications(for app: NotificationApp) -> Bool {
+        app.isBlocked == false
+    }
+
+    /// Allows an app's alerts, or blocks them.
+    func setAllowed(_ allowed: Bool, for app: NotificationApp) {
+        setBlocked(allowed == false, for: app)
     }
 
     /// Stops an app, or lets it through again.
