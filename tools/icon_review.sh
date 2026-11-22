@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Renders Icon/AppIcon_2.icon the way macOS shows it, with Icon Composer's
+# Renders Icon/AppIcon.icon the way macOS shows it, with Icon Composer's
 # ictool, into one contact sheet:
 #   Default, Dark, TintedDark, ClearLight at 256 pt, then Default at 32 and 16 pt.
 # Usage: tools/icon_review.sh [out.png]     (default /tmp/OsxConnect-icon.png)
@@ -14,7 +14,7 @@ trap 'rm -rf "$work"' EXIT
 
 # Icon Composer expects the compiled icon to have the conventional name.
 staged_icon="$work/AppIcon.icon"
-cp -R "$repo/Icon/AppIcon_2.icon" "$staged_icon"
+cp -R "$repo/Icon/AppIcon.icon" "$staged_icon"
 render() { # rendition size file
   "$ictool" "$staged_icon" --export-image --output-file "$work/$3" \
     --platform macOS --rendition "$1" --width "$2" --height "$2" --scale 2 >/dev/null

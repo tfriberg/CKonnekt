@@ -1,12 +1,12 @@
 #!/bin/zsh
-# Compiles Icon/AppIcon_2.icon (an Icon Composer file) with actool and writes:
+# Compiles Icon/AppIcon.icon (an Icon Composer file) with actool and writes:
 #   Resources/Assets.car     the Liquid Glass icon (light, dark, tinted, clear)
 #   Resources/AppIcon.icns   flat fallback for Finder views that read .icns
 # build.sh runs this when the .icon changed. Run it by hand to check errors.
 set -euo pipefail
 here=${0:A:h}
 repo=${here:h}
-icon="$repo/Icon/AppIcon_2.icon"
+icon="$repo/Icon/AppIcon.icon"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 mkdir -p "$repo/Resources" "$work/compiled"

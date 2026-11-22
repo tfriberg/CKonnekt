@@ -20,13 +20,39 @@
       "layers" : [
         {
           "glass" : false,
+          "image-name" : "SVG Image 6.svg",
+          "name" : "SVG Image 6",
+          "position" : {
+            "scale" : 1.2,
+            "translation-in-points" : [
+              0,
+              -28.333774335937505
+            ]
+          }
+        }
+      ],
+      "shadow" : {
+        "kind" : "neutral",
+        "opacity" : 0.5
+      },
+      "translucency" : {
+        "enabled" : true,
+        "value" : 0.5
+      }
+    },
+    {
+      "hidden" : true,
+      "layers" : [
+        {
+          "glass" : false,
+          "hidden" : false,
           "image-name" : "SVG Image 3.svg",
           "name" : "SVG Image 3",
           "position" : {
-            "scale" : 1,
+            "scale" : 1.41,
             "translation-in-points" : [
-              211.80949999999984,
-              153.8118896484375
+              213.80949999999984,
+              126.4110107421875
             ]
           }
         },
@@ -35,27 +61,36 @@
           "image-name" : "SVG Image 2.svg",
           "name" : "SVG Image 2",
           "position" : {
-            "scale" : 1,
+            "scale" : 1.41,
             "translation-in-points" : [
               212.95049999999992,
-              125.5548095703125
+              97.1539306640625
             ]
           }
         },
         {
+          "fill" : "automatic",
           "glass" : false,
+          "hidden" : false,
           "image-name" : "SVG Image.svg",
-          "name" : "SVG Image"
+          "name" : "SVG Image",
+          "position" : {
+            "scale" : 1.41,
+            "translation-in-points" : [
+              53.19134828124999,
+              -33.860629335937574
+            ]
+          }
         },
         {
           "glass" : false,
           "image-name" : "SVG Image 4.svg",
           "name" : "SVG Image 4",
           "position" : {
-            "scale" : 1,
+            "scale" : 1.41,
             "translation-in-points" : [
-              -33.90576171875,
-              12.7213134765625
+              -22.4461669921875,
+              -16.2786865234375
             ]
           }
         }
