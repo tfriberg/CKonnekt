@@ -120,7 +120,7 @@ private struct ContactRow: View {
                 Button {
                     model.beginCompose(recipient: contact.number)
                 } label: {
-                    Label("Message", systemImage: "message.fill")
+                    Label("Message", systemImage: "bubble.left")
                 }
                 .labelStyle(.iconOnly)
                 .help("Start a new message to this contact")
