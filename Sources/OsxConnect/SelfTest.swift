@@ -28,6 +28,7 @@ enum SelfTest {
             let context = model.container.mainContext
 
             checkRelativeTime()
+            checkMenuBarIcon()
             checkDeviceList(model: model)
             checkStoredDevice(context: context)
             checkPairingSheet(model: model)
@@ -67,6 +68,13 @@ enum SelfTest {
               RelativeTime.describe(now.addingTimeInterval(-86_400), now: now) == "1 day ago")
         check("no date reads as never",
               RelativeTime.describe(nil, now: now) == "never")
+    }
+
+    /// The menu bar icon is rendered by AppKit, so it follows the menu bar's
+    /// light or dark appearance like the other status items do.
+    private static func checkMenuBarIcon() {
+        check("the menu bar icon is a template image",
+              MenuBarController.shared.statusItemUsesTemplateImage)
     }
 
     /// The phone list the dashboard shows.

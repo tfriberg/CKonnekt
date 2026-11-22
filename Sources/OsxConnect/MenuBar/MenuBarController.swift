@@ -28,15 +28,30 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     private var statusItem: NSStatusItem?
     private let dropView = StatusItemDropView()
 
+    /// True when AppKit owns the menu bar image and can style it for the
+    /// current menu bar appearance.
+    var statusItemUsesTemplateImage: Bool {
+        statusItem?.button?.image?.isTemplate == true
+    }
+
     /// Puts the icon in the menu bar.
     func install() {
         guard statusItem == nil else { return }
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         statusItem = item
 
-        // The button draws nothing of its own: the view on top of it draws
-        // the icon, so the highlight and the icon are in one place.
-        item.button?.image = nil
+        // The status item button owns the image. AppKit then treats it as a
+        // template and chooses the right menu bar foreground color for the
+        // current appearance, just as it does for other status items.
+        let symbol = NSImage(
+            systemSymbolName: "iphone.gen3",
+            accessibilityDescription: "OsxConnect"
+        )?.withSymbolConfiguration(
+            NSImage.SymbolConfiguration(pointSize: 15, weight: .regular)
+        )
+        symbol?.isTemplate = true
+        item.button?.image = symbol
+        item.button?.imagePosition = .imageOnly
         item.button?.toolTip = "OsxConnect"
 
         let view = dropView

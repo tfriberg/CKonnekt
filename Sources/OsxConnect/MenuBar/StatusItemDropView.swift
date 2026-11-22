@@ -5,7 +5,7 @@ import OsxConnectKit
 ///
 /// A SwiftUI menu bar extra cannot be a drop target, so the icon is an
 /// AppKit status item with a view of its own on top of it. The view draws
-/// the icon and the highlight, and leaves the clicks to the button.
+/// the drag highlight, while the button owns and styles the icon.
 final class StatusItemDropView: NSView {
     /// What happens to the files that were dropped.
     var onDrop: (([URL]) -> Void)?
@@ -71,29 +71,14 @@ final class StatusItemDropView: NSView {
             .compactMap { $0 as? URL }
     }
 
-    /// The icon, and the highlight while a drag is over it.
+    /// The highlight while a drag is over the icon.
     override func draw(_ dirtyRect: NSRect) {
-        if isHighlighted {
-            NSColor.controlAccentColor.withAlphaComponent(0.25).setFill()
-            NSBezierPath(
-                roundedRect: bounds.insetBy(dx: -3, dy: -1),
-                xRadius: 5,
-                yRadius: 5
-            ).fill()
-        }
-
-        let symbol = NSImage(
-            systemSymbolName: "iphone.gen3",
-            accessibilityDescription: "OsxConnect"
-        )?.withSymbolConfiguration(
-            NSImage.SymbolConfiguration(pointSize: 15, weight: .regular)
-        )
-        guard let symbol else { return }
-        let size = symbol.size
-        let origin = NSPoint(
-            x: (bounds.width - size.width) / 2,
-            y: (bounds.height - size.height) / 2
-        )
-        symbol.draw(in: NSRect(origin: origin, size: size))
+        guard isHighlighted else { return }
+        NSColor.controlAccentColor.withAlphaComponent(0.25).setFill()
+        NSBezierPath(
+            roundedRect: bounds.insetBy(dx: -3, dy: -1),
+            xRadius: 5,
+            yRadius: 5
+        ).fill()
     }
 }
