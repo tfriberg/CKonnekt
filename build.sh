@@ -47,14 +47,17 @@ signing=apple
 sed -e "s/__BUILD__/$(date +%Y%m%d%H%M)/" \
     -e "s/__SIGNING__/$signing/" \
     "$here/Info.plist.in" > "$app/Contents/Info.plist"
-# The icon: Icon/AppIcon.icon -> Resources/Assets.car + AppIcon.icns, rebuilt when it changed.
-if [[ -d "$here/Icon/AppIcon.icon" ]]; then
-  car="$here/Resources/Assets.car"
-  if [[ ! -f "$car" || -n "$(find "$here/Icon/AppIcon.icon" -newer "$car" | head -1)" ]]; then
-    "$here/tools/make_icon.sh"
-  fi
-  cp -X "$car" "$here/Resources/AppIcon.icns" "$app/Contents/Resources/"
+# The icon: Icon/AppIcon_2.icon -> Resources/Assets.car + AppIcon.icns,
+# rebuilt when it changed.
+app_icon="$here/Icon/AppIcon_2.icon"
+menu_icon="$here/Icon/menubar_icon.svg"
+[[ -d "$app_icon" ]] || { echo "build failed: missing $app_icon"; exit 1; }
+[[ -f "$menu_icon" ]] || { echo "build failed: missing $menu_icon"; exit 1; }
+car="$here/Resources/Assets.car"
+if [[ ! -f "$car" || -n "$(find "$app_icon" -newer "$car" | head -1)" ]]; then
+  "$here/tools/make_icon.sh"
 fi
+cp -X "$car" "$here/Resources/AppIcon.icns" "$menu_icon" "$app/Contents/Resources/"
 xattr -cr "$app"
 if [[ "$identity" == "-" ]]; then
   # An ad-hoc signature has no identity of its own. Give it a stable

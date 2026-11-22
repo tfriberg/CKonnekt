@@ -9,7 +9,7 @@ SwiftData database and no server.
 - `Sources/OsxConnectKit/` rules and data logic with no SwiftUI. Tests in `Tests/OsxConnectKitTests/`.
 - `Package.swift` a Swift package. There is no Xcode project.
 - `build.sh` builds, signs, and installs `~/Applications/OsxConnect.app`.
-- `Icon/AppIcon.icon` the app icon, an Icon Composer file (JSON plus SVG layers). `build.sh` compiles it with `tools/make_icon.sh`; `tools/icon_review.sh` renders every look into one PNG.
+- `Icon/AppIcon_2.icon` the app icon, an Icon Composer file (JSON plus SVG layers), and `Icon/menubar_icon.svg` the menu bar icon. `build.sh` compiles the app icon with `tools/make_icon.sh` and copies both icons into the app; `tools/icon_review.sh` renders every app-icon look into one PNG.
 - `docs/` the brief, the design plan, the screen index, and the user stories, when they exist.
 
 ## Build and check

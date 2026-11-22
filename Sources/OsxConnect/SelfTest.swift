@@ -73,8 +73,8 @@ enum SelfTest {
     /// The menu bar icon is rendered by AppKit, so it follows the menu bar's
     /// light or dark appearance like the other status items do.
     private static func checkMenuBarIcon() {
-        check("the menu bar icon is a template image",
-              MenuBarController.shared.statusItemUsesTemplateImage)
+        check("the bundled menu bar icon is a template image",
+              MenuBarController.shared.statusItemUsesBundledTemplateImage)
     }
 
     /// The phone list the dashboard shows.

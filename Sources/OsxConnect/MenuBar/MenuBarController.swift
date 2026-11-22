@@ -26,31 +26,49 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     static let shared = MenuBarController()
 
     private var statusItem: NSStatusItem?
+    private var menuBarImage: NSImage?
     private let dropView = StatusItemDropView()
 
-    /// True when AppKit owns the menu bar image and can style it for the
+    /// The SVG that the menu bar icon is made from.
+    private enum MenuBarIcon {
+        static let resourceName = "menubar_icon"
+        static let displaySize = NSSize(width: 18, height: 18)
+
+        static func load() -> NSImage? {
+            guard let url = Bundle.main.url(forResource: resourceName, withExtension: "svg"),
+                  let image = NSImage(contentsOf: url)
+            else { return nil }
+            image.size = displaySize
+            image.isTemplate = true
+            image.accessibilityDescription = "OsxConnect"
+            return image
+        }
+    }
+
+    /// True when the bundled SVG is the image AppKit is styling for the
     /// current menu bar appearance.
-    var statusItemUsesTemplateImage: Bool {
-        statusItem?.button?.image?.isTemplate == true
+    var statusItemUsesBundledTemplateImage: Bool {
+        guard let currentImage = statusItem?.button?.image,
+              let menuBarImage
+        else { return false }
+        return currentImage === menuBarImage && currentImage.isTemplate
     }
 
     /// Puts the icon in the menu bar.
     func install() {
         guard statusItem == nil else { return }
+        guard let icon = MenuBarIcon.load() else {
+            DebugLog.write("[OsxConnect] error: the bundled menu bar icon is missing")
+            return
+        }
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         statusItem = item
 
         // The status item button owns the image. AppKit then treats it as a
         // template and chooses the right menu bar foreground color for the
         // current appearance, just as it does for other status items.
-        let symbol = NSImage(
-            systemSymbolName: "iphone.gen3",
-            accessibilityDescription: "OsxConnect"
-        )?.withSymbolConfiguration(
-            NSImage.SymbolConfiguration(pointSize: 15, weight: .regular)
-        )
-        symbol?.isTemplate = true
-        item.button?.image = symbol
+        menuBarImage = icon
+        item.button?.image = icon
         item.button?.imagePosition = .imageOnly
         item.button?.toolTip = "OsxConnect"
 
