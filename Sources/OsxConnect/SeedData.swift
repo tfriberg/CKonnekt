@@ -181,6 +181,7 @@ enum SeedData {
     private static func insertNotifications(into context: ModelContext) {
         let chat = PhoneNotification(
             notificationId: "n1",
+            deviceId: sampleDeviceId,
             appName: "Signal",
             title: "Alex",
             text: "Bring the good bread"
@@ -192,6 +193,7 @@ enum SeedData {
 
         let mail = PhoneNotification(
             notificationId: "n2",
+            deviceId: sampleDeviceId,
             appName: "Gmail",
             title: "Jordan",
             text: "The build is green again."

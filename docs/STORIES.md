@@ -284,6 +284,10 @@ Acceptance:
   `UNNotificationRequest` carrying app name, title, text and timestamp.
 - [self] The Mac asks the phone for the alerts it is showing when the link
   comes up, so the list is not empty after a restart.
+- [self] A new link asks the phone again, and alerts missing from that fresh
+  answer are retired instead of staying stale in the list.
+- [snap] The Notifications page has a Refresh action that asks the phone for
+  the alerts in its shade again.
 - [self] Settings shows the current Notification Center permission and can
   ask macOS for it when it has not been decided yet.
 - [self] A phone alert is presented in Notification Center even when
@@ -296,13 +300,16 @@ Acceptance:
   showing it.
 Status: in progress. The packet is read, the notification is shown, and an
 alert the phone takes away is taken off the desktop. The list in the app
-keeps the same alerts, newest first. The Mac now asks for Notification
-Center permission, shows that state in Settings, and shows an alert even
-while the app is in front. On this Mac the installed build is signed ad hoc,
-and macOS rejects Notification Center for such a build with `UNErrorDomain`
-code 1. The app says so instead of pretending the alert was delivered. A
-build signed with an Apple Development identity is still needed for the live
-phone test.
+keeps the same alerts, newest first. A reconnect now asks for the phone's
+current shade again and retires rows the phone no longer has; the old live
+store had seven such rows, and they were removed by the fresh answer. The
+Notifications page also has a Refresh action. The Mac now asks for
+Notification Center permission, shows that state in Settings, and shows an
+alert even while the app is in front. On this Mac the installed build is
+signed ad hoc, and macOS rejects Notification Center for such a build with
+`UNErrorDomain` code 1. The app says so instead of pretending the alert was
+delivered. A build signed with an Apple Development identity is still needed
+for the live phone test.
 
 ### S-010 Reply to a notification inline
 As the user, I type a reply in the notification popup and send it.
@@ -540,7 +547,8 @@ Acceptance:
 - [manual] Choosing Call places the call on the Mac, with the system's own
   phone app.
 - [snap] A contact with a number has Call, Message, and Copy actions, shown
-  as familiar icons with tooltips.
+  as familiar icons with tooltips. Message uses one speech bubble because it
+  starts one message.
 - [self] Message opens the new-message sheet with the contact's number, and
   a sent text opens that contact's conversation.
 - [unit] A contact with no number shows "No phone number" instead of a Call

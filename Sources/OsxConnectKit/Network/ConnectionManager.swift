@@ -104,7 +104,9 @@ public final class ConnectionManager: @unchecked Sendable {
         /// A pairing attempt ended.
         case pairingFinished(deviceId: String, result: PairingResult)
         /// A packet arrived from a phone.
-        case packet(deviceId: String, packet: NetworkPacket)
+        case packet(deviceId: String, packet: NetworkPacket, receivedAt: Date)
+        /// The Mac asked the phone for the alerts it is showing right now.
+        case notificationRefreshRequested(deviceId: String, requestedAt: Date)
         /// The search for phones on the network failed.
         case discoveryFailed(LinkError)
         /// Something went wrong.
@@ -479,6 +481,26 @@ public final class ConnectionManager: @unchecked Sendable {
     /// Takes an alert away on the phone.
     public func clearNotification(notificationId: String, on deviceId: String) {
         send(NotificationRequests.clear(notificationId: notificationId), to: deviceId)
+    }
+
+    /// Asks the phone for the alerts it is showing right now.
+    ///
+    /// The request starts a fresh snapshot. The app retires alerts it kept
+    /// from before unless the phone sends them again as part of the answer.
+    @discardableResult
+    public func requestNotifications(from deviceId: String) -> SendOutcome {
+        guard let peer = lock.withLock({ peers[deviceId] }) else { return .noPhone }
+        guard let link = peer.link, link.state == .ready else { return .linkNotReady }
+
+        // The time is taken before the request goes out. An answer can arrive
+        // before the app handles this event, so the time lets the app tell
+        // which rows belong to the new snapshot.
+        let requestedAt = Date()
+        guard link.send(NotificationRequests.currentAlerts()) else { return .linkNotReady }
+
+        lock.withLock { peer.didAskForNotifications = true }
+        onEvent(.notificationRefreshRequested(deviceId: deviceId, requestedAt: requestedAt))
+        return .sent
     }
 
     // MARK: - Files
@@ -882,6 +904,7 @@ public final class ConnectionManager: @unchecked Sendable {
         // end up on the same connection, and the other one is closed.
         var stale: PeerLink?
         var kept: PeerLink?
+        var linkChanged = false
         lock.withLock {
             if let peer = peers[identity.id] {
                 if peer.pendingLink === link {
@@ -896,6 +919,7 @@ public final class ConnectionManager: @unchecked Sendable {
                         stale = current
                         kept = link
                         peer.link = link
+                        linkChanged = true
                     } else {
                         // The connection we already talk over is the newer
                         // one, so the phone is on it as well.
@@ -904,7 +928,11 @@ public final class ConnectionManager: @unchecked Sendable {
                     }
                 } else {
                     kept = link
+                    linkChanged = peer.link.map { $0 !== link } ?? true
                     peer.link = link
+                }
+                if linkChanged {
+                    peer.didAskForNotifications = false
                 }
 
                 peer.device.name = identity.name
@@ -964,7 +992,7 @@ public final class ConnectionManager: @unchecked Sendable {
             // it is showing.
             guard let id = owner(of: link) else { return }
             flushPendingPairRequest(deviceId: id)
-            requestNotifications(from: id)
+            requestNotificationsIfNeeded(from: id)
         case .failed(let error):
             guard let id = owner(of: link) else { return }
             // A link that never became the one we talk to does not change
@@ -979,6 +1007,7 @@ public final class ConnectionManager: @unchecked Sendable {
                 guard peer.link === link else { return false }
                 peer.device.status = .offline
                 peer.device.lastSeen = peer.device.lastSeen ?? Date()
+                peer.didAskForNotifications = false
                 return true
             }
             guard isEstablished else { return }
@@ -995,6 +1024,7 @@ public final class ConnectionManager: @unchecked Sendable {
                 guard peer.link === link else { return false }
                 peer.device.status = .offline
                 peer.link = nil
+                peer.didAskForNotifications = false
                 return true
             }
             guard isEstablished else { return }
@@ -1008,6 +1038,7 @@ public final class ConnectionManager: @unchecked Sendable {
     /// A packet arrived from a phone.
     private func packetArrived(_ packet: NetworkPacket, on link: PeerLink) {
         guard let id = owner(of: link) else { return }
+        let receivedAt = Date()
         DebugLog.write("[OsxConnect] packet from \(id): \(packet.type) \(packet.body)")
 
         if packet.type == NetworkPacket.PacketType.pair.rawValue {
@@ -1025,7 +1056,7 @@ public final class ConnectionManager: @unchecked Sendable {
             publishDevices()
         }
 
-        onEvent(.packet(deviceId: id, packet: packet))
+        onEvent(.packet(deviceId: id, packet: packet, receivedAt: receivedAt))
     }
 
     /// A pairing packet arrived.
@@ -1087,20 +1118,22 @@ public final class ConnectionManager: @unchecked Sendable {
     ///
     /// The phone keeps its alerts, and sends them when it is asked. This is
     /// what fills the list after the app starts, and after the phone comes
-    /// back. It is asked once per phone, because the phone pushes the new
-    /// ones as they arrive.
-    private func requestNotifications(from deviceId: String) {
-        let peer = lock.withLock { peers[deviceId] }
-        guard let peer, let link = peer.link, link.state == .ready else { return }
-
-        let alreadyAsked = lock.withLock { () -> Bool in
-            guard peer.didAskForNotifications == false else { return true }
+    /// back. It is asked once per link, because the phone pushes the new
+    /// ones as they arrive. A new link asks again, so alerts removed while
+    /// the phone was away do not stay in the list.
+    private func requestNotificationsIfNeeded(from deviceId: String) {
+        let shouldAsk = lock.withLock { () -> Bool in
+            guard let peer = peers[deviceId], peer.didAskForNotifications == false else {
+                return false
+            }
             peer.didAskForNotifications = true
-            return false
+            return true
         }
-        guard alreadyAsked == false else { return }
+        guard shouldAsk else { return }
 
-        link.send(NotificationRequests.currentAlerts())
+        if requestNotifications(from: deviceId).isSent == false {
+            lock.withLock { peers[deviceId]?.didAskForNotifications = false }
+        }
     }
 
     /// The phone did not answer the pairing request in time.

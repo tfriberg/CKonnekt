@@ -255,6 +255,38 @@ enum SelfTest {
         let after = (try? context.fetch(FetchDescriptor<PhoneNotification>())) ?? []
         check("an alert the phone took away is gone",
               after.first { $0.notificationId == "mirrored-1" } == nil)
+
+        // A fresh snapshot retires an alert the phone no longer has, while
+        // keeping one that arrived in answer to the request.
+        let requestedAt = Date.now
+        let stalePacket = NetworkPacket(type: .notification, body: [
+            "id": .string("stale-snapshot-1"),
+            "appName": .string("Refresh Test"),
+            "title": .string("Old alert"),
+        ])
+        let currentPacket = NetworkPacket(type: .notification, body: [
+            "id": .string("current-snapshot-1"),
+            "appName": .string("Refresh Test"),
+            "title": .string("Current alert"),
+        ])
+        guard let staleAlert = PhoneAlert.parse(stalePacket),
+              let currentAlert = PhoneAlert.parse(currentPacket) else {
+            check("the alerts for a fresh snapshot are read", false)
+            return
+        }
+        model.record(staleAlert, from: "phone", receivedAt: requestedAt.addingTimeInterval(-60))
+        model.record(currentAlert, from: "phone", receivedAt: requestedAt.addingTimeInterval(1))
+        model.beginNotificationRefresh(deviceId: "phone", requestedAt: requestedAt)
+
+        let refreshed = (try? context.fetch(FetchDescriptor<PhoneNotification>())) ?? []
+        check("an alert missing from a fresh snapshot is retired",
+              refreshed.first { $0.notificationId == "stale-snapshot-1" } == nil)
+        check("an alert in a fresh snapshot is kept",
+              refreshed.first { $0.notificationId == "current-snapshot-1" } != nil)
+        for row in refreshed where row.notificationId == "current-snapshot-1" {
+            context.delete(row)
+        }
+        try? context.save()
     }
 
     /// The apps the user stops, so they do not reach the Mac.

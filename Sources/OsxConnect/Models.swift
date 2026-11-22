@@ -529,6 +529,11 @@ final class AppModel {
     /// event. Only the call that ended just now may be turned into a missed
     /// call; an old row in the store must not change.
     @ObservationIgnored private var recentlyEndedCallIds: Set<UUID> = []
+    /// When each phone alert was last received by this app.
+    ///
+    /// The store keeps the time the phone posted an alert. This separate time
+    /// tells a fresh phone snapshot from rows left over from an earlier link.
+    @ObservationIgnored private var notificationMirroredAt: [String: Date] = [:]
     /// The attachments whose full file has already been asked for.
     @ObservationIgnored private var requestedAttachmentIds = Set<UUID>()
 
@@ -1647,8 +1652,10 @@ final class AppModel {
             isFindPhonePresented = true
         case .pairingFinished(let deviceId, let result):
             finishPairing(deviceId: deviceId, result: result)
-        case .packet(let deviceId, let packet):
-            handle(packet, from: deviceId)
+        case .packet(let deviceId, let packet, let receivedAt):
+            handle(packet, from: deviceId, receivedAt: receivedAt)
+        case .notificationRefreshRequested(let deviceId, let requestedAt):
+            beginNotificationRefresh(deviceId: deviceId, requestedAt: requestedAt)
         case .discoveryFailed(let error):
             discoveryError = error.errorDescription
         case .failure(let error):
@@ -2083,7 +2090,7 @@ final class AppModel {
     }
 
     /// A packet arrived from a phone.
-    private func handle(_ packet: NetworkPacket, from deviceId: String) {
+    private func handle(_ packet: NetworkPacket, from deviceId: String, receivedAt: Date) {
         switch packet.type {
         case NetworkPacket.PacketType.notification.rawValue:
             guard let alert = PhoneAlert.parse(packet) else { return }
@@ -2093,7 +2100,7 @@ final class AppModel {
                 DebugLog.write("[OsxConnect] the alert from \(alert.appName) is blocked")
                 return
             }
-            record(alert, from: deviceId)
+            record(alert, from: deviceId, receivedAt: receivedAt)
             Task { await presenter.present(alert) }
         case NetworkPacket.PacketType.contactsResponseUIDsTimestamps.rawValue:
             let uids = ContactPackets.parseUIDs(packet)
@@ -2181,17 +2188,24 @@ final class AppModel {
     ///
     /// This is not private, because the self-test feeds it an alert from the
     /// phone and looks at what the store kept.
-    func record(_ alert: PhoneAlert, from deviceId: String = "") {
+    func record(
+        _ alert: PhoneAlert,
+        from deviceId: String = "",
+        receivedAt: Date = Date.now
+    ) {
         let context = container.mainContext
         let stored = (try? context.fetch(FetchDescriptor<PhoneNotification>())) ?? []
         let existing = stored.first { $0.notificationId == alert.id }
 
         if alert.isCancelled {
+            notificationMirroredAt.removeValue(forKey: alert.id)
             guard let existing else { return }
             context.delete(existing)
             try? context.save()
             return
         }
+
+        notificationMirroredAt[alert.id] = receivedAt
 
         // The app is remembered, so the settings screen can list the apps
         // that have sent alerts.
@@ -2211,6 +2225,48 @@ final class AppModel {
         record.actionTitles = alert.actionTitles
         record.replyId = alert.replyId
         try? context.save()
+    }
+
+    /// Starts a fresh snapshot of the phone's current alerts.
+    ///
+    /// The phone answers a request with the alerts still in its shade. Rows
+    /// kept from an earlier link are retired unless the new answer contains
+    /// them again. A response can arrive before this event is handled, so the
+    /// receive time is used instead of the order of the two events.
+    func beginNotificationRefresh(deviceId: String, requestedAt: Date) {
+        let context = container.mainContext
+        let stored = (try? context.fetch(FetchDescriptor<PhoneNotification>())) ?? []
+        let phoneIsPaired = manager.device(id: deviceId)?.isPaired == true
+
+        let stale = stored.filter { row in
+            let belongsToPhone = row.deviceId == deviceId
+                || (row.deviceId.isEmpty && phoneIsPaired)
+            guard belongsToPhone else { return false }
+            let mirroredAt = notificationMirroredAt[row.notificationId] ?? .distantPast
+            return mirroredAt < requestedAt
+        }
+        DebugLog.write("[OsxConnect] notification refresh sees \(stored.count) alerts and retires \(stale.count)")
+
+        for row in stale {
+            let notificationId = row.notificationId
+            context.delete(row)
+            notificationMirroredAt.removeValue(forKey: notificationId)
+            Task { await presenter.remove(notificationId) }
+        }
+        if stale.isEmpty == false {
+            DebugLog.write("[OsxConnect] notification refresh retires \(stale.count) stale alerts")
+            do {
+                try context.save()
+            } catch {
+                DebugLog.write("[OsxConnect] notification refresh could not save: \(error.localizedDescription)")
+            }
+        }
+    }
+
+    /// Asks the phone for the alerts it is showing right now.
+    func refreshNotifications() {
+        guard let device = pairedDevice, device.status == .connected else { return }
+        manager.requestNotifications(from: device.id)
     }
 
     /// The apps the phone has sent alerts from, newest first.
@@ -2295,6 +2351,7 @@ final class AppModel {
         }
         let context = container.mainContext
         context.delete(alert)
+        notificationMirroredAt.removeValue(forKey: alert.notificationId)
         try? context.save()
         Task { await presenter.remove(alert.notificationId) }
     }

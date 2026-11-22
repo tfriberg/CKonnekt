@@ -1,30 +1,42 @@
 import SwiftData
 import SwiftUI
 
-/// The alerts the phone has shown.
+/// The alerts the phone is showing.
 ///
-/// The phone sends the alerts it shows in its shade. They are listed here
-/// newest first, the way Notification Center stacks them.
+/// The phone sends the alerts in its shade. They are listed here newest
+/// first, the way Notification Center stacks them. A refresh asks the phone
+/// for the shade again, so alerts removed while the Mac was away go away
+/// here too.
 struct NotificationsView: View {
     @Environment(AppModel.self) private var model
     @Query(sort: \PhoneNotification.timestamp, order: .reverse) private var alerts: [PhoneNotification]
 
     var body: some View {
-        if alerts.isEmpty {
-            ContentUnavailableView {
-                Label("No notifications", systemImage: "bell")
-            } description: {
-                Text("Notifications will appear here when received")
+        Group {
+            if alerts.isEmpty {
+                ContentUnavailableView {
+                    Label("No notifications", systemImage: "bell")
+                } description: {
+                    Text("Notifications will appear here when received")
+                }
+            } else {
+                List(alerts) { alert in
+                    AlertRow(alert: alert)
+                        .contextMenu {
+                            menu(for: alert)
+                        }
+                }
             }
-            .navigationTitle("Notifications")
-        } else {
-            List(alerts) { alert in
-                AlertRow(alert: alert)
-                    .contextMenu {
-                        menu(for: alert)
-                    }
+        }
+        .navigationTitle("Notifications")
+        .toolbar {
+            Button {
+                model.refreshNotifications()
+            } label: {
+                Label("Refresh Notifications", systemImage: "arrow.clockwise")
             }
-            .navigationTitle("Notifications")
+            .disabled(model.pairedDevice?.status != .connected)
+            .help("Ask the phone for the notifications it is showing now")
         }
     }
 
