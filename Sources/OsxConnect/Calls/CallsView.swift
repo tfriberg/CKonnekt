@@ -12,12 +12,19 @@ struct CallsView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Text("Only incoming calls reported while OsxConnect is running are shown. KDE Connect does not provide the phone's full call log.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, Space.lg)
-                .padding(.vertical, Space.sm)
+            VStack(alignment: .leading, spacing: Space.xs) {
+                Text("Live incoming-call history")
+                    .font(.headline)
+                Text("OsxConnect saves incoming calls as the phone reports them. Entries can be from earlier app sessions; this is not the phone's full call log.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Label(statusText, systemImage: statusSymbol)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, Space.lg)
+            .padding(.vertical, Space.sm)
             Divider()
             if calls.isEmpty {
                 ContentUnavailableView {
@@ -32,6 +39,28 @@ struct CallsView: View {
             }
         }
         .navigationTitle("Calls")
+    }
+
+    /// What the page knows about call events in this app session.
+    private var statusText: String {
+        if let lastEvent = model.lastCallEventReceivedAt {
+            return "Last call event received this session: \(RelativeTime.describe(lastEvent))"
+        }
+        if model.primaryDevice?.status == .connected {
+            return "No call events received in this session"
+        }
+        return "Phone not connected — no call events can arrive"
+    }
+
+    /// The symbol that goes with the status.
+    private var statusSymbol: String {
+        if model.lastCallEventReceivedAt != nil {
+            return "antenna.radiowaves.left.and.right"
+        }
+        if model.primaryDevice?.status == .connected {
+            return "clock"
+        }
+        return "wifi.slash"
     }
 }
 

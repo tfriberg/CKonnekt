@@ -496,6 +496,11 @@ final class AppModel {
     var isComposePresented = false
     /// What macOS allows OsxConnect to show in Notification Center.
     private(set) var notificationPermission: NotificationPermission = .unknown
+    /// When the phone last sent a call event in this app session.
+    ///
+    /// The call history is kept across restarts, so the Calls page uses this
+    /// to tell a saved earlier call from an event received right now.
+    private(set) var lastCallEventReceivedAt: Date? = nil
     /// What the sheet for a new text starts with.
     ///
     /// The snapshot mode puts a name in here, so the sheet can be seen with
@@ -1887,6 +1892,10 @@ final class AppModel {
     /// The protocol has no packet for the phone's call log. The phone reports
     /// calls as they happen, so this is what the Mac has seen.
     func record(call: PhoneCall) {
+        // The saved history survives a restart. This timestamp does not, so
+        // the Calls page can say whether it has heard from the phone in this
+        // session.
+        lastCallEventReceivedAt = Date.now
         let context = container.mainContext
         let stored = (try? context.fetch(FetchDescriptor<CallRecord>())) ?? []
         let number = call.phoneNumber

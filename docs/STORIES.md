@@ -603,9 +603,16 @@ Acceptance:
 - [snap] The alert has no Accept or Decline buttons, because the protocol has
   no way to act on them.
 - [unit] A `talking` event raises no notification.
-Status: done, except the test with the real phone. Ringing and missed calls
-raise two different alerts, with no Accept or Decline because the protocol
-has no way to answer. The end of a call takes the ringing alert away.
+- [snap] The Calls page says that its saved entries are calls observed by
+  OsxConnect, not the phone's full call log, and says when a call event was
+  last received in the current app session.
+Status: done. Ringing and missed calls raise two different alerts, with no
+Accept or Decline because the protocol has no way to answer. The end of a call
+takes the ringing alert away. A live incoming test call produced the ringing
+and missed-call packets, and the call was added to the Calls history at once.
+The page also says when it last received a call event in the current app
+session, so a saved entry from an earlier session cannot be mistaken for a
+current one.
 
 The phone sends `isCancel` as the word `"true"` and not as a boolean, so a
 reader that only knows booleans never hears that a call is over. The app

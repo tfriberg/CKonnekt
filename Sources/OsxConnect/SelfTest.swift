@@ -558,6 +558,8 @@ enum SelfTest {
 
     /// The calls the phone reports.
     private static func checkCalls(model: AppModel, context: ModelContext) {
+        check("a new app session has no call event", model.lastCallEventReceivedAt == nil)
+
         func packet(_ body: [String: JSONValue]) -> NetworkPacket {
             NetworkPacket(type: .telephony, body: body)
         }
@@ -588,6 +590,7 @@ enum SelfTest {
         if let ringing { model.record(call: ringing) }
         check("a call is in the history", model.callHistory().first?.number == number)
         check("a call that is ringing says so", model.callHistory().first?.kind == "ringing")
+        check("the call event is remembered for this session", model.lastCallEventReceivedAt != nil)
 
         // The phone says the call was answered.
         model.record(call: PhoneCall(event: .talking, phoneNumber: number, contactName: "Alex"))
@@ -650,9 +653,11 @@ enum SelfTest {
         interrupted.isActive = true
         context.insert(interrupted)
         try? context.save()
-        _ = AppModel(container: model.container)
+        let restarted = AppModel(container: model.container)
         check("a call interrupted by a restart is closed",
               interrupted.isActive == false && interrupted.kind == "ended")
+        check("a restarted app session has no call event",
+              restarted.lastCallEventReceivedAt == nil)
 
         // The test leaves the store as it found it.
         for call in model.callHistory() { context.delete(call) }
