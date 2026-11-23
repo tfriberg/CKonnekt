@@ -1,6 +1,6 @@
 # Design plan
 
-OsxConnect. How the app is put together, and why. The brief says what the
+CKonnekt. How the app is put together, and why. The brief says what the
 app does. This says how it is shaped.
 
 ## Archetype
@@ -38,10 +38,10 @@ first and the record of what happened next.
 | --- | --- | --- |
 | Find Phone | Phone menu, Dashboard empty state | Command-F |
 | Ring Phone | Phone menu, phone card | |
-| Open OsxConnect | Menu Bar Item | |
+| Open CKonnekt | Menu Bar Item | |
 | Send Clipboard to Phone | Menu Bar Item, Clipboard page | |
 | Show Sidebar | View menu | Command-Control-S |
-| Settings | OsxConnect menu | Command-, |
+| Settings | CKonnekt menu | Command-, |
 
 Every action on a page also lives in the menu bar. The menus are built
 outside the observation of the model, so the phone state they show is
@@ -100,9 +100,9 @@ things on the page. It is the one thing.
 From `/Applications/Bounce.app` on 2026-11-19:
 
 - The navigation is Dashboard, Messages, Calls, Contacts, Notifications,
-  Clipboard, Files, Settings. OsxConnect keeps the same order, and puts
+  Clipboard, Files, Settings. CKonnekt keeps the same order, and puts
   Contacts last because it is the least used.
 - The empty states are short and factual: "Messages will appear here when
-  received". OsxConnect uses the same shape on every page.
+  received". CKonnekt uses the same shape on every page.
 - The dashboard is a "DeviceCard" at the top, with battery, connection and
   the other phone facts in it.

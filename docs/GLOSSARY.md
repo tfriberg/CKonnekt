@@ -1,6 +1,6 @@
 # Glossary
 
-OsxConnect. Every name the app puts on screen lives here. One word per idea.
+CKonnekt. Every name the app puts on screen lives here. One word per idea.
 
 | Term | Means | Not |
 | --- | --- | --- |
@@ -29,14 +29,14 @@ OsxConnect. Every name the app puts on screen lives here. One word per idea.
 | Battery | The phone's remaining charge | Power, Charge |
 | Settings | The preferences pages | Preferences, Options |
 | Menu Bar | The strip along the top of the screen | Status Bar, Toolbar |
-| Menu Bar Item | The OsxConnect icon in the menu bar | status item, tray icon |
+| Menu Bar Item | The CKonnekt icon in the menu bar | status item, tray icon |
 
 ## Verbs
 
 | Term | Means | Not |
 | --- | --- | --- |
 | Find Phone | Search for a phone to pair with | Discover, Scan, Add Device |
-| Open OsxConnect | Bring the main window forward | Show, Launch, Reveal |
+| Open CKonnekt | Bring the main window forward | Show, Launch, Reveal |
 | Send Clipboard to Phone | Send the current clipboard to the phone at once | Push Clipboard, Sync Now |
 | Mark as Read | Clear a notification's unread state | Read, Acknowledge |
 | Dismiss | Clear a notification without acting on it | Clear, Remove, Close |

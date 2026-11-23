@@ -1,0 +1,330 @@
+import AppKit
+import Foundation
+import CKonnektKit
+import SwiftData
+
+/// Sample data for snapshots: APP_SEED=1 with APP_STORE in /tmp fills an empty
+/// store with realistic items (short and long titles, starred and not).
+/// Seed only what a person can create in the app, or the snapshots show
+/// features no one can use.
+@MainActor
+enum SeedData {
+    /// The device id of the sample phone. It has the shape the protocol wants:
+    /// 32 to 38 letters, digits, underscore and dash.
+    static let sampleDeviceId = "ckonnektsamplephone000000000001"
+
+    static func insertIfRequested(into model: AppModel) {
+        guard ProcessInfo.processInfo.environment["APP_SEED"] == "1" else { return }
+        guard Store.isOverridden else {
+            print("APP_SEED ignored: APP_STORE must be a file in /tmp")
+            return
+        }
+        let context = model.container.mainContext
+        guard ((try? context.fetchCount(FetchDescriptor<Device>())) ?? 0) == 0 else { return }
+
+        insertDevices(into: context)
+        insertThreads(into: context)
+        insertNotifications(into: context)
+        insertNotificationApps(into: context)
+        insertClipboard(into: context)
+        insertTransfers(into: context)
+        insertContacts(into: context)
+        insertCalls(into: context)
+        try? context.save()
+        // The search for a recipient looks at the contacts in memory.
+        model.reloadContacts()
+
+        // The dashboard reads the live state, so the sample phone is put on
+        // it directly. The store keeps the durable record.
+        model.showSampleDevices([
+            LiveDevice(
+                id: sampleDeviceId,
+                name: "Sample Phone",
+                type: "phone",
+                host: "192.0.2.42",
+                port: 1716,
+                status: .connected,
+                isPaired: true,
+                lastSeen: Date(timeIntervalSinceNow: -45),
+                batteryPercent: 82,
+                isCharging: false
+            )
+        ])
+
+        // The Clipboard page shows what is on the Mac clipboard, so the
+        // sample data puts something there.
+        model.showSampleClipboard(ClipboardNow(text: "https://example.org/tickets/4821", image: nil))
+
+        // The file browser reads the phone, so its sample folders are put
+        // in directly.
+        model.showSamplePhoneFiles(
+            places: [
+                PhoneFilePlace(name: "Phone", path: "/storage/emulated/0"),
+                PhoneFilePlace(name: "DCIM", path: "/storage/emulated/0/DCIM"),
+                PhoneFilePlace(name: "Download", path: "/storage/emulated/0/Download"),
+                PhoneFilePlace(name: "Documents", path: "/storage/emulated/0/Documents"),
+            ],
+            path: "/storage/emulated/0/DCIM/Camera",
+            entries: [
+                SftpEntry(
+                    name: "2026-07-04-IMG_4821.jpg",
+                    path: "/storage/emulated/0/DCIM/Camera/2026-07-04-IMG_4821.jpg",
+                    isDirectory: false,
+                    size: 2_411_724,
+                    modified: Date(timeIntervalSinceNow: -7_200)
+                ),
+                SftpEntry(
+                    name: "2026-07-04-IMG_4822.jpg",
+                    path: "/storage/emulated/0/DCIM/Camera/2026-07-04-IMG_4822.jpg",
+                    isDirectory: false,
+                    size: 3_182_030,
+                    modified: Date(timeIntervalSinceNow: -7_100)
+                ),
+                SftpEntry(
+                    name: "Beach in July.jpg",
+                    path: "/storage/emulated/0/DCIM/Camera/Beach in July.jpg",
+                    isDirectory: false,
+                    size: 1_048_576,
+                    modified: Date(timeIntervalSinceNow: -86_400)
+                ),
+                SftpEntry(
+                    name: "Screenshots",
+                    path: "/storage/emulated/0/DCIM/Camera/Screenshots",
+                    isDirectory: true,
+                    size: 0,
+                    modified: Date(timeIntervalSinceNow: -172_800)
+                ),
+            ]
+        )
+    }
+
+    /// The phone, as the store keeps it.
+    private static func insertDevices(into context: ModelContext) {
+        let phone = Device(deviceId: sampleDeviceId, name: "Sample Phone", type: "phone")
+        phone.isReachable = true
+        phone.batteryPercent = 82
+        phone.isCharging = false
+        phone.lastSeen = Date(timeIntervalSinceNow: -45)
+        context.insert(phone)
+    }
+
+    /// Two conversations with a few messages in them.
+    private static func insertThreads(into context: ModelContext) {
+        let anna = MessageThread(threadId: "thread-anna", address: "+1 202 555 0100", contactName: "Alex")
+        let messages: [(String, String, Bool, Int)] = [
+            ("m1", "Are you coming to the party tonight?", false, 180),
+            ("m2", "Yes! Leaving in twenty minutes.", true, 176),
+            ("m3", "Bring the good bread", false, 174),
+        ]
+        for (id, body, outgoing, secondsAgo) in messages {
+            let message = Message(
+                messageId: id,
+                body: body,
+                date: Date(timeIntervalSinceNow: TimeInterval(-secondsAgo)),
+                isOutgoing: outgoing
+            )
+            message.thread = anna
+            context.insert(message)
+        }
+        // A picture with a message, so the conversation shows what an image
+        // from the phone looks like.
+        let pictureMessage = Message(
+            messageId: "m6",
+            body: "Look at this",
+            date: Date(timeIntervalSinceNow: -170),
+            isOutgoing: false
+        )
+        pictureMessage.thread = anna
+        context.insert(pictureMessage)
+        if let picture = samplePicture() {
+            let attachment = MessageAttachment(
+                uniqueIdentifier: "sample-photo.jpg",
+                partId: 1,
+                mimeType: "image/jpeg",
+                filename: "sample-photo.jpg",
+                thumbnailData: picture
+            )
+            attachment.message = pictureMessage
+            context.insert(attachment)
+        }
+        // A text that never reached the phone, so the state is there to see.
+        let lost = Message(
+            messageId: "m5",
+            body: "On my way home",
+            date: Date(timeIntervalSinceNow: -60),
+            isOutgoing: true
+        )
+        lost.deliveryState = "failed"
+        lost.thread = anna
+        context.insert(lost)
+        anna.unreadCount = 1
+        anna.snippet = "On my way home"
+        anna.lastMessageDate = Date(timeIntervalSinceNow: -60)
+        context.insert(anna)
+
+        let work = MessageThread(threadId: "thread-work", address: "+1 202 555 0101", contactName: "Jordan at work")
+        let workMessage = Message(
+            messageId: "m4",
+            body: "The build is green again.",
+            date: Date(timeIntervalSinceNow: -3600),
+            isOutgoing: false
+        )
+        workMessage.thread = work
+        context.insert(workMessage)
+        work.snippet = "The build is green again."
+        work.lastMessageDate = Date(timeIntervalSinceNow: -3600)
+        work.unreadCount = 2
+        context.insert(work)
+    }
+
+    /// A couple of alerts that came in from the phone.
+    private static func insertNotifications(into context: ModelContext) {
+        let chat = PhoneNotification(
+            notificationId: "n1",
+            deviceId: sampleDeviceId,
+            appName: "Signal",
+            title: "Alex",
+            text: "Bring the good bread"
+        )
+        chat.timestamp = Date(timeIntervalSinceNow: -120)
+        chat.replyId = "reply-1"
+        chat.actionTitles = ["Mark as Read", "Reply"]
+        context.insert(chat)
+
+        let mail = PhoneNotification(
+            notificationId: "n2",
+            deviceId: sampleDeviceId,
+            appName: "Gmail",
+            title: "Jordan",
+            text: "The build is green again."
+        )
+        mail.timestamp = Date(timeIntervalSinceNow: -3600)
+        context.insert(mail)
+    }
+
+    /// The apps that have sent alerts, so the settings screen has something
+    /// to show.
+    private static func insertNotificationApps(into context: ModelContext) {
+        let signal = NotificationApp(appName: "Signal")
+        signal.lastSeen = Date(timeIntervalSinceNow: -120)
+        context.insert(signal)
+
+        let mail = NotificationApp(appName: "Gmail")
+        mail.lastSeen = Date(timeIntervalSinceNow: -3600)
+        context.insert(mail)
+
+        let game = NotificationApp(appName: "Steam", isBlocked: true)
+        game.lastSeen = Date(timeIntervalSinceNow: -7200)
+        context.insert(game)
+    }
+
+    /// The last thing that was on a clipboard.
+    private static func insertClipboard(into context: ModelContext) {
+        let fromPhone = ClipboardEntry(kind: "text", content: "https://example.org/tickets/4821", source: "phone")
+        fromPhone.timestamp = Date(timeIntervalSinceNow: -300)
+        context.insert(fromPhone)
+
+        let fromMac = ClipboardEntry(kind: "text", content: "See you at seven", source: "mac")
+        fromMac.timestamp = Date(timeIntervalSinceNow: -900)
+        context.insert(fromMac)
+
+        if let picture = samplePicture() {
+            let image = ClipboardEntry(
+                kind: "image",
+                content: "clipboard-1763000000000.png",
+                source: "mac",
+                imageData: picture
+            )
+            image.timestamp = Date(timeIntervalSinceNow: -600)
+            context.insert(image)
+        }
+    }
+
+    /// A small picture for the sample data.
+    ///
+    /// The clipboard page shows the picture with the entry, so the sample
+    /// data has one to show.
+    private static func samplePicture() -> Data? {
+        let size = NSSize(width: 160, height: 100)
+        let image = NSImage(size: size)
+        image.lockFocus()
+        let sky = NSGradient(colors: [
+            NSColor(calibratedRed: 0.16, green: 0.42, blue: 0.78, alpha: 1),
+            NSColor(calibratedRed: 0.36, green: 0.78, blue: 0.76, alpha: 1),
+        ])
+        sky?.draw(in: NSRect(origin: .zero, size: size), angle: -60)
+        NSColor(calibratedWhite: 1, alpha: 0.92).setFill()
+        NSBezierPath(ovalIn: NSRect(x: 104, y: 56, width: 32, height: 32)).fill()
+        NSColor(calibratedRed: 0.12, green: 0.32, blue: 0.24, alpha: 1).setFill()
+        let hill = NSBezierPath()
+        hill.move(to: NSPoint(x: 0, y: 0))
+        hill.line(to: NSPoint(x: 74, y: 52))
+        hill.line(to: NSPoint(x: 160, y: 0))
+        hill.close()
+        hill.fill()
+        image.unlockFocus()
+
+        guard let tiff = image.tiffRepresentation,
+              let bitmap = NSBitmapImageRep(data: tiff)
+        else { return nil }
+        return bitmap.representation(using: .png, properties: [:])
+    }
+
+    /// A few of the contacts on the phone.
+    private static func insertContacts(into context: ModelContext) {
+        let anna = Contact(uid: "contact-anna", name: "Alex Sample", number: "+1 202 555 0100")
+        context.insert(anna)
+
+        let jonas = Contact(uid: "contact-jonas", name: "Jordan Sample", number: "+1 202 555 0101")
+        context.insert(jonas)
+
+        let reception = Contact(uid: "contact-reception", name: "Reception")
+        context.insert(reception)
+
+        let annika = Contact(uid: "contact-annika", name: "Robin Sample", number: "+1 202 555 0102")
+        context.insert(annika)
+
+        let anders = Contact(
+            uid: "contact-anders",
+            name: "Casey Sample",
+            numbers: ["+1 202 555 0103", "+1 202 555 0104"]
+        )
+        context.insert(anders)
+
+        let receptionNorth = Contact(uid: "contact-reception-north", name: "Reception North")
+        context.insert(receptionNorth)
+    }
+
+    /// The calls the phone has reported.
+    private static func insertCalls(into context: ModelContext) {
+        let missed = CallRecord(number: "+1 202 555 0100", contactName: "Alex Sample", kind: "missed")
+        missed.date = Date(timeIntervalSinceNow: -5_400)
+        context.insert(missed)
+
+        let answeredAgain = CallRecord(number: "+1 202 555 0100", contactName: "Alex Sample", kind: "answered")
+        answeredAgain.date = Date(timeIntervalSinceNow: -7_200)
+        context.insert(answeredAgain)
+
+        let answered = CallRecord(number: "+1 202 555 0101", contactName: "Jordan Sample", kind: "answered")
+        answered.date = Date(timeIntervalSinceNow: -86_400)
+        context.insert(answered)
+    }
+
+    /// One transfer that is done and one that is running.
+    private static func insertTransfers(into context: ModelContext) {
+        let sent = Transfer(transferId: "t1", filename: "holiday-photo.jpg", direction: "toPhone")
+        sent.bytesSent = 2_411_724
+        sent.totalBytes = 2_411_724
+        sent.state = "done"
+        sent.timestamp = Date(timeIntervalSinceNow: -7200)
+        context.insert(sent)
+
+        let received = Transfer(transferId: "t2", filename: "invoice.pdf", direction: "fromPhone")
+        received.bytesReceived = 184_320
+        received.bytesSent = 524_288
+        received.totalBytes = 2_097_152
+        received.state = "running"
+        received.timestamp = Date(timeIntervalSinceNow: -120)
+        context.insert(received)
+    }
+}

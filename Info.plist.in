@@ -1,20 +1,24 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-<key>CFBundleIdentifier</key><string>com.ckonnekt.osxconnect</string>
-<key>CFBundleName</key><string>OsxConnect</string>
-<key>CFBundleDisplayName</key><string>OsxConnect</string>
-<key>CFBundleExecutable</key><string>OsxConnect</string>
+<key>CFBundleIdentifier</key><string>com.ckonnekt.app</string>
+<key>CFBundleName</key><string>CKonnekt</string>
+<key>CFBundleDisplayName</key><string>CKonnekt</string>
+<key>CFBundleExecutable</key><string>CKonnekt</string>
 <key>CFBundleIconFile</key><string>AppIcon</string>
 <key>CFBundleIconName</key><string>AppIcon</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleShortVersionString</key><string>0.1</string>
 <key>CFBundleVersion</key><string>__BUILD__</string>
-<key>OsxConnectSigning</key><string>__SIGNING__</string>
+<key>CFBundleURLTypes</key><array><dict>
+<key>CFBundleURLName</key><string>CKonnekt URL</string>
+<key>CFBundleURLSchemes</key><array><string>ckonnekt</string></array>
+</dict></array>
+<key>CKonnektSigning</key><string>__SIGNING__</string>
 <key>LSMinimumSystemVersion</key><string>26.0</string>
 <key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
 <key>NSHighResolutionCapable</key><true/>
 <key>NSPrincipalClass</key><string>NSApplication</string>
-<key>NSLocalNetworkUsageDescription</key><string>OsxConnect looks for your phone on the local network so the two can talk to each other.</string>
+<key>NSLocalNetworkUsageDescription</key><string>CKonnekt looks for your phone on the local network so the two can talk to each other.</string>
 <key>NSBonjourServices</key><array><string>_kdeconnect._udp</string></array>
 </dict></plist>

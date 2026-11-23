@@ -2,10 +2,10 @@
 import PackageDescription
 
 let package = Package(
-    name: "OsxConnect",
+    name: "CKonnekt",
     platforms: [.macOS(.v26)],
     products: [
-        .executable(name: "OsxConnect", targets: ["OsxConnect"]),
+        .executable(name: "CKonnekt", targets: ["CKonnekt"]),
     ],
     dependencies: [
         // The KDE Connect protocol upgrades a TCP socket to TLS in place, so
@@ -18,12 +18,12 @@ let package = Package(
         // A thin wrapper around Bonjour service registration. The app has to
         // advertise a port it already bound, which Network framework cannot
         // do, so the registration goes through dns_sd directly.
-        .target(name: "OsxConnectDNS"),
+        .target(name: "CKonnektDNS"),
         // Rules and data logic with no SwiftUI, so tests run without the app.
         .target(
-            name: "OsxConnectKit",
+            name: "CKonnektKit",
             dependencies: [
-                "OsxConnectDNS",
+                "CKonnektDNS",
                 .product(name: "NIOCore", package: "swift-nio"),
                 .product(name: "NIOPosix", package: "swift-nio"),
                 .product(name: "NIOSSL", package: "swift-nio-ssl"),
@@ -32,11 +32,11 @@ let package = Package(
             ]
         ),
         .executableTarget(
-            name: "OsxConnect",
-            dependencies: ["OsxConnectKit"],
+            name: "CKonnekt",
+            dependencies: ["CKonnektKit"],
             // App code runs on the main thread unless you say otherwise.
             swiftSettings: [.defaultIsolation(MainActor.self)]
         ),
-        .testTarget(name: "OsxConnectKitTests", dependencies: ["OsxConnectKit"]),
+        .testTarget(name: "CKonnektKitTests", dependencies: ["CKonnektKit"]),
     ]
 )

@@ -1,6 +1,6 @@
 # macOS platform
 
-Research for OsxConnect. Done 2026-11-18.
+Research for CKonnekt. Done 2026-11-18.
 [V] verified in a source, [K] from knowledge, [U] unverified, test first.
 
 ## Findings
@@ -27,7 +27,7 @@ Research for OsxConnect. Done 2026-11-18.
 ### Entitlements and plist keys we need
 
 ```
-NSLocalNetworkUsageDescription   "OsxConnect finds your phone on the local network."
+NSLocalNetworkUsageDescription   "CKonnekt finds your phone on the local network."
 NSBonjourServices               ["_kdeconnect._udp"]
 NSBluetoothAlwaysUsageDescription  (only if we use Bluetooth pairing, we do not)
 UNUserNotificationCenter usage description via Info.plist

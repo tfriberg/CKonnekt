@@ -43,12 +43,12 @@ is in doubt, read the Android client rather than guessing:
 
 ## Verifying
 
-    ./build.sh --debug      # build and install to ~/Applications/OsxConnect.app
+    ./build.sh --debug      # build and install to ~/Applications/CKonnekt.app
     tools/selftest.sh       # the in-app self-test, on a fresh store in /tmp
     swift test              # the unit tests
     tools/snap.sh           # a screenshot of every page, light and dark
 
-A debug build writes what it sees to `/tmp/osxconnect-debug.log`. A release
+A debug build writes what it sees to `/tmp/ckonnekt-debug.log`. A release
 build does not, so use a debug build when a live test needs the log.
 
 The phone has to be unlocked and KDE Connect open for the live tests.

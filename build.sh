@@ -1,6 +1,6 @@
 #!/bin/zsh
-# Builds OsxConnect and installs it to ~/Applications/OsxConnect.app.
-# Build products live in ~/Library/Developer/OsxConnect, outside the repo
+# Builds CKonnekt and installs it to ~/Applications/CKonnekt.app.
+# Build products live in ~/Library/Developer/CKonnekt, outside the repo
 # (and outside Dropbox or iCloud, which would try to sync them).
 #
 # Usage: ./build.sh            release build, install
@@ -8,7 +8,9 @@
 #        ./build.sh --open     install, then quit the running copy and open the new one
 set -euo pipefail
 here=${0:A:h}
-name="OsxConnect"
+name="CKonnekt"
+bundle_id=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$here/Info.plist.in")
+[[ -n "$bundle_id" ]] || { echo "build failed: missing CFBundleIdentifier"; exit 1; }
 scratch="$HOME/Library/Developer/$name/build"
 config=release
 [[ " $* " == *" --debug "* ]] && config=debug
@@ -64,7 +66,7 @@ if [[ "$identity" == "-" ]]; then
   # designated requirement so macOS can keep permission decisions when the
   # app is rebuilt.
   codesign --force --sign - \
-    --requirements '=designated => identifier "com.ckonnekt.osxconnect"' \
+    --requirements "=designated => identifier \"$bundle_id\"" \
     "$app" 2>&1 | grep -v "replacing existing signature" || true
 else
   codesign --force --sign "$identity" "$app" 2>&1 | grep -v "replacing existing signature" || true

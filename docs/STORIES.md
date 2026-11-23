@@ -1,8 +1,36 @@
 # Stories
 
-OsxConnect. A native macOS KDE Connect client. Screens will be captured from
+CKonnekt. A native macOS KDE Connect client. Screens will be captured from
 the reference app during the `clone` milestone and referenced here by name
 once they exist.
+
+## Product identity
+
+The product name is `CKonnekt`, and the app-wide bundle identifier is
+`com.ckonnekt.app`. The identifier is deliberately neutral: no developer name,
+email address, or personal handle belongs in the bundle identifier, signing
+requirement, dispatch queue, saved-state path, source fixtures, or
+documentation. Device-specific values such as the paired phone's id and this
+Mac's hostname may appear only in local data and protocol messages for the
+devices they identify.
+
+Renaming the app must preserve the paired phone, this Mac's device identity,
+its pinned peer certificate, and the user's settings. The old application
+bundle and its local data are migrated once; the new product then uses only
+the CKonnekt identifiers above.
+
+Acceptance:
+- [self] The visible app name, executable, app bundle, and package targets
+  all use `CKonnekt`.
+- [self] The bundle identifier and ad-hoc signing requirement are
+  `com.ckonnekt.app`, and the registered URL scheme is `ckonnekt`.
+- [self] The SwiftData store, credentials, preferences, debug log, saved
+  application state, and dispatch queue use CKonnekt identifiers.
+- [unit] A one-time migration copies the former store, host identity, pinned
+  peer certificate, and user preferences without changing their contents.
+- [manual] After the first CKonnekt launch, the already paired phone is still
+  paired and the existing settings and local data are present.
+- [self] A later launch does not read from the former app's active paths.
 
 ## Milestones
 
@@ -17,7 +45,7 @@ once they exist.
 ## M1 Connect
 
 ### S-001 Discover the phone on the local network
-As the user, I open OsxConnect and the phone appears in the device list
+As the user, I open CKonnekt and the phone appears in the device list
 without me typing an address.
 Screens: 01-dashboard.png, 02-discover.png
 Acceptance:
@@ -30,7 +58,7 @@ Acceptance:
 - [unit] A TXT record missing `protocol` is treated as protocol version 0 and
   does not crash the parser.
 UX:
-- Flow: Open OsxConnect -> Dashboard -> Find Phone -> a list of discovered
+- Flow: Open CKonnekt -> Dashboard -> Find Phone -> a list of discovered
   phones -> click a phone -> pairing sheet
 - Surface: sidebar page, the Dashboard (a place people come back to)
 - States: empty "No phone connected" with a "Find Phone" button; loading
@@ -93,7 +121,7 @@ Acceptance:
 - [manual] Unplugging the phone's WiFi flips the state to Offline within ten
   seconds.
 UX:
-- Flow: Open OsxConnect -> the Dashboard shows the phone card -> the card
+- Flow: Open CKonnekt -> the Dashboard shows the phone card -> the card
   reads Connected, Connecting or Offline
 - Surface: inline on the Dashboard, a status card (changes one value that is
   already on screen)
@@ -257,7 +285,7 @@ Acceptance:
 - [snap] The message field has the room for three lines from the start and
   never grows, so a longer text is scrolled inside the field and the sheet
   keeps its size.
-- [manual] A text sent from OsxConnect arrives on the phone.
+- [manual] A text sent from CKonnekt arrives on the phone.
 Status: done, except the test with the real phone. The bubble shows at once
 with a sending state and the phone's echo confirms it instead of adding a
 second one. Return sends, Shift-Return starts a new line, and Command-Return
@@ -268,7 +296,8 @@ The recipient field looks up the contacts of the phone by name and by number,
 needs two letters or three digits before it looks, and offers the best fits
 first, so the book of a thousand contacts is never shown at once. The contact
 for the person using this Mac is raised above other people with the same
-surname, so searching for `sample` finds `Alex Sample` first. The sheet
+surname, so searching for that surname finds the Mac user's own contact
+first. The sheet
 does not move while the user types: the panel of matches has its room from
 the start, what is left over stays empty, a longer list is scrolled, and the
 message field has the room for three lines and scrolls a longer text. On the
@@ -291,7 +320,7 @@ Acceptance:
 - [self] Settings shows the current Notification Center permission and can
   ask macOS for it when it has not been decided yet.
 - [self] A phone alert is presented in Notification Center even when
-  OsxConnect is the active app.
+  CKonnekt is the active app.
 - [manual] A WhatsApp message shows on the Mac within a second of arriving
   on the phone.
 - [snap] The notification shows the app name as the subtitle and the body as
@@ -486,10 +515,10 @@ Acceptance:
   current clipboard immediately.
 - [self] The action is disabled with a tooltip when the pasteboard is empty.
 - [snap] The menu bar dropdown shows the phone name, the battery pill, the
-  Send Clipboard to Phone action and the Open OsxConnect action.
+  Send Clipboard to Phone action and the Open CKonnekt action.
 Status: done, except the test with the real phone. The dropdown shows the
 phone name, its state and battery, Send Clipboard to Phone, and Open
-OsxConnect. A menu cannot hold a pill, so the battery is a line of text. The
+CKonnekt. A menu cannot hold a pill, so the battery is a line of text. The
 dropdown itself has no snapshot: screencapture cannot open a menu bar menu.
 
 ### S-020 Ring the phone
@@ -612,7 +641,7 @@ Acceptance:
   no way to act on them.
 - [unit] A `talking` event raises no notification.
 - [snap] The Calls page says that its saved entries are calls observed by
-  OsxConnect, not the phone's full call log, and says when a call event was
+  CKonnekt, not the phone's full call log, and says when a call event was
   last received in the current app session.
 Status: done. Ringing and missed calls raise two different alerts, with no
 Accept or Decline because the protocol has no way to answer. The end of a call
@@ -635,7 +664,7 @@ permission as well, the phone sends the name of the contact; without it,
 the number itself comes as the contact name.
 
 ### S-024 Start at login
-As the user, I have OsxConnect running when I sit down at the Mac.
+As the user, I have CKonnekt running when I sit down at the Mac.
 Screens: 08-settings-general.png
 Depends: S-004
 Acceptance:
@@ -668,13 +697,13 @@ As the user, I open the main window from the menu bar when I want it.
 Screens: 10-menubar.png
 Depends: S-003
 Acceptance:
-- [manual] Choosing Open OsxConnect in the menu bar brings the window
+- [manual] Choosing Open CKonnekt in the menu bar brings the window
   forward and focuses it.
 - [snap] The app has a Dock icon and a sidebar window, unlike the menu bar
   only KDE Connect build.
 - [self] The app shows no Dock icon in the background, and shows one when
   the window is open.
-Status: in progress. The menu bar item and Open OsxConnect work, and the app
+Status: in progress. The menu bar item and Open CKonnekt work, and the app
 keeps its Dock icon. The app quits when the last window closes, so there is
 no background state for a Dock icon to hide in.
 
@@ -715,6 +744,126 @@ stay as they were.
 
 ---
 
+## Post-M4 roadmap
+
+The work below is ordered by usefulness and by how much it depends on the
+protocol work already in the app. It assumes the free, stock KDE Connect
+Android app; no Android fork or custom phone build is part of this roadmap.
+
+### R-001 Finish and live-test the phone's remote controls
+As the user, I control the Mac from my phone, so I can present, type, and
+change what is playing without touching the Mac.
+Depends: S-003
+Acceptance:
+- [self] The Mac advertises `kdeconnect.mousepad.request`,
+  `kdeconnect.presenter`, and `kdeconnect.mpris.request` as incoming, and
+  `kdeconnect.mousepad.keyboardstate` and `kdeconnect.mpris` as outgoing.
+- [self] Remote-control packets are accepted only from the paired phone.
+- [manual] Relative and absolute pointer movement, left, double, middle, and
+  right clicks, drag, release, and scrolling work on the Mac.
+- [manual] Typed text, modifier combinations, and KDE's special-key numbers
+  work in the focused Mac application.
+- [manual] The presentation pointer follows the phone, stays above ordinary
+  windows without taking focus, and disappears when the phone stops it.
+- [manual] The presenter buttons for previous, next, fullscreen, escape, and
+  zoom work through the remote keyboard protocol.
+- [manual] The stock Presenter's Fullscreen action, which sends KDE's F5
+  code, starts or controls the focused macOS presentation with the native
+  Option-Command-P shortcut instead.
+- [manual] Play, pause, play/pause, next, and previous control the Mac's
+  current media player.
+- [snap] Settings explains the Accessibility requirement and shows whether
+  CKonnekt is allowed to control the pointer, keyboard, and media keys.
+- [unit] Packet parsing, special-key mapping, capability direction, and media
+  response packets are covered.
+- [self] The in-app self-test exercises the remote-control protocol on a
+  fresh store.
+- [manual] The pointer, keyboard, presenter, and media controls are tested
+  against the real phone.
+Status: in progress. The protocol models, macOS event bridges, paired-device
+  guard, Accessibility setting, unit tests, and self-test are in place and
+  pass. The live phone test remains.
+
+### R-002 Add the quick notification and call wins
+As the user, I can mute a ringing phone, copy a verification code, quiet
+notifications for a while, and see the phone app's icon.
+Acceptance:
+- [self] An incoming-call alert can send `kdeconnect.telephony.request_mute`.
+- [self] A likely verification code can be copied from the alert, with an
+  explicit opt-in for automatic copying.
+- [self] Notification suppression can run for 30 minutes, one hour, two
+  hours, or until the user turns it off; alerts are still recorded.
+- [self] The phone's notification icon is attached to the macOS notification.
+
+### R-003 Stream large file transfers
+As the user, I send a large file without the Mac having to hold the whole
+file in memory.
+Acceptance:
+- [self] The outgoing payload socket reads bounded chunks from the file on
+  disk instead of first building one `Data` value.
+- [self] Progress still reaches the Files page and a failed transfer still
+  has a useful error.
+- [manual] A file larger than the old in-memory limit reaches the phone.
+
+### R-004 Show and control Android media from the Mac
+As the user, I see what is playing on the phone and control it from the Mac.
+Acceptance:
+- [self] The Mac asks the phone for its media-player list and now-playing
+  state with `kdeconnect.mpris.request`.
+- [self] The phone's `kdeconnect.mpris` replies are shown with player, title,
+  artist, album, playback state, and position when available.
+- [self] Play, pause, next, previous, seek, and volume requests use the
+  stock Android media-session plugin.
+- [self] A compact player is available in the menu bar.
+- [manual] Media playing on the phone appears on the Mac and the Mac's
+  controls change the phone's media session.
+
+### R-005 Send links and text to the phone
+As the user, I send a link or a piece of text to the phone, from the app or
+straight from the browser.
+Acceptance:
+- [self] `kdeconnect.share.request` can carry a URL or plain text and opens
+  in the stock Android share plugin.
+- [self] The app has a native Send Link action.
+- [self] A registered `ckonnekt` URL scheme can receive a link.
+- [manual] A URL sent from the Mac opens on the phone.
+- [manual] A Safari or Chrome share target can send the current URL.
+
+### R-006 Improve dual-SIM messages and the phone file browser
+As the user, I choose the SIM for a text and can find, preview, and pull
+files from the phone more easily.
+Acceptance:
+- [self] The SMS composer can choose a SIM when the phone reports usable
+  subscription ids.
+- [self] Image previews can be pulled temporarily and shown in the browser.
+- [self] A folder can be downloaded recursively with bounded concurrency.
+- [manual] A phone photo can be previewed and a folder can be pulled to the
+  Mac.
+
+### R-007 Expose the remaining KDE desktop controls
+As the user, I can run a small safe set of commands, change the Mac's system
+volume, and receive Mac notifications on the phone.
+Acceptance:
+- [self] A safe allowlist can lock the screen, sleep the Mac, restart it, or
+  take a screenshot; arbitrary shell commands are not exposed.
+- [self] Mac system volume can be read and changed over
+  `kdeconnect.systemvolume.request` and `kdeconnect.systemvolume`.
+- [self] The Mac can send `kdeconnect.notification` to the stock Android
+  Receive Notifications plugin.
+- [manual] Each enabled control works with the real phone.
+
+### R-008 Test the conditional phone features before promising them
+As the user, I get useful call and dial actions only when the stock Android
+app exposes them reliably.
+Acceptance:
+- [manual] Check whether a WhatsApp call's notification packet contains
+  non-activity Answer and Decline actions.
+- [manual] Check whether a `tel:` link sent to the phone opens a prefilled
+  Android dialer.
+- [self] Only behavior that works reliably is presented as a feature.
+
+---
+
 ## Dropped
 
 - Accounts, sign in, cloud sync
@@ -722,18 +871,26 @@ stay as they were.
 - Analytics or telemetry reporting
 - Upgrade prompts or in-app purchase
 - Analytics of the phone's battery health, only the percentage is shown
-- Wallpaper sync
-- Media remote control
-- Chrome extension, Safari extension
-- Call audio routing to the Mac
-- Placing a call on the phone, the protocol has no packet for it
+- A full Chrome or Safari extension beyond the share target in R-005
+
+## Requires an Android fork or a protocol extension
+
+These are not promised as features of the stock Android app:
+
+- Answering or declining ordinary cellular calls, including WhatsApp calls,
+  because the stock protocol has no call-answer packet
+- Routing call audio to the Mac
+- Reading the phone's full historical call log; the app shows calls observed
+  while it is running
+- Wallpaper synchronization
+- Automatic Android-to-Mac clipboard reading on Android 10 and later; the
+  user must use KDE Connect's Send Clipboard action
+- Images on the Android clipboard; the stock clipboard plugin carries text
+- Interoperable transfer resume, because the protocol has no resume token
+- Battery-health, storage-capacity, or other hardware telemetry
 
 ## Later
 
-- Transfer resume, over the raw payload socket, since the protocol has no
-  resume token
-- Dual-SIM picker, once the phone reports a subscription id
 - Finder Services entry, "Send to phone"
-- URL scheme `osxconnect` for Safari and Shortcuts
-- A CLI, `osxconnect-cli`, for scripting
+- A CLI, `ckonnekt-cli`, for scripting
 - iCloud sync between two Macs

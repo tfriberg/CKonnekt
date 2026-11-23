@@ -1,6 +1,6 @@
 # KDE Connect protocol
 
-Research for OsxConnect. Updated 2026-11-21.
+Research for CKonnekt. Updated 2026-11-21.
 [V] verified in a source, [K] from knowledge, [U] unverified, test first.
 
 Sources:
@@ -468,6 +468,45 @@ payload socket. [V](https://github.com/KDE/kdeconnect-android/blob/master/src/ma
 
 `subscriptionId` exists in the message object, which is how a dual-SIM picker becomes possible if the phone reports it. [V]
 
+### Remote input, presenter, and media control
+
+These are three phone-side controls over five packet types. The same packet
+type can have opposite meanings in different plugins, so the capability
+direction matters. [V](https://github.com/KDE/kdeconnect-android/blob/master/src/main/java/org/kde/kdeconnect/plugins/PluginFactory.kt)
+
+| Packet type | CKonnekt advertises | Meaning |
+| --- | --- | --- |
+| `kdeconnect.mousepad.request` | incoming | The phone asks the Mac to move or click the pointer, scroll, or type a key. |
+| `kdeconnect.mousepad.keyboardstate` | outgoing | The Mac tells the phone that remote keyboard input is available. |
+| `kdeconnect.presenter` | incoming | The phone moves the pointer shown over a presentation. |
+| `kdeconnect.mpris.request` | incoming | The phone asks the Mac to list or control its media player. |
+| `kdeconnect.mpris` | outgoing | The Mac describes the media player to the phone. |
+
+A remote input packet can carry relative movement (`dx`, `dy`), an absolute
+position (`x`, `y`), the mouse flags `singleclick`, `doubleclick`,
+`middleclick`, `rightclick`, `singlehold`, `singlerelease`, and `scroll`,
+text in `key`, a numeric `specialKey`, and the modifiers `ctrl`, `alt`,
+`shift`, and `super`. A valid special key takes precedence over text.
+[V](https://github.com/KDE/kdeconnect-kde/blob/master/plugins/mousepad/macosremoteinput.mm)
+
+Most presenter buttons are mouse input requests, not presenter packets:
+Next is special key 9 (Page Down), Previous is 8 (Page Up), Fullscreen is
+25 (F5), Exit is 14 (Escape), and the zoom buttons are Control-Plus and
+Control-Minus. A Mac that reads only `kdeconnect.presenter` would show the
+pointer but leave every button inactive. [V](https://github.com/KDE/kdeconnect-android/blob/master/src/main/java/org/kde/kdeconnect/plugins/presenter/PresenterPlugin.kt)
+
+The presenter movement is normalized. It starts at `(0.5, 0.5)`, adds `dx`
+and `dy * screenWidth / screenHeight`, and clamps both values to the screen.
+The desktop pointer hides shortly after the movement stops. [V](https://github.com/KDE/kdeconnect-kde/blob/master/plugins/presenter/presenterplugin.cpp)
+
+For media control, macOS exposes one player called `Current Player`. The
+player list is sent in `kdeconnect.mpris` with `playerList`,
+`fallbackPlayer`, and `supportAlbumArtPayload: false`. Play, Pause, and
+PlayPause use the macOS Play media key; Next and Previous use the Next and
+Previous media keys. The player status offers Play, Next, and Previous, and
+reports volume as `-1` because the system media keys do not expose it.
+[V](https://github.com/KDE/kdeconnect-kde/blob/master/plugins/mpriscontrol/mpriscontrolplugin-macos.mm)
+
 ### File transfer
 
 - The sender opens a **second** TLS socket on a separate port and streams raw bytes; the packet with `payloadTransferInfo` only carries the routing information. [V](https://github.com/KDE/kdeconnect-kde/blob/master/core/backends/lan/landevicelink.cpp)
@@ -509,7 +548,9 @@ Patterns: users love the native Mac feel and drop-a-file-on-the-menu-bar trick. 
 | Remote file browser | yes, over SFTP | yes | later |
 | Battery status | yes | yes | yes |
 | Find my phone | yes | yes | yes |
-| Media remote control | no, MPRIS is desktop-to-desktop | yes | no |
+| Remote pointer and keyboard | yes, `kdeconnect.mousepad.request` | yes | yes, needs Accessibility |
+| Presentation pointer | yes, `kdeconnect.presenter` | yes | yes |
+| Media remote control | yes, `kdeconnect.mpris.request` and `kdeconnect.mpris` | yes | yes, system media keys |
 | QR pairing | no, but phone-side approval is one tap | yes | yes, one tap approval |
 
 ## Decisions

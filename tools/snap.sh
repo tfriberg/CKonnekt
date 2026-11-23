@@ -4,11 +4,14 @@
 #        APP_SNAPSHOT_PAGES=all,settings tools/snap.sh
 #        tools/snap.sh -AppleShowScrollBars Always     see the scroll bars as people with a mouse see them
 set -u
-app=~/Applications/OsxConnect.app/Contents/MacOS/OsxConnect
-store=/tmp/OsxConnect-test.store
-shots=/tmp/OsxConnect-shots
+here=${0:A:h}
+root=${here:h}
+bundle_id=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$root/Info.plist.in")
+app=~/Applications/CKonnekt.app/Contents/MacOS/CKonnekt
+store=/tmp/CKonnekt-test.store
+shots=/tmp/CKonnekt-shots
 # A crashed run leaves saved window state, and the next launch would wait on a "reopen windows?" alert.
-rm -rf ~/Library/Saved\ Application\ State/com.ckonnekt.osxconnect.savedState
+rm -rf "$HOME/Library/Saved Application State/$bundle_id.savedState"
 # Seed data only fills an empty store, so start from nothing.
 rm -f $store $store-shm $store-wal
 rm -rf $shots

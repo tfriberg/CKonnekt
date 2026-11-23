@@ -1,98 +1,55 @@
 {
-  "fill" : {
-    "linear-gradient" : [
-      "display-p3:0.28255,0.52486,0.81262,1.00000",
-      "display-p3:0.08394,0.16208,0.34776,1.00000"
-    ],
-    "orientation" : {
-      "start" : {
-        "x" : 0.5,
-        "y" : 0
-      },
-      "stop" : {
-        "x" : 0.5,
-        "y" : 0.7
+  "fill-specializations" : [
+    {
+      "value" : {
+        "automatic-gradient" : "display-p3:0.17782,0.16293,0.45591,1.00000"
+      }
+    },
+    {
+      "appearance" : "dark",
+      "value" : {
+        "automatic-gradient" : "display-p3:0.21414,0.20349,0.38954,1.00000"
       }
     }
-  },
+  ],
   "groups" : [
     {
       "layers" : [
         {
-          "glass" : false,
-          "image-name" : "SVG Image 6.svg",
-          "name" : "SVG Image 6",
-          "position" : {
-            "scale" : 1.2,
-            "translation-in-points" : [
-              0,
-              -28.333774335937505
-            ]
-          }
-        }
-      ],
-      "shadow" : {
-        "kind" : "neutral",
-        "opacity" : 0.5
-      },
-      "translucency" : {
-        "enabled" : true,
-        "value" : 0.5
-      }
-    },
-    {
-      "hidden" : true,
-      "layers" : [
-        {
+          "blend-mode-specializations" : [
+            {
+              "value" : "soft-light"
+            },
+            {
+              "appearance" : "tinted",
+              "value" : "normal"
+            }
+          ],
+          "fill-specializations" : [
+            {
+              "value" : {
+                "automatic-gradient" : "display-p3:0.82875,0.82396,0.95389,1.00000",
+                "orientation" : {
+                  "start" : {
+                    "x" : 0.5,
+                    "y" : 1
+                  },
+                  "stop" : {
+                    "x" : 0.5,
+                    "y" : 0.3
+                  }
+                }
+              }
+            },
+            {
+              "appearance" : "tinted",
+              "value" : "automatic"
+            }
+          ],
           "glass" : false,
           "hidden" : false,
-          "image-name" : "SVG Image 3.svg",
-          "name" : "SVG Image 3",
-          "position" : {
-            "scale" : 1.41,
-            "translation-in-points" : [
-              213.80949999999984,
-              126.4110107421875
-            ]
-          }
-        },
-        {
-          "glass" : false,
           "image-name" : "SVG Image 2.svg",
-          "name" : "SVG Image 2",
-          "position" : {
-            "scale" : 1.41,
-            "translation-in-points" : [
-              212.95049999999992,
-              97.1539306640625
-            ]
-          }
-        },
-        {
-          "fill" : "automatic",
-          "glass" : false,
-          "hidden" : false,
-          "image-name" : "SVG Image.svg",
-          "name" : "SVG Image",
-          "position" : {
-            "scale" : 1.41,
-            "translation-in-points" : [
-              53.19134828124999,
-              -33.860629335937574
-            ]
-          }
-        },
-        {
-          "glass" : false,
-          "image-name" : "SVG Image 4.svg",
-          "name" : "SVG Image 4",
-          "position" : {
-            "scale" : 1.41,
-            "translation-in-points" : [
-              -22.4461669921875,
-              -16.2786865234375
-            ]
-          }
+          "name" : "SVG Image 2"
         }
       ],
       "shadow" : {

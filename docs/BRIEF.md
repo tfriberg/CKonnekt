@@ -1,4 +1,4 @@
-# OsxConnect
+# CKonnekt
 
 A native macOS client for KDE Connect that gives an Android phone the same
 integration a Mac gets from an iPhone, without a second paid app.
@@ -6,7 +6,7 @@ integration a Mac gets from an iPhone, without a second paid app.
 ## Replaces
 
 `/Applications/KDE Connect.app`, the Qt build that lives in the menu bar with
-no window and shows Plasma-style dialogs. OsxConnect keeps the KDE Connect
+no window and shows Plasma-style dialogs. CKonnekt keeps the KDE Connect
 protocol so the phone app on the user's GrapheneOS device stays exactly as it
 is, and replaces only the Mac side.
 
@@ -40,7 +40,7 @@ Works offline on the local network. No accounts, no cloud, no server.
 
 Menu bar item with a drag-and-drop file target and a "Send Clipboard to Phone"
 action. Local Network permission. Notification permission. Finder Services
-("Send to phone") in a later milestone. URL scheme `osxconnect` in a later
+("Send to phone") in a later milestone. URL scheme `ckonnekt` in a later
 milestone.
 
 ## Reference
