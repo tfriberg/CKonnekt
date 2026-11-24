@@ -200,6 +200,16 @@ enum SeedData {
         )
         mail.timestamp = Date(timeIntervalSinceNow: -3600)
         context.insert(mail)
+
+        let code = PhoneNotification(
+            notificationId: "n3",
+            deviceId: sampleDeviceId,
+            appName: "Messages",
+            title: "Sign-in code",
+            text: "Your verification code is 482193."
+        )
+        code.timestamp = Date(timeIntervalSinceNow: -180)
+        context.insert(code)
     }
 
     /// The apps that have sent alerts, so the settings screen has something
@@ -297,6 +307,11 @@ enum SeedData {
 
     /// The calls the phone has reported.
     private static func insertCalls(into context: ModelContext) {
+        let ringing = CallRecord(number: "+1 202 555 0102", contactName: "Lucy Sample", kind: "ringing")
+        ringing.isActive = true
+        ringing.date = Date(timeIntervalSinceNow: -20)
+        context.insert(ringing)
+
         let missed = CallRecord(number: "+1 202 555 0100", contactName: "Alex Sample", kind: "missed")
         missed.date = Date(timeIntervalSinceNow: -5_400)
         context.insert(missed)

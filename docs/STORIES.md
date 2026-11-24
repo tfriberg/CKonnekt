@@ -794,6 +794,19 @@ Acceptance:
 - [self] Notification suppression can run for 30 minutes, one hour, two
   hours, or until the user turns it off; alerts are still recorded.
 - [self] The phone's notification icon is attached to the macOS notification.
+- [unit] The mute request has the protocol type and an empty body; code
+  detection follows KDE Connect's four-to-ten-digit rule; suppression
+  precedence and timing, payload hashes, and icon-cache integrity are covered.
+- [snap] Calls, Notifications, and Settings show the new actions and controls
+  in light and dark mode.
+- [self] The in-app self-test exercises automatic and explicit code copying,
+  quiet-mode recording, notification actions, and icon attachment on a fresh
+  store.
+Status: in progress. The protocol models, payload transfer, persistent icon
+cache, macOS notification actions, app controls, unit tests, self-test, and
+snapshots are in place and pass. Live muting and icon delivery against the
+stock Android app remain. Notification Center delivery is also blocked while
+the app is ad-hoc signed; macOS requires a stable Apple Development identity.
 
 ### R-003 Stream large file transfers
 As the user, I send a large file without the Mac having to hold the whole

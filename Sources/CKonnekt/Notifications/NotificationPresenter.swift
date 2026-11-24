@@ -67,6 +67,10 @@ final class NotificationPresenter {
     ///
     /// The system has no name for it on macOS, so the app picks one.
     static let replyActionIdentifier = "ckonnekt.reply"
+    /// The identifier of the action that copies a verification code.
+    static let copyCodeActionIdentifier = "ckonnekt.copy-code"
+    /// The identifier of the action that mutes the phone's ringer.
+    static let muteRingerActionIdentifier = "ckonnekt.mute-ringer"
 
     /// The user typed a reply to an alert.
     ///
@@ -82,6 +86,13 @@ final class NotificationPresenter {
     var onDismiss: ((String) -> Void)?
     /// The user clicked the alert itself.
     var onOpen: ((String) -> Void)?
+    /// The user asked to copy a verification code.
+    ///
+    /// The first value is the phone's id for the alert, the second is the
+    /// code that was found in it.
+    var onCopyCode: ((String, String) -> Void)?
+    /// The user asked to mute the phone's ringer.
+    var onMuteRinger: (() -> Void)?
 
     init(center: UNUserNotificationCenter = .current()) {
         self.center = center
@@ -89,6 +100,8 @@ final class NotificationPresenter {
         delegate.onAction = { [weak self] id, title in self?.onAction?(id, title) }
         delegate.onDismiss = { [weak self] id in self?.onDismiss?(id) }
         delegate.onOpen = { [weak self] id in self?.onOpen?(id) }
+        delegate.onCopyCode = { [weak self] id, code in self?.onCopyCode?(id, code) }
+        delegate.onMuteRinger = { [weak self] in self?.onMuteRinger?() }
         center.delegate = delegate
     }
 
@@ -125,7 +138,7 @@ final class NotificationPresenter {
 
     /// Shows an alert from the phone, or takes it away when the phone has
     /// dismissed it.
-    func present(_ alert: PhoneAlert) async {
+    func present(_ alert: PhoneAlert, iconData: Data? = nil) async {
         guard alert.isCancelled == false else {
             await remove(alert.id)
             return
@@ -135,24 +148,8 @@ final class NotificationPresenter {
             return
         }
 
-        let content = UNMutableNotificationContent()
-        if alert.title.isEmpty {
-            // An alert without a title still has to say where it came from.
-            content.title = alert.appName
-        } else {
-            content.title = alert.title
-            content.subtitle = alert.appName
-        }
-        content.body = body(for: alert)
-        if alert.isSilent == false {
-            content.sound = .default
-        }
-        // The system stamps the notification with the time it was shown.
-        // The time the phone posted it is kept alongside, so the app can
-        // show the right one in its own list.
-        content.userInfo = ["phoneTimestamp": alert.timestamp?.timeIntervalSince1970 ?? 0]
-
-        let category = category(for: alert)
+        let content = Self.content(for: alert, iconData: iconData)
+        let category = Self.category(for: alert)
         register(category)
         content.categoryIdentifier = category.identifier
 
@@ -169,17 +166,19 @@ final class NotificationPresenter {
 
     /// Shows a call.
     ///
-    /// The alert has no actions, because the protocol has no way to answer
-    /// or decline a call. The phone keeps the audio.
+    /// The protocol has no way to answer or decline a call, so those actions
+    /// are not offered. A ringing call can mute the phone's ringer.
     func present(call: CallNotice, identifier: String) async {
         guard await currentPermission().allowsDelivery else {
             DebugLog.write("[CKonnekt] the call was kept in the app, but Notification Center is blocked")
             return
         }
-        let content = UNMutableNotificationContent()
-        content.title = call.title
-        content.body = call.body
-        content.sound = .default
+        let content = Self.content(for: call)
+        if call.isMissed == false {
+            let category = Self.category(for: call)
+            register(category)
+            content.categoryIdentifier = category.identifier
+        }
         let request = UNNotificationRequest(identifier: identifier, content: content, trigger: nil)
         do {
             try await center.add(request)
@@ -206,17 +205,65 @@ final class NotificationPresenter {
         DebugLog.write("[CKonnekt] delivered notifications: \(names)")
     }
 
+    /// The content of a notification from the phone.
+    static func content(for alert: PhoneAlert, iconData: Data? = nil) -> UNMutableNotificationContent {
+        let content = UNMutableNotificationContent()
+        if alert.title.isEmpty {
+            // An alert without a title still has to say where it came from.
+            content.title = alert.appName
+        } else {
+            content.title = alert.title
+            content.subtitle = alert.appName
+        }
+        content.body = body(for: alert)
+        if alert.isSilent == false {
+            content.sound = .default
+        }
+        // The system stamps the notification with the time it was shown.
+        // The time the phone posted it is kept alongside, so the app can
+        // show the right one in its own list.
+        var userInfo: [AnyHashable: Any] = [
+            "phoneTimestamp": alert.timestamp?.timeIntervalSince1970 ?? 0,
+        ]
+        if let code = VerificationCode.find(in: alert) {
+            userInfo["verificationCode"] = code
+        }
+        content.userInfo = userInfo
+        if let iconData, let attachment = notificationAttachment(for: iconData) {
+            content.attachments = [attachment]
+        }
+        return content
+    }
+
+    /// The content of a call notification.
+    static func content(for call: CallNotice) -> UNMutableNotificationContent {
+        let content = UNMutableNotificationContent()
+        content.title = call.title
+        content.body = call.body
+        content.sound = .default
+        return content
+    }
+
     /// The body of the notification.
     ///
     /// The phone can offer more actions than one notification carries. The
     /// ones that do not fit are written into the body, so nothing is lost.
-    private func body(for alert: PhoneAlert) -> String {
+    static func body(for alert: PhoneAlert) -> String {
         AlertActions.body(text: alert.text, titles: alert.actionTitles)
     }
 
     /// The category that carries the phone's actions.
-    private func category(for alert: PhoneAlert) -> UNNotificationCategory {
+    static func category(for alert: PhoneAlert) -> UNNotificationCategory {
         var actions: [UNNotificationAction] = []
+        if VerificationCode.find(in: alert) != nil {
+            actions.append(
+                UNNotificationAction(
+                    identifier: copyCodeActionIdentifier,
+                    title: "Copy Code",
+                    options: []
+                )
+            )
+        }
         for title in AlertActions.shown(alert.actionTitles) where title.isEmpty == false {
             actions.append(UNNotificationAction(identifier: title, title: title, options: []))
         }
@@ -236,6 +283,39 @@ final class NotificationPresenter {
             actions: actions,
             intentIdentifiers: []
         )
+    }
+
+    /// The category for a ringing call.
+    static func category(for call: CallNotice) -> UNNotificationCategory {
+        UNNotificationCategory(
+            identifier: "phone-call",
+            actions: [
+                UNNotificationAction(
+                    identifier: muteRingerActionIdentifier,
+                    title: "Mute Ringer",
+                    options: []
+                ),
+            ],
+            intentIdentifiers: []
+        )
+    }
+
+    /// The phone app's PNG icon as a macOS notification attachment.
+    static func notificationAttachment(for data: Data) -> UNNotificationAttachment? {
+        let pngSignature = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])
+        guard data.starts(with: pngSignature) else { return nil }
+        let folder = FileManager.default.temporaryDirectory
+            .appending(path: "CKonnekt", directoryHint: .isDirectory)
+            .appending(path: "NotificationAttachments", directoryHint: .isDirectory)
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let file = folder.appending(path: "phone-icon-\(UUID().uuidString).png")
+            try data.write(to: file, options: .atomic)
+            return try UNNotificationAttachment(identifier: "phone-app-icon", url: file, options: nil)
+        } catch {
+            DebugLog.write("[CKonnekt] could not attach the phone app icon: \(error.localizedDescription)")
+            return nil
+        }
     }
 
     /// The name of the category for an alert.
@@ -268,6 +348,10 @@ final class NotificationDelegate: NSObject, UNUserNotificationCenterDelegate {
     var onDismiss: ((String) -> Void)?
     /// The user clicked the alert itself.
     var onOpen: ((String) -> Void)?
+    /// The user asked to copy a verification code.
+    var onCopyCode: ((String, String) -> Void)?
+    /// The user asked to mute the phone's ringer.
+    var onMuteRinger: (() -> Void)?
 
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter,
@@ -289,17 +373,36 @@ final class NotificationDelegate: NSObject, UNUserNotificationCenterDelegate {
         let identifier = response.notification.request.identifier
         let actionIdentifier = response.actionIdentifier
         let userText = (response as? UNTextInputNotificationResponse)?.userText
+        let verificationCode = response.notification.request.content.userInfo["verificationCode"] as? String
         completionHandler()
 
         Task { @MainActor [weak self] in
-            self?.handle(identifier: identifier, action: actionIdentifier, text: userText)
+            self?.handle(
+                identifier: identifier,
+                action: actionIdentifier,
+                text: userText,
+                verificationCode: verificationCode
+            )
         }
     }
 
     /// The user did something with a notification.
-    private func handle(identifier: String, action: String, text: String?) {
+    private func handle(
+        identifier: String,
+        action: String,
+        text: String?,
+        verificationCode: String?
+    ) {
         if action == NotificationPresenter.replyActionIdentifier {
             onReply?(identifier, text ?? "")
+            return
+        }
+        if action == NotificationPresenter.copyCodeActionIdentifier {
+            onCopyCode?(identifier, verificationCode ?? "")
+            return
+        }
+        if action == NotificationPresenter.muteRingerActionIdentifier {
+            onMuteRinger?()
             return
         }
         if action == UNNotificationDismissActionIdentifier {

@@ -19,6 +19,28 @@ struct AlertPolicyTests {
         #expect(AlertPolicy.decision(for: alert, blockedApps: ["Spotify"]) == .drop)
     }
 
+    /// An alert during quiet mode is kept in the app, but not shown.
+    @Test("An alert during quiet mode is recorded without being shown")
+    func aSuppressedAlertIsRecordedOnly() {
+        let alert = makeAlert(appName: "Signal")
+        #expect(AlertPolicy.decision(
+            for: alert,
+            blockedApps: [],
+            isSuppressed: true
+        ) == .recordOnly)
+    }
+
+    /// A blocked app stays blocked while quiet mode is on.
+    @Test("A blocked app is still dropped during quiet mode")
+    func aBlockedAlertWinsOverQuietMode() {
+        let alert = makeAlert(appName: "Spotify")
+        #expect(AlertPolicy.decision(
+            for: alert,
+            blockedApps: ["Spotify"],
+            isSuppressed: true
+        ) == .drop)
+    }
+
     /// The app name can come in with different spaces and letters.
     @Test("The name is compared without regard to case and spaces")
     func theNameIsForgiving() {
@@ -56,6 +78,11 @@ struct AlertPolicyTests {
             return
         }
         #expect(AlertPolicy.decision(for: withoutApp, blockedApps: ["Spotify"]) == .remove)
+        #expect(AlertPolicy.decision(
+            for: withoutApp,
+            blockedApps: ["Spotify"],
+            isSuppressed: true
+        ) == .remove)
     }
 
     private func makeAlert(appName: String) -> PhoneAlert {

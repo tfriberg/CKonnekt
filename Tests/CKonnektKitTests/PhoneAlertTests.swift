@@ -89,6 +89,17 @@ struct PhoneAlertTests {
         #expect(PhoneAlert.parse(battery) == nil)
     }
 
+    /// The phone names the icon that belongs to an alert.
+    @Test("The notification icon hash is read")
+    func readsTheIconHash() throws {
+        let hash = "5d41402abc4b2a76b9719d911017c592"
+        let alert = try #require(PhoneAlert.parse(packet(body: [
+            "id": .string("one"),
+            "payloadHash": .string(hash),
+        ])))
+        #expect(alert.payloadHash == hash)
+    }
+
     /// The conversation of a message comes with the alert.
     @Test("The conversation of a message is read")
     func readsTheConversation() throws {

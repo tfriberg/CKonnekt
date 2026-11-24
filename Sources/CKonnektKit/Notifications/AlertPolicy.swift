@@ -9,6 +9,8 @@ public enum AlertPolicy {
         case show
         /// The app is blocked, so the alert is dropped.
         case drop
+        /// The alert is kept in CKonnekt, but stays out of Notification Center.
+        case recordOnly
         /// The phone took the alert away, so the Mac takes it away too.
         case remove
     }
@@ -17,13 +19,21 @@ public enum AlertPolicy {
     ///
     /// The blocked apps are the names the user has stopped. A dismissal
     /// always goes through, even for a blocked app, so the phone and the Mac
-    /// stay in step.
-    public static func decision(for alert: PhoneAlert, blockedApps: Set<String>) -> Decision {
+    /// stay in step. While notifications are suppressed, the alert is still
+    /// recorded in CKonnekt.
+    public static func decision(
+        for alert: PhoneAlert,
+        blockedApps: Set<String>,
+        isSuppressed: Bool = false
+    ) -> Decision {
         if alert.isCancelled {
             return .remove
         }
         if isBlocked(alert.appName, blockedApps: blockedApps) {
             return .drop
+        }
+        if isSuppressed {
+            return .recordOnly
         }
         return .show
     }

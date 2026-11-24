@@ -21,6 +21,32 @@ struct NotificationSettings: View {
             } header: {
                 Text("Mac Delivery")
             }
+            Section {
+                Picker("Duration", selection: suppressionBinding) {
+                    Text("Off").tag(NotificationSuppression.Duration?.none)
+                    Text("30 Minutes").tag(NotificationSuppression.Duration?.some(.thirtyMinutes))
+                    Text("One Hour").tag(NotificationSuppression.Duration?.some(.oneHour))
+                    Text("Two Hours").tag(NotificationSuppression.Duration?.some(.twoHours))
+                    Text("Until Turned Off").tag(NotificationSuppression.Duration?.some(.indefinite))
+                }
+                Label(suppressionStatus, systemImage: suppressionSymbol)
+                    .foregroundStyle(.secondary)
+            } header: {
+                Text("Quiet Mode")
+            } footer: {
+                Text("Phone alerts are still saved in CKonnekt while quiet mode is on, but they do not appear in Notification Center.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Section {
+                Toggle("Copy likely verification codes automatically", isOn: automaticCopyBinding)
+            } header: {
+                Text("Verification Codes")
+            } footer: {
+                Text("Off by default. When on, a likely code in a phone alert is copied to this Mac as soon as the alert arrives.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
             if apps.isEmpty {
                 Section {
                     ContentUnavailableView {
@@ -50,6 +76,39 @@ struct NotificationSettings: View {
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             Task { await model.refreshNotificationPermission() }
         }
+    }
+
+    /// The quiet period chosen in Settings.
+    private var suppressionBinding: Binding<NotificationSuppression.Duration?> {
+        Binding(
+            get: { model.notificationSuppressionChoice },
+            set: { model.setNotificationSuppression($0) }
+        )
+    }
+
+    /// Whether likely verification codes are copied without being asked for.
+    private var automaticCopyBinding: Binding<Bool> {
+        Binding(
+            get: { model.copiesVerificationCodesAutomatically },
+            set: { model.copiesVerificationCodesAutomatically = $0 }
+        )
+    }
+
+    /// What the quiet-mode control says right now.
+    private var suppressionStatus: String {
+        guard let suppression = model.notificationSuppression,
+              suppression.isActive()
+        else { return "Off" }
+        if suppression.duration == .indefinite {
+            return "On until turned off"
+        }
+        guard let endsAt = suppression.endsAt else { return "On" }
+        return "On until \(endsAt.formatted(date: .omitted, time: .shortened))"
+    }
+
+    /// The symbol that goes with the quiet-mode state.
+    private var suppressionSymbol: String {
+        model.notificationSuppressionChoice == nil ? "bell" : "moon.zzz.fill"
     }
 
     /// What to say about the app's Notification Center permission.

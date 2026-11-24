@@ -89,4 +89,10 @@ public struct CallNotice: Sendable, Equatable {
     public let body: String
     /// True for a call that was not answered.
     public let isMissed: Bool
+
+    public init(title: String, body: String, isMissed: Bool) {
+        self.title = title
+        self.body = body
+        self.isMissed = isMissed
+    }
 }

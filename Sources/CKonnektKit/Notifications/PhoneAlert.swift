@@ -34,6 +34,39 @@ public struct PhoneAlert: Sendable, Equatable {
     /// The phone sends the last few messages of a conversation, newest
     /// last. It is empty for an alert that is not a message.
     public let conversation: [String]
+    /// The hash of the app icon that came with the alert.
+    ///
+    /// The phone may send only the hash when it assumes the Mac already has
+    /// that icon from an earlier alert.
+    public let payloadHash: String?
+
+    public init(
+        id: String,
+        appName: String,
+        title: String,
+        text: String,
+        timestamp: Date?,
+        actionTitles: [String],
+        replyId: String?,
+        isClearable: Bool,
+        isSilent: Bool,
+        isCancelled: Bool,
+        conversation: [String],
+        payloadHash: String? = nil
+    ) {
+        self.id = id
+        self.appName = appName
+        self.title = title
+        self.text = text
+        self.timestamp = timestamp
+        self.actionTitles = actionTitles
+        self.replyId = replyId
+        self.isClearable = isClearable
+        self.isSilent = isSilent
+        self.isCancelled = isCancelled
+        self.conversation = conversation
+        self.payloadHash = payloadHash
+    }
 
     /// Reads an alert out of a packet from the phone.
     ///
@@ -54,7 +87,8 @@ public struct PhoneAlert: Sendable, Equatable {
             isClearable: packet.bool("isClearable") ?? false,
             isSilent: packet.bool("silent") ?? false,
             isCancelled: packet.bool("isCancel") ?? false,
-            conversation: packet.strings("conversation") ?? []
+            conversation: packet.strings("conversation") ?? [],
+            payloadHash: packet.string("payloadHash")
         )
     }
 

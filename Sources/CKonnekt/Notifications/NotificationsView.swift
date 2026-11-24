@@ -52,12 +52,16 @@ struct NotificationsView: View {
             }
             Divider()
         }
+        if model.verificationCode(for: alert) != nil {
+            Button("Copy Code") { model.copyVerificationCode(from: alert) }
+        }
         Button("Clear on Phone") { model.clear(alert) }
     }
 }
 
 /// One alert in the list.
 private struct AlertRow: View {
+    @Environment(AppModel.self) private var model
     let alert: PhoneNotification
 
     var body: some View {
@@ -79,6 +83,14 @@ private struct AlertRow: View {
                 Text(alert.text)
                     .foregroundStyle(.secondary)
                     .lineLimit(3)
+            }
+            if model.verificationCode(for: alert) != nil {
+                HStack {
+                    Spacer()
+                    Button("Copy Code") { model.copyVerificationCode(from: alert) }
+                        .buttonStyle(.link)
+                        .help("Copy the likely verification code to this Mac")
+                }
             }
         }
         .padding(.vertical, Space.xs)

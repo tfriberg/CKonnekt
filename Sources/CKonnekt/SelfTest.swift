@@ -39,6 +39,7 @@ enum SelfTest {
             checkDuplicateThreads(model: model, context: context)
             checkRingAndClipboard(model: model, context: context)
             checkCalls(model: model, context: context)
+            checkQuickNotificationWins(model: model, context: context)
             checkRemoteControl()
             checkDrops()
             checkClipboardImage(context: context)
@@ -611,7 +612,7 @@ enum SelfTest {
         ]))
         check("a ringing call is read", ringing?.event == .ringing)
         check("a ringing call names the caller", ringing?.notice?.title == "Alex")
-        check("the call alert has no actions to answer with",
+        check("the call alert says who is calling",
               ringing?.notice?.body == "Incoming call from Alex")
 
         let missed = PhoneCall.parse(packet([
@@ -702,6 +703,127 @@ enum SelfTest {
 
         // The test leaves the store as it found it.
         for call in model.callHistory() { context.delete(call) }
+        try? context.save()
+    }
+
+    /// The quick notification and call wins from roadmap item R-002.
+    private static func checkQuickNotificationWins(model: AppModel, context: ModelContext) {
+        // The stock Android telephony plugin accepts an empty mute packet.
+        let mute = TelephonyRequests.muteRinger()
+        check("the phone can be asked to mute its ringer",
+              mute.type == "kdeconnect.telephony.request_mute" && mute.body.isEmpty)
+        check("muting the ringer is an advertised Mac capability",
+              NetworkPacket.outgoingCapabilities.contains(mute.type))
+        check("muting does nothing when no phone is paired",
+              model.muteRinger() == .noPhone)
+
+        // The likely code follows KDE Connect's rule: a block of four to ten
+        // digits, with invisible separators removed.
+        let codeAlert = PhoneAlert.parse(NetworkPacket(type: .notification, body: [
+            "id": .string("verification-1"),
+            "appName": .string("Verification Test"),
+            "title": .string("Sign-in code"),
+            "text": .string("Your code is 4\u{2063}8\u{2063}2\u{2063}1\u{2063}9\u{2063}3"),
+            "actions": .array([.string("Copy 482193")]),
+            "payloadHash": .string("5d41402abc4b2a76b9719d911017c592"),
+        ]))
+        guard let codeAlert else {
+            check("the verification alert is read", false)
+            return
+        }
+        check("the verification alert is read", true)
+        check("the likely verification code is found",
+              VerificationCode.find(in: codeAlert) == "482193")
+        check("the phone icon hash is read",
+              codeAlert.payloadHash == "5d41402abc4b2a76b9719d911017c592")
+
+        let alertCategory = NotificationPresenter.category(for: codeAlert)
+        check("the notification offers a Copy Code action",
+              alertCategory.actions.contains { $0.title == "Copy Code" })
+        let alertContent = NotificationPresenter.content(for: codeAlert)
+        check("the notification carries the code for its action",
+              alertContent.userInfo["verificationCode"] as? String == "482193")
+
+        let callCategory = NotificationPresenter.category(
+            for: CallNotice(title: "Test", body: "Incoming call", isMissed: false)
+        )
+        check("a ringing call offers a Mute Ringer action",
+              callCategory.actions.contains { $0.title == "Mute Ringer" })
+
+        // The phone's icon is a PNG and can be attached to the notification.
+        let png = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=") ?? Data()
+        check("the phone icon is attached to the notification",
+              NotificationPresenter.content(for: codeAlert, iconData: png).attachments.count == 1)
+        check("bytes that are not a PNG are not attached",
+              NotificationPresenter.content(for: codeAlert, iconData: Data([1, 2, 3])).attachments.isEmpty)
+
+        // Automatic copying is off until the user asks for it.
+        let pasteboard = NSPasteboard.general
+        let savedClipboard = pasteboard.string(forType: .string)
+        check("automatic verification-code copying is off by default",
+              model.copiesVerificationCodesAutomatically == false)
+        model.record(codeAlert)
+        check("an alert is not copied while automatic copying is off",
+              pasteboard.string(forType: .string) == savedClipboard)
+
+        // Quiet mode records the alert but keeps it out of Notification Center.
+        model.setNotificationSuppression(.oneHour)
+        check("quiet mode can be turned on",
+              model.notificationsAreSuppressed() && model.notificationSuppressionChoice == .oneHour)
+        check("an alert in quiet mode is recorded only",
+              model.alertDecision(for: codeAlert) == .recordOnly)
+        let quietStored = (try? context.fetch(FetchDescriptor<PhoneNotification>())) ?? []
+        check("an alert in quiet mode is still kept",
+              quietStored.first { $0.notificationId == "verification-1" } != nil)
+        model.setNotificationSuppression(nil)
+        check("quiet mode can be turned off",
+              model.notificationsAreSuppressed() == false)
+        check("an alert after quiet mode is shown",
+              model.alertDecision(for: codeAlert) == .show)
+
+        // The user turns automatic copying on. The next alert is copied.
+        model.copiesVerificationCodesAutomatically = true
+        pasteboard.clearContents()
+        pasteboard.setString("clipboard sentinel", forType: .string)
+        model.record(codeAlert)
+        check("a likely code is copied automatically after opt-in",
+              pasteboard.string(forType: .string) == "482193")
+        check("the copied code is remembered",
+              model.lastCopiedVerificationCode == "482193")
+
+        // The same alert arriving again does not copy the same code twice.
+        pasteboard.clearContents()
+        pasteboard.setString("clipboard sentinel", forType: .string)
+        model.record(codeAlert)
+        check("the same code is not copied twice",
+              pasteboard.string(forType: .string) == "clipboard sentinel")
+
+        // The explicit Copy Code action always works, even with automatic
+        // copying turned off.
+        model.copiesVerificationCodesAutomatically = false
+        if let stored = model.alerts().first(where: { $0.notificationId == "verification-1" }) {
+            model.copyVerificationCode(from: stored)
+            check("a code can be copied explicitly",
+                  pasteboard.string(forType: .string) == "482193")
+        } else {
+            check("a code can be copied explicitly", false)
+        }
+
+        // Put the clipboard back and take the test rows out of the store.
+        pasteboard.clearContents()
+        if let savedClipboard { pasteboard.setString(savedClipboard, forType: .string) }
+        for row in (try? context.fetch(FetchDescriptor<PhoneNotification>())) ?? []
+        where row.notificationId == "verification-1" {
+            context.delete(row)
+        }
+        for app in (try? context.fetch(FetchDescriptor<NotificationApp>())) ?? []
+        where app.appName == "Verification Test" {
+            context.delete(app)
+        }
+        for entry in (try? context.fetch(FetchDescriptor<ClipboardEntry>())) ?? []
+        where entry.content == "482193" {
+            context.delete(entry)
+        }
         try? context.save()
     }
 

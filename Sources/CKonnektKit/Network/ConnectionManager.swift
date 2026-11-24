@@ -119,6 +119,10 @@ public final class ConnectionManager: @unchecked Sendable {
         case clipboardImage(deviceId: String, filename: String, data: Data)
         /// A full file attached to a message came from the phone.
         case smsAttachment(deviceId: String, uniqueIdentifier: String, data: Data)
+        /// The app icon for a phone notification came from the phone.
+        case notificationIcon(deviceId: String, notificationId: String, hash: String, data: Data)
+        /// The app icon for a phone notification did not arrive.
+        case notificationIconUnavailable(deviceId: String, notificationId: String, hash: String)
     }
 
     /// One phone, and the work around it.
@@ -468,6 +472,15 @@ public final class ConnectionManager: @unchecked Sendable {
         send(NetworkPacket(type: .findMyPhone), to: deviceId)
     }
 
+    /// Asks the phone to mute its ringer.
+    ///
+    /// The stock Android telephony plugin accepts an empty
+    /// `kdeconnect.telephony.request_mute` packet.
+    @discardableResult
+    public func muteRinger(deviceId: String) -> SendOutcome {
+        send(TelephonyRequests.muteRinger(), to: deviceId)
+    }
+
     /// Sends a reply to an alert on the phone.
     ///
     /// The reply id is the one the phone put in the alert.
@@ -589,6 +602,69 @@ public final class ConnectionManager: @unchecked Sendable {
                 DebugLog.write("[CKonnekt] the clipboard image is away")
             } catch {
                 DebugLog.write("[CKonnekt] the clipboard image did not get there: \(error)")
+            }
+        }
+    }
+
+    /// Takes the app icon that came with a phone notification.
+    ///
+    /// The PNG travels over the payload socket named by the notification
+    /// packet. The phone keeps the socket open for a short time, waiting for
+    /// this connection.
+    public func receiveNotificationIcon(packet: NetworkPacket, from deviceId: String) {
+        let notificationId = packet.string("id") ?? ""
+        let hash = packet.string("payloadHash") ?? ""
+        Task { [weak self] in
+            guard let self else { return }
+            do {
+                guard NotificationIconPayload.normalizedHash(hash) != nil else {
+                    throw LinkError.transport("The phone sent an invalid notification icon hash.")
+                }
+                guard let portNumber = packet.payloadTransferInfo?["port"]?.numberValue,
+                      let port = UInt16(exactly: portNumber),
+                      let size = packet.payloadSize,
+                      size > 0,
+                      size <= 4 * 1024 * 1024
+                else {
+                    throw LinkError.transport("The phone did not send a usable notification icon.")
+                }
+                let host = self.lock.withLock { self.peers[deviceId]?.device.host } ?? ""
+                guard host.isEmpty == false else {
+                    throw LinkError.transport("The phone's address is not known.")
+                }
+                guard let tls = self.lock.withLock({ self.tlsContext }) else {
+                    throw LinkError.transport("The link is not ready.")
+                }
+                let pinned = self.certificateStore.pinnedCertificate(for: deviceId)
+                let folder = FileManager.default.temporaryDirectory
+                    .appending(path: "CKonnekt", directoryHint: .isDirectory)
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                let file = folder.appending(path: ".notification-icon-\(UUID().uuidString).payload")
+                defer { try? FileManager.default.removeItem(at: file) }
+                try await PayloadTransfer.receive(
+                    from: host,
+                    port: port,
+                    size: size,
+                    deviceId: deviceId,
+                    tls: tls,
+                    pinnedCertificate: pinned,
+                    group: self.group,
+                    to: file
+                ) { _ in }
+                let data = try Data(contentsOf: file)
+                self.onEvent(.notificationIcon(
+                    deviceId: deviceId,
+                    notificationId: notificationId,
+                    hash: hash,
+                    data: data
+                ))
+            } catch {
+                DebugLog.write("[CKonnekt] the notification icon did not arrive: \(error)")
+                self.onEvent(.notificationIconUnavailable(
+                    deviceId: deviceId,
+                    notificationId: notificationId,
+                    hash: hash
+                ))
             }
         }
     }

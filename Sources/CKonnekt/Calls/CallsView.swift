@@ -86,6 +86,11 @@ private struct CallRow: View {
             Text(RelativeTime.describe(call.date))
                 .font(.caption)
                 .foregroundStyle(.tertiary)
+            if call.kind == "ringing", call.isActive {
+                Button("Mute Ringer") { model.muteRinger() }
+                    .disabled(model.pairedDevice?.status != .connected)
+                    .help("Ask the phone to mute its ringer")
+            }
             if call.number.isEmpty == false {
                 Button("Call") { model.call(call.number) }
                     .help("Call this number on the Mac")

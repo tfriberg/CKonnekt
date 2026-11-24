@@ -496,6 +496,31 @@ final class AppModel {
     var isComposePresented = false
     /// What macOS allows CKonnekt to show in Notification Center.
     private(set) var notificationPermission: NotificationPermission = .unknown
+    /// The current quiet period for phone notifications.
+    ///
+    /// Alerts received during it are still recorded in CKonnekt, but they do
+    /// not appear in Notification Center.
+    private(set) var notificationSuppression: NotificationSuppression? {
+        didSet { persistNotificationSuppression() }
+    }
+    /// Whether a likely verification code is copied without being asked for.
+    ///
+    /// This is off unless the user turns it on.
+    var copiesVerificationCodesAutomatically: Bool {
+        didSet {
+            // Test and snapshot runs use their own store. They must not
+            // change the preferences in the user's real app.
+            guard Store.isOverridden == false else { return }
+            UserDefaults.standard.set(
+                copiesVerificationCodesAutomatically,
+                forKey: Self.copyVerificationCodesKey
+            )
+        }
+    }
+    /// The last verification code copied on this Mac.
+    ///
+    /// The self-test uses this to check both the manual and automatic paths.
+    private(set) var lastCopiedVerificationCode: String?
     /// When the phone last sent a call event in this app session.
     ///
     /// The call history is kept across restarts, so the Calls page uses this
@@ -536,6 +561,14 @@ final class AppModel {
     @ObservationIgnored private var notificationMirroredAt: [String: Date] = [:]
     /// The attachments whose full file has already been asked for.
     @ObservationIgnored private var requestedAttachmentIds = Set<UUID>()
+    /// Phone notifications that are waiting for their app icon.
+    @ObservationIgnored private var pendingNotificationIcons: [String: PhoneAlert] = [:]
+    /// The code automatically copied for each phone notification.
+    @ObservationIgnored private var automaticallyCopiedNotificationCodes: [String: String] = [:]
+    /// The task that ends a timed quiet period.
+    @ObservationIgnored private var notificationSuppressionExpiryTask: Task<Void, Never>?
+    /// The PNG icons the phone has sent, kept by their protocol hashes.
+    @ObservationIgnored private let notificationIconCache: NotificationIconCache
 
     @ObservationIgnored private let certificateStore: CertificateStore
     /// Shows the phone's alerts in Notification Center.
@@ -578,9 +611,20 @@ final class AppModel {
     /// How often the phone may be made to ring.
     @ObservationIgnored private var ringPolicy = RingPolicy()
 
-    init(container: ModelContainer, certificateStore: CertificateStore = .shared) {
+    init(
+        container: ModelContainer,
+        certificateStore: CertificateStore = .shared,
+        notificationIconCache: NotificationIconCache? = nil
+    ) {
         self.container = container
         self.certificateStore = certificateStore
+        self.notificationIconCache = notificationIconCache ?? Self.defaultNotificationIconCache()
+        self.copiesVerificationCodesAutomatically = Store.isOverridden
+            ? false
+            : UserDefaults.standard.bool(forKey: Self.copyVerificationCodesKey)
+        self.notificationSuppression = Store.isOverridden
+            ? nil
+            : Self.loadNotificationSuppression()
         advertisedRemoteKeyboardState = MacAccessibility.isTrusted
         // What the user does with a notification goes back to the phone.
         presenter.onReply = { [weak self] id, text in
@@ -603,6 +647,12 @@ final class AppModel {
             self.sidebar = .notifications
             self.selection = nil
         }
+        presenter.onCopyCode = { [weak self] _, code in
+            self?.copyVerificationCode(code)
+        }
+        presenter.onMuteRinger = { [weak self] in
+            _ = self?.muteRinger()
+        }
         // The menu bar is an AppKit status item, so it asks the model what
         // it should show and what it should do.
         MenuState.shared.snapshot = { [weak self] in self?.menuSnapshot() ?? MenuSnapshot() }
@@ -619,6 +669,8 @@ final class AppModel {
         // A call cannot still be ringing after the app has restarted. The
         // phone will report the next call as a new one.
         retireInterruptedCalls()
+        persistNotificationSuppression()
+        scheduleNotificationSuppressionExpiry()
     }
 
     /// Whether macOS lets CKonnekt control the pointer and keyboard.
@@ -676,6 +728,90 @@ final class AppModel {
             return
         }
         NSWorkspace.shared.open(url)
+    }
+
+    /// The setting that asks for automatic verification-code copying.
+    private static let copyVerificationCodesKey = "notifications.copyVerificationCodesAutomatically"
+    /// The saved quiet period for phone notifications.
+    private static let notificationSuppressionKey = "notifications.suppression"
+
+    /// The quiet period currently chosen in Settings.
+    var notificationSuppressionChoice: NotificationSuppression.Duration? {
+        guard let notificationSuppression, notificationSuppression.isActive() else { return nil }
+        return notificationSuppression.duration
+    }
+
+    /// True while phone notifications are being kept out of Notification Center.
+    func notificationsAreSuppressed(at now: Date = Date()) -> Bool {
+        notificationSuppression?.isActive(at: now) == true
+    }
+
+    /// Starts, changes, or ends a quiet period for phone notifications.
+    func setNotificationSuppression(_ duration: NotificationSuppression.Duration?) {
+        guard let duration else {
+            notificationSuppressionExpiryTask?.cancel()
+            notificationSuppressionExpiryTask = nil
+            notificationSuppression = nil
+            return
+        }
+        notificationSuppression = NotificationSuppression(duration: duration, startedAt: Date())
+        scheduleNotificationSuppressionExpiry()
+    }
+
+    /// The icon cache folder used by this app session.
+    private static func defaultNotificationIconCache() -> NotificationIconCache {
+        let folder: URL
+        if Store.isOverridden {
+            folder = Store.url.deletingLastPathComponent()
+                .appending(path: "CKonnekt-test-notification-icons", directoryHint: .isDirectory)
+        } else {
+            folder = Store.url.deletingLastPathComponent()
+        }
+        return NotificationIconCache(
+            directory: folder.appending(path: "NotificationIcons", directoryHint: .isDirectory)
+        )
+    }
+
+    /// Reads the quiet period saved by an earlier app session.
+    private static func loadNotificationSuppression() -> NotificationSuppression? {
+        guard Store.isOverridden == false,
+              let data = UserDefaults.standard.data(forKey: notificationSuppressionKey),
+              let suppression = try? JSONDecoder().decode(NotificationSuppression.self, from: data)
+        else { return nil }
+        return suppression.isActive() ? suppression : nil
+    }
+
+    /// Saves the quiet period so it survives an app restart.
+    private func persistNotificationSuppression() {
+        guard Store.isOverridden == false else { return }
+        guard let notificationSuppression,
+              let data = try? JSONEncoder().encode(notificationSuppression)
+        else {
+            UserDefaults.standard.removeObject(forKey: Self.notificationSuppressionKey)
+            return
+        }
+        UserDefaults.standard.set(data, forKey: Self.notificationSuppressionKey)
+    }
+
+    /// Ends a timed quiet period when its time is up.
+    private func scheduleNotificationSuppressionExpiry() {
+        notificationSuppressionExpiryTask?.cancel()
+        notificationSuppressionExpiryTask = nil
+        guard let suppression = notificationSuppression,
+              let endsAt = suppression.endsAt
+        else { return }
+        let remaining = endsAt.timeIntervalSinceNow
+        guard remaining > 0 else {
+            notificationSuppression = nil
+            return
+        }
+        let startedAt = suppression.startedAt
+        notificationSuppressionExpiryTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(remaining))
+            guard Task.isCancelled == false else { return }
+            guard let self, self.notificationSuppression?.startedAt == startedAt else { return }
+            self.notificationSuppression = nil
+        }
     }
 
     /// The version of the card reader.
@@ -1712,6 +1848,19 @@ final class AppModel {
             applyClipboardImage(data, name: filename)
         case .smsAttachment(_, let uniqueIdentifier, let data):
             applySmsAttachment(uniqueIdentifier: uniqueIdentifier, data: data)
+        case .notificationIcon(let deviceId, let notificationId, let hash, let data):
+            receiveNotificationIcon(
+                deviceId: deviceId,
+                notificationId: notificationId,
+                hash: hash,
+                data: data
+            )
+        case .notificationIconUnavailable(let deviceId, let notificationId, let hash):
+            notificationIconUnavailable(
+                deviceId: deviceId,
+                notificationId: notificationId,
+                hash: hash
+            )
         }
     }
 
@@ -2138,14 +2287,25 @@ final class AppModel {
         switch packet.type {
         case NetworkPacket.PacketType.notification.rawValue:
             guard let alert = PhoneAlert.parse(packet) else { return }
-            // An app the user has stopped does not reach the Mac. A
-            // dismissal always does, so the phone and the Mac stay in step.
-            guard AlertPolicy.decision(for: alert, blockedApps: blockedApps()) != .drop else {
+            let decision = alertDecision(for: alert)
+            let iconKey = notificationIconKey(deviceId: deviceId, notificationId: alert.id)
+            switch decision {
+            case .drop:
+                pendingNotificationIcons.removeValue(forKey: iconKey)
                 DebugLog.write("[CKonnekt] the alert from \(alert.appName) is blocked")
                 return
+            case .recordOnly:
+                pendingNotificationIcons.removeValue(forKey: iconKey)
+                record(alert, from: deviceId, receivedAt: receivedAt)
+                DebugLog.write("[CKonnekt] the alert from \(alert.appName) was recorded quietly")
+            case .remove:
+                pendingNotificationIcons.removeValue(forKey: iconKey)
+                record(alert, from: deviceId, receivedAt: receivedAt)
+                Task { await presenter.remove(alert.id) }
+            case .show:
+                record(alert, from: deviceId, receivedAt: receivedAt)
+                presentNotification(alert, packet: packet, from: deviceId)
             }
-            record(alert, from: deviceId, receivedAt: receivedAt)
-            Task { await presenter.present(alert) }
         case NetworkPacket.PacketType.contactsResponseUIDsTimestamps.rawValue:
             let uids = ContactPackets.parseUIDs(packet)
             let timestamps = ContactPackets.parseTimestamps(packet)
@@ -2284,6 +2444,141 @@ final class AppModel {
         return paired
     }
 
+    /// Decides whether a phone alert is shown, recorded quietly, or dropped.
+    func alertDecision(for alert: PhoneAlert) -> AlertPolicy.Decision {
+        AlertPolicy.decision(
+            for: alert,
+            blockedApps: blockedApps(),
+            isSuppressed: notificationsAreSuppressed()
+        )
+    }
+
+    /// Shows a phone notification, with its app icon when the icon arrives.
+    private func presentNotification(
+        _ alert: PhoneAlert,
+        packet: NetworkPacket,
+        from deviceId: String
+    ) {
+        let key = notificationIconKey(deviceId: deviceId, notificationId: alert.id)
+        let hasPayload = packet.payloadTransferInfo != nil && packet.payloadSize != nil
+        let requestedHash = alert.payloadHash.flatMap(NotificationIconPayload.normalizedHash)
+
+        if hasPayload, let requestedHash {
+            if let pending = pendingNotificationIcons[key],
+               pending.payloadHash.flatMap(NotificationIconPayload.normalizedHash) == requestedHash {
+                // The first icon is still on its way. Keep the newer text and
+                // wait for that one icon instead of opening a second socket.
+                pendingNotificationIcons[key] = alert
+                return
+            }
+            pendingNotificationIcons[key] = alert
+            manager.receiveNotificationIcon(packet: packet, from: deviceId)
+            return
+        }
+
+        if let pending = pendingNotificationIcons[key] {
+            pendingNotificationIcons[key] = alert
+            if let requestedHash,
+               pending.payloadHash.flatMap(NotificationIconPayload.normalizedHash) == requestedHash {
+                if let iconData = notificationIconCache.data(for: requestedHash) {
+                    pendingNotificationIcons.removeValue(forKey: key)
+                    Task { await presenter.present(alert, iconData: iconData) }
+                }
+                return
+            }
+            // The phone named a different icon but did not send its bytes.
+            // The notification is still shown, without an icon.
+            pendingNotificationIcons.removeValue(forKey: key)
+            Task { await presenter.present(alert) }
+            return
+        }
+
+        let iconData = requestedHash.flatMap { notificationIconCache.data(for: $0) }
+        Task { await presenter.present(alert, iconData: iconData) }
+    }
+
+    /// Puts a phone notification's app icon in the macOS notification.
+    private func receiveNotificationIcon(
+        deviceId: String,
+        notificationId: String,
+        hash: String,
+        data: Data
+    ) {
+        let key = notificationIconKey(deviceId: deviceId, notificationId: notificationId)
+        guard let alert = pendingNotificationIcons[key],
+              alert.payloadHash?.caseInsensitiveCompare(hash) == .orderedSame
+        else { return }
+        pendingNotificationIcons.removeValue(forKey: key)
+
+        let iconData: Data?
+        if notificationIconCache.store(data, for: hash) {
+            iconData = data
+        } else {
+            iconData = notificationIconCache.data(for: hash)
+        }
+        Task { await presenter.present(alert, iconData: iconData) }
+    }
+
+    /// Shows a notification whose app icon did not arrive.
+    private func notificationIconUnavailable(
+        deviceId: String,
+        notificationId: String,
+        hash: String
+    ) {
+        let key = notificationIconKey(deviceId: deviceId, notificationId: notificationId)
+        guard let alert = pendingNotificationIcons[key],
+              alert.payloadHash?.caseInsensitiveCompare(hash) == .orderedSame
+        else { return }
+        pendingNotificationIcons.removeValue(forKey: key)
+        let iconData = notificationIconCache.data(for: hash)
+        Task { await presenter.present(alert, iconData: iconData) }
+    }
+
+    /// The key used while one notification is waiting for its app icon.
+    private func notificationIconKey(deviceId: String, notificationId: String) -> String {
+        deviceId + "|" + notificationId
+    }
+
+    /// The likely verification code in a stored phone notification.
+    func verificationCode(for alert: PhoneNotification) -> String? {
+        VerificationCode.find(
+            actionTitles: alert.actionTitles,
+            title: alert.title,
+            text: alert.text
+        )
+    }
+
+    /// Copies the likely verification code from a stored phone notification.
+    func copyVerificationCode(from alert: PhoneNotification) {
+        guard let code = verificationCode(for: alert) else { return }
+        copyVerificationCode(code)
+    }
+
+    /// Copies a verification code to the Mac clipboard.
+    func copyVerificationCode(_ code: String) {
+        guard code.isEmpty == false else { return }
+        pasteboard.clearContents()
+        pasteboard.setString(code, forType: .string)
+        clipboardSync.rememberWrite(changeCount: pasteboard.changeCount)
+        lastChangeCount = pasteboard.changeCount
+        clipboardNow = ClipboardNow(text: code, image: nil)
+        keepClipboard(ClipboardEntry(kind: "text", content: code, source: "phone"))
+        lastCopiedVerificationCode = code
+    }
+
+    /// Asks the paired phone to mute its ringer.
+    @discardableResult
+    func muteRinger() -> SendOutcome {
+        guard let device = pairedDevice else { return .noPhone }
+        let outcome = manager.muteRinger(deviceId: device.id)
+        if outcome.isSent {
+            DebugLog.write("[CKonnekt] asked \(device.name) to mute its ringer")
+        } else {
+            DebugLog.write("[CKonnekt] could not mute the phone ringer: \(outcome.reason ?? "unknown error")")
+        }
+        return outcome
+    }
+
     /// Keeps an alert in the store.
     ///
     /// The store is the record of what the phone has shown. An alert that
@@ -2302,6 +2597,7 @@ final class AppModel {
 
         if alert.isCancelled {
             notificationMirroredAt.removeValue(forKey: alert.id)
+            automaticallyCopiedNotificationCodes.removeValue(forKey: alert.id)
             guard let existing else { return }
             context.delete(existing)
             try? context.save()
@@ -2328,6 +2624,13 @@ final class AppModel {
         record.actionTitles = alert.actionTitles
         record.replyId = alert.replyId
         try? context.save()
+
+        if copiesVerificationCodesAutomatically,
+           let code = VerificationCode.find(in: alert),
+           automaticallyCopiedNotificationCodes[alert.id] != code {
+            automaticallyCopiedNotificationCodes[alert.id] = code
+            copyVerificationCode(code)
+        }
     }
 
     /// Starts a fresh snapshot of the phone's current alerts.
@@ -2354,6 +2657,7 @@ final class AppModel {
             let notificationId = row.notificationId
             context.delete(row)
             notificationMirroredAt.removeValue(forKey: notificationId)
+            automaticallyCopiedNotificationCodes.removeValue(forKey: notificationId)
             Task { await presenter.remove(notificationId) }
         }
         if stale.isEmpty == false {
@@ -2455,6 +2759,7 @@ final class AppModel {
         let context = container.mainContext
         context.delete(alert)
         notificationMirroredAt.removeValue(forKey: alert.notificationId)
+        automaticallyCopiedNotificationCodes.removeValue(forKey: alert.notificationId)
         try? context.save()
         Task { await presenter.remove(alert.notificationId) }
     }
