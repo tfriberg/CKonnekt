@@ -34,9 +34,11 @@ first and the record of what happened next.
 
 The Dashboard scrolls the whole detail panel, so a long device list is
 reached by scrolling and nothing runs past the side. The Messages page
-gives its thread list 260 to 420 points, and the conversation takes the
-rest, so a thread list can be read without squeezing the conversation into
-a column of scraps.## Command map
+divides itself in half, and the thread list can be dragged to another
+width, so a thread list can be read without squeezing the conversation into
+a column of scraps.
+
+## Command map
 
 | Action | Where it lives | Shortcut |
 | --- | --- | --- |
@@ -219,6 +221,12 @@ it: the battery, the state, "Use This Device", "Send Clipboard",
 "Ring Device", "Send Files…" and "SMS Messages…". The device travels with
 every command, so a command can never land on another device by accident.
 A command that cannot work now is greyed out, and says why in its tooltip.
+
+A command the device can never carry out is not in its menu at all. A
+computer has no ringer, so "Ring Device" is not in a computer's menu: a
+menu that offers to do something impossible is a menu that asks the user
+to try. A phone that has a ringer but is not connected keeps the command,
+greyed out, because it can work as soon as the phone is back.
 
 The menu is an AppKit menu rather than a SwiftUI menu bar extra, because
 the icon has to take a file drop. It is built when it opens, so the state

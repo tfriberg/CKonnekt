@@ -34,7 +34,13 @@ struct MenuDevice {
     var isSelected: Bool
     /// Whether the device is connected now.
     var isConnected: Bool
-    /// Whether the device has a ringer that can be rung.
+    /// Whether the device has a ringer at all.
+    ///
+    /// A computer has none, so the menu does not offer to ring it. A menu
+    /// that shows a command the device cannot carry out is a menu that
+    /// asks the user to try something that cannot work.
+    var hasRinger: Bool
+    /// Whether the device can be rung right now.
     var canRing: Bool
     /// Whether the Mac clipboard can be sent to it now.
     var canSendClipboard: Bool
@@ -212,16 +218,20 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         }
         submenu.addItem(clipboard)
 
-        let ring = NSMenuItem(title: "Ring Device", action: #selector(ringDevice(_:)), keyEquivalent: "")
-        ring.target = self
-        ring.representedObject = device
-        ring.isEnabled = device.canRing
-        if device.canRing {
-            ring.toolTip = "Make \(device.name) ring, so you can find it in the room"
-        } else {
-            ring.toolTip = "\(device.name) has no ringer to ring"
+        // A device with no ringer has nothing to ring, so the command is
+        // not in its menu at all.
+        if device.hasRinger {
+            let ring = NSMenuItem(title: "Ring Device", action: #selector(ringDevice(_:)), keyEquivalent: "")
+            ring.target = self
+            ring.representedObject = device
+            ring.isEnabled = device.canRing
+            if device.canRing {
+                ring.toolTip = "Make \(device.name) ring, so you can find it in the room"
+            } else {
+                ring.toolTip = "\(device.name) is not connected"
+            }
+            submenu.addItem(ring)
         }
-        submenu.addItem(ring)
 
         let files = NSMenuItem(title: "Send Files…", action: #selector(sendFiles(_:)), keyEquivalent: "")
         files.target = self

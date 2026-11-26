@@ -1197,7 +1197,8 @@ final class AppModel {
             $0.isPaired == false && ignoredDevices[$0.id] == nil
         }.count
         snapshot.devices = pairedDevices.map { device in
-            MenuDevice(
+            let kind = DeviceKind(rawType: device.type)
+            return MenuDevice(
                 id: device.id,
                 name: deviceDisplayName(for: device.id),
                 status: statusWord(for: device.status),
@@ -1205,8 +1206,11 @@ final class AppModel {
                 isCharging: device.isCharging == true,
                 isSelected: device.id == selectedDeviceId,
                 isConnected: device.status == .connected,
-                canRing: device.status == .connected
-                    && DeviceKind(rawType: device.type).canRing,
+                // A computer has no ringer, so the menu does not offer to
+                // ring it. A phone that is not connected is still rung-able,
+                // so the command stays and is greyed out.
+                hasRinger: kind.canRing,
+                canRing: device.status == .connected && kind.canRing,
                 canSendClipboard: snapshot.clipboardHasContent && device.status == .connected
             )
         }

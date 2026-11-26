@@ -103,6 +103,8 @@ enum SelfTest {
                        status: .connected, isPaired: true, batteryPercent: 82),
             LiveDevice(id: "menu-computer", name: "Menu Computer", type: "desktop",
                        status: .offline, isPaired: true),
+            LiveDevice(id: "menu-sleeping-phone", name: "Menu Sleeping Phone",
+                       type: "phone", status: .offline, isPaired: true),
         ])
         // The menu bar asks the model what it should show. The self-test
         // starts a second model on the way, so the menu is pointed at this
@@ -119,7 +121,8 @@ enum SelfTest {
               deviceItems.count == model.pairedDevices.count)
         check("the menu names every device it groups",
               deviceItems.contains { $0.title == "Menu Phone" }
-                && deviceItems.contains { $0.title == "Menu Computer" })
+                && deviceItems.contains { $0.title == "Menu Computer" }
+                && deviceItems.contains { $0.title == "Menu Sleeping Phone" })
 
         let phone = deviceItems.first { $0.title == "Menu Phone" }?.submenu?.items.map(\.title) ?? []
         check("the device menu shows the battery",
@@ -131,12 +134,20 @@ enum SelfTest {
         check("the device menu sends files", phone.contains("Send Files…"))
         check("the device menu writes a message", phone.contains("SMS Messages…"))
 
-        let computer = deviceItems.first { $0.title == "Menu Computer" }?.submenu?.items.map(\.title) ?? []
-        check("the device menu tries an offline device again",
-              computer.contains("Send Clipboard") && computer.contains("Ring Device"))
-        let ring = deviceItems.first { $0.title == "Menu Computer" }?
+        // A phone that is not connected still has a ringer, so the command
+        // is there and greyed out.
+        let sleeping = deviceItems.first { $0.title == "Menu Sleeping Phone" }?
             .submenu?.items.first { $0.title == "Ring Device" }
-        check("a computer has no ringer, so it is not rung", ring?.isEnabled == false)
+        check("a phone that is not connected cannot be rung yet",
+              sleeping?.isEnabled == false)
+
+        let computer = deviceItems.first { $0.title == "Menu Computer" }?.submenu?.items.map(\.title) ?? []
+        check("the device menu sends the clipboard to a computer",
+              computer.contains("Send Clipboard"))
+        check("a computer has no ringer, so it is not rung",
+              computer.contains("Ring Device") == false)
+        check("a computer can still take files",
+              computer.contains("Send Files…"))
     }
 
     /// The build information shown on the dashboard.
