@@ -127,6 +127,9 @@ Acceptance:
 - [snap] The card names the kind of device with an icon, and the actions on
   it do not call a computer a phone: the card reads "Use" and "Remove...", and
   a device without a ringer has no Ring action.
+- [self] A peer that has not said what it is yet is shown as a device and not
+  as a phone, and it is not rung. The kind is learned from the peer's
+  announcement on the network.
 UX:
 - Flow: Open CKonnekt -> the Dashboard shows the device card -> the card
   reads Connected, Connecting or Offline
@@ -142,7 +145,8 @@ Status: done. Tested against the real phone. The card reads "Sample Phone",
 "Connected", "Last seen just now" and the battery percentage, and the
 accessibility tree shows the same. A paired computer shows the same card
 with a computer icon and without the Ring action, because a computer has no
-ringer to ring.
+ringer to ring. The kind is not guessed: a peer that has not announced one
+yet is shown as an unnamed device until it does, and it is not rung.
 
 ### S-004 Keep the connection alive
 As the user, I leave the app running and it reconnects when the network

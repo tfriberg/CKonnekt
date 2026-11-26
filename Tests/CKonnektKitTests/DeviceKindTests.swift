@@ -16,10 +16,16 @@ struct DeviceKindTests {
         #expect(DeviceKind(rawType: "tablet").canRing)
     }
 
-    @Test("A peer that says nothing keeps its actions")
-    func unknownKeepsItsActions() {
-        #expect(DeviceKind(rawType: "unknown").canRing)
-        #expect(DeviceKind(rawType: "").canRing)
+    @Test("A peer that says nothing is not rung")
+    func unknownIsNotRung() {
+        #expect(DeviceKind(rawType: "unknown").canRing == false)
+        #expect(DeviceKind(rawType: "").canRing == false)
+    }
+
+    @Test("A peer that says nothing is still a device")
+    func unknownIsADevice() {
+        #expect(DeviceKind(rawType: "").title == "Device")
+        #expect(DeviceKind(rawType: "unknown").symbol == "questionmark.circle")
     }
 
     @Test("A computer is called a computer")

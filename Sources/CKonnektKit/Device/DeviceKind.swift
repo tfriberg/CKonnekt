@@ -17,19 +17,23 @@ public enum DeviceKind: String, Sendable, CaseIterable, Equatable {
 
     /// Reads the kind from the `deviceType` a peer sends.
     ///
-    /// A peer that does not say what it is is unknown. Nothing proves that
-    /// it cannot ring, so the actions it may have are kept.
+    /// A peer that does not say what it is is unknown. The kind is learned
+    /// from the peer's announcement on the network, and from the identity it
+    /// sends when the link comes up.
     public init(rawType: String) {
         self = DeviceKind(rawValue: rawType.lowercased()) ?? .unknown
     }
 
     /// True when the device has a ringer that can be rung.
     ///
-    /// A phone and a tablet do. A computer and a television do not.
+    /// A phone and a tablet do. A computer and a television do not. A peer
+    /// that has not said what it is is not assumed to have a ringer either:
+    /// ringing is a phone capability, and the kind is known as soon as the
+    /// peer speaks, which is when the ring could work at all.
     public var canRing: Bool {
         switch self {
-        case .phone, .tablet, .unknown: true
-        case .tv, .laptop, .desktop: false
+        case .phone, .tablet: true
+        case .tv, .laptop, .desktop, .unknown: false
         }
     }
 

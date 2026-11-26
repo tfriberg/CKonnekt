@@ -42,7 +42,7 @@ final class Device {
     init(
         deviceId: String,
         name: String,
-        type: String = "phone",
+        type: String = "unknown",
         protocolVersion: Int = NetworkPacket.protocolVersion
     ) {
         self.deviceId = deviceId

@@ -53,6 +53,7 @@ enum SelfTest {
             checkMultiplePhones(model: model, context: context)
             checkSensitiveAlerts(model: model, context: context)
             checkComputerPeer(model: model)
+            checkUnknownPeer(model: model)
             checkStoredItems(context: context)
 
             print(failures == 0 ? "SELFTEST PASS \(count) checks" : "SELFTEST FAIL \(failures) of \(count) checks")
@@ -2078,6 +2079,24 @@ enum SelfTest {
               model.pairedDevices.contains { $0.id == "computer-1" })
         check("the computer is shown as a computer",
               DeviceKind(rawType: "desktop").title == "Computer")
+    }
+
+    /// A peer that has not said what it is yet is a device, and not a phone
+    /// until it says so.
+    private static func checkUnknownPeer(model: AppModel) {
+        model.showSampleDevices([
+            LiveDevice(id: "mystery-1", name: "Unnamed Device", type: "unknown",
+                       status: .connected, isPaired: true),
+        ])
+        SelfTestPacketTransport.shared.reset(outcome: .sent)
+        check("a peer that says nothing is not rung",
+              model.ring(deviceId: "mystery-1") == false)
+        check("a peer that says nothing gets no ring packet",
+              SelfTestPacketTransport.shared.attempts.isEmpty)
+        check("a peer that says nothing is still a paired device",
+              model.pairedDevices.contains { $0.id == "mystery-1" })
+        check("a peer that says nothing is not called a phone",
+              DeviceKind(rawType: "unknown").title == "Device")
     }
 
     private static func check(_ name: String, _ ok: Bool, _ detail: String = "") {

@@ -1493,7 +1493,10 @@ public final class ConnectionManager: @unchecked Sendable {
             let device = Device(
                 id: found.id,
                 name: found.name,
-                type: found.type == "unknown" ? "phone" : found.type,
+                // A peer that has not said what it is stays unknown. Calling
+                // it a phone would be a guess, and a guess is what put a
+                // computer's card on the phone's shelf.
+                type: found.type,
                 host: found.host,
                 port: found.port,
                 protocolVersion: found.protocolVersion,
