@@ -61,9 +61,14 @@ struct NotificationSettings: View {
                         Toggle(isOn: allowedBinding(for: app)) {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(app.appName)
-                                Text(app.isBlocked ? "Blocked" : "Allowed")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
+                                HStack(spacing: Space.xs) {
+                                    Text(app.isBlocked ? "Blocked" : "Allowed")
+                                    if app.deviceId.isEmpty == false {
+                                        Text("· \(model.deviceName(for: app.deviceId))")
+                                    }
+                                }
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
                             }
                         }
                     }

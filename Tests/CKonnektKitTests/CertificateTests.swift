@@ -45,6 +45,67 @@ struct DERTests {
     }
 }
 
+@Suite("Pinned peer certificates")
+struct PinnedCertificateTests {
+    @Test("Removing one phone's certificate keeps the other phone's trust")
+    func removesOnlyTheNamedPhone() throws {
+        let folder = FileManager.default.temporaryDirectory
+            .appending(path: "CKonnekt-certificate-tests-\(UUID().uuidString)", directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: folder) }
+
+        let store = CertificateStore(directory: folder)
+        let first = Data([1, 2, 3])
+        let second = Data([4, 5, 6])
+        try store.pin(first, for: "phone-a")
+        try store.pin(second, for: "phone-b")
+
+        store.removePinnedCertificate(for: "phone-a")
+
+        #expect(store.pinnedCertificate(for: "phone-a") == nil)
+        #expect(store.pinnedCertificate(for: "phone-b") == second)
+    }
+
+    /// A revoked phone stays untrusted after the app restarts.
+    ///
+    /// The certificate file can fail to be deleted. The revocation marker is
+    /// what keeps the phone out of the trusted list in that case.
+    @Test("A revoked phone stays untrusted after a restart")
+    func revocationSurvivesARestart() throws {
+        let folder = FileManager.default.temporaryDirectory
+            .appending(path: "CKonnekt-certificate-revoke-\(UUID().uuidString)", directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: folder) }
+
+        let store = CertificateStore(directory: folder)
+        try store.pin(Data([9, 8, 7]), for: "phone-a")
+        store.removePinnedCertificate(for: "phone-a")
+
+        let afterRestart = CertificateStore(directory: folder)
+        #expect(afterRestart.pinnedCertificate(for: "phone-a") == nil)
+    }
+
+    /// A new approved pairing can trust the phone again.
+    ///
+    /// The revocation marker belongs to the old relationship. The new one
+    /// clears it, and the phone is trusted with the new certificate.
+    @Test("A new approved pairing trusts the phone again")
+    func newPairingTrustsAgain() throws {
+        let folder = FileManager.default.temporaryDirectory
+            .appending(path: "CKonnekt-certificate-repair-\(UUID().uuidString)", directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: folder) }
+
+        let store = CertificateStore(directory: folder)
+        try store.pin(Data([1, 1, 1]), for: "phone-a")
+        store.removePinnedCertificate(for: "phone-a")
+        #expect(store.pinnedCertificate(for: "phone-a") == nil)
+
+        try store.pin(Data([2, 2, 2]), for: "phone-a")
+        #expect(store.pinnedCertificate(for: "phone-a") == Data([2, 2, 2]))
+
+        let afterRestart = CertificateStore(directory: folder)
+        #expect(afterRestart.pinnedCertificate(for: "phone-a") == Data([2, 2, 2]))
+    }
+}
+
 @Suite("Self signed certificate")
 struct SelfSignedCertificateTests {
     @Test("The certificate parses as a valid X.509 certificate")

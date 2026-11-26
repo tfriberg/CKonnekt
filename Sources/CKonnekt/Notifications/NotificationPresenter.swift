@@ -74,34 +74,49 @@ final class NotificationPresenter {
 
     /// The user typed a reply to an alert.
     ///
-    /// The first value is the phone's id for the alert, the second is what
-    /// the user wrote.
-    var onReply: ((String, String) -> Void)?
+    /// The values are the phone id, the phone's id for the alert, and what
+    /// the user wrote. The phone id keeps two phones that use the same local
+    /// alert id apart.
+    var onReply: ((String, String, String) -> Void)?
     /// The user picked one of the phone's actions.
     ///
-    /// The first value is the phone's id for the alert, the second is the
+    /// The values are the phone id, the phone's id for the alert, and the
     /// title of the action.
-    var onAction: ((String, String) -> Void)?
+    var onAction: ((String, String, String) -> Void)?
     /// The user took the notification away.
-    var onDismiss: ((String) -> Void)?
+    var onDismiss: ((String, String) -> Void)?
     /// The user clicked the alert itself.
-    var onOpen: ((String) -> Void)?
+    var onOpen: ((String, String) -> Void)?
     /// The user asked to copy a verification code.
     ///
-    /// The first value is the phone's id for the alert, the second is the
+    /// The values are the phone id, the phone's id for the alert, and the
     /// code that was found in it.
-    var onCopyCode: ((String, String) -> Void)?
+    var onCopyCode: ((String, String, String) -> Void)?
     /// The user asked to mute the phone's ringer.
-    var onMuteRinger: (() -> Void)?
+    ///
+    /// The value is the phone that raised the call.
+    var onMuteRinger: ((String) -> Void)?
 
     init(center: UNUserNotificationCenter = .current()) {
         self.center = center
-        delegate.onReply = { [weak self] id, text in self?.onReply?(id, text) }
-        delegate.onAction = { [weak self] id, title in self?.onAction?(id, title) }
-        delegate.onDismiss = { [weak self] id in self?.onDismiss?(id) }
-        delegate.onOpen = { [weak self] id in self?.onOpen?(id) }
-        delegate.onCopyCode = { [weak self] id, code in self?.onCopyCode?(id, code) }
-        delegate.onMuteRinger = { [weak self] in self?.onMuteRinger?() }
+        delegate.onReply = { [weak self] deviceId, id, text in
+            self?.onReply?(deviceId, id, text)
+        }
+        delegate.onAction = { [weak self] deviceId, id, title in
+            self?.onAction?(deviceId, id, title)
+        }
+        delegate.onDismiss = { [weak self] deviceId, id in
+            self?.onDismiss?(deviceId, id)
+        }
+        delegate.onOpen = { [weak self] deviceId, id in
+            self?.onOpen?(deviceId, id)
+        }
+        delegate.onCopyCode = { [weak self] deviceId, id, code in
+            self?.onCopyCode?(deviceId, id, code)
+        }
+        delegate.onMuteRinger = { [weak self] deviceId in
+            self?.onMuteRinger?(deviceId)
+        }
         center.delegate = delegate
     }
 
@@ -138,9 +153,9 @@ final class NotificationPresenter {
 
     /// Shows an alert from the phone, or takes it away when the phone has
     /// dismissed it.
-    func present(_ alert: PhoneAlert, iconData: Data? = nil) async {
+    func present(_ alert: PhoneAlert, from deviceId: String, iconData: Data? = nil) async {
         guard alert.isCancelled == false else {
-            await remove(alert.id)
+            await remove(alert.id, from: deviceId)
             return
         }
         guard await currentPermission().allowsDelivery else {
@@ -148,12 +163,13 @@ final class NotificationPresenter {
             return
         }
 
-        let content = Self.content(for: alert, iconData: iconData)
-        let category = Self.category(for: alert)
+        let content = Self.content(for: alert, from: deviceId, iconData: iconData)
+        let category = Self.category(for: alert, from: deviceId)
         register(category)
         content.categoryIdentifier = category.identifier
 
-        let request = UNNotificationRequest(identifier: alert.id, content: content, trigger: nil)
+        let scopedId = DeviceScopedIdentifier(deviceId: deviceId, localId: alert.id).encoded
+        let request = UNNotificationRequest(identifier: scopedId, content: content, trigger: nil)
         do {
             try await center.add(request)
         } catch {
@@ -168,18 +184,19 @@ final class NotificationPresenter {
     ///
     /// The protocol has no way to answer or decline a call, so those actions
     /// are not offered. A ringing call can mute the phone's ringer.
-    func present(call: CallNotice, identifier: String) async {
+    func present(call: CallNotice, from deviceId: String, identifier: String) async {
         guard await currentPermission().allowsDelivery else {
             DebugLog.write("[CKonnekt] the call was kept in the app, but Notification Center is blocked")
             return
         }
-        let content = Self.content(for: call)
+        let content = Self.content(for: call, from: deviceId, identifier: identifier)
         if call.isMissed == false {
-            let category = Self.category(for: call)
+            let category = Self.category(for: call, from: deviceId, identifier: identifier)
             register(category)
             content.categoryIdentifier = category.identifier
         }
-        let request = UNNotificationRequest(identifier: identifier, content: content, trigger: nil)
+        let scopedId = DeviceScopedIdentifier(deviceId: deviceId, localId: identifier).encoded
+        let request = UNNotificationRequest(identifier: scopedId, content: content, trigger: nil)
         do {
             try await center.add(request)
         } catch {
@@ -189,8 +206,9 @@ final class NotificationPresenter {
     }
 
     /// Takes an alert away from Notification Center.
-    func remove(_ id: String) async {
-        center.removeDeliveredNotifications(withIdentifiers: [id])
+    func remove(_ id: String, from deviceId: String) async {
+        let scopedId = DeviceScopedIdentifier(deviceId: deviceId, localId: id).encoded
+        center.removeDeliveredNotifications(withIdentifiers: [scopedId])
     }
 
     /// Writes down what the system says is on screen.
@@ -206,7 +224,11 @@ final class NotificationPresenter {
     }
 
     /// The content of a notification from the phone.
-    static func content(for alert: PhoneAlert, iconData: Data? = nil) -> UNMutableNotificationContent {
+    static func content(
+        for alert: PhoneAlert,
+        from deviceId: String = "",
+        iconData: Data? = nil
+    ) -> UNMutableNotificationContent {
         let content = UNMutableNotificationContent()
         if alert.title.isEmpty {
             // An alert without a title still has to say where it came from.
@@ -221,9 +243,12 @@ final class NotificationPresenter {
         }
         // The system stamps the notification with the time it was shown.
         // The time the phone posted it is kept alongside, so the app can
-        // show the right one in its own list.
+        // show the right one in its own list. The phone and local ids make
+        // an action unambiguous when two phones use the same local id.
         var userInfo: [AnyHashable: Any] = [
             "phoneTimestamp": alert.timestamp?.timeIntervalSince1970 ?? 0,
+            "deviceId": deviceId,
+            "localId": alert.id,
         ]
         if let code = VerificationCode.find(in: alert) {
             userInfo["verificationCode"] = code
@@ -236,11 +261,19 @@ final class NotificationPresenter {
     }
 
     /// The content of a call notification.
-    static func content(for call: CallNotice) -> UNMutableNotificationContent {
+    static func content(
+        for call: CallNotice,
+        from deviceId: String = "",
+        identifier: String = ""
+    ) -> UNMutableNotificationContent {
         let content = UNMutableNotificationContent()
         content.title = call.title
         content.body = call.body
         content.sound = .default
+        content.userInfo = [
+            "deviceId": deviceId,
+            "localId": identifier,
+        ]
         return content
     }
 
@@ -253,7 +286,7 @@ final class NotificationPresenter {
     }
 
     /// The category that carries the phone's actions.
-    static func category(for alert: PhoneAlert) -> UNNotificationCategory {
+    static func category(for alert: PhoneAlert, from deviceId: String = "") -> UNNotificationCategory {
         var actions: [UNNotificationAction] = []
         if VerificationCode.find(in: alert) != nil {
             actions.append(
@@ -279,16 +312,20 @@ final class NotificationPresenter {
             )
         }
         return UNNotificationCategory(
-            identifier: Self.categoryIdentifier(for: alert.id),
+            identifier: Self.categoryIdentifier(for: alert.id, from: deviceId),
             actions: actions,
             intentIdentifiers: []
         )
     }
 
     /// The category for a ringing call.
-    static func category(for call: CallNotice) -> UNNotificationCategory {
+    static func category(
+        for call: CallNotice,
+        from deviceId: String = "",
+        identifier: String = ""
+    ) -> UNNotificationCategory {
         UNNotificationCategory(
-            identifier: "phone-call",
+            identifier: Self.callCategoryIdentifier(from: deviceId, identifier: identifier),
             actions: [
                 UNNotificationAction(
                     identifier: muteRingerActionIdentifier,
@@ -319,8 +356,13 @@ final class NotificationPresenter {
     }
 
     /// The name of the category for an alert.
-    static func categoryIdentifier(for id: String) -> String {
-        "phone-alert:" + id
+    static func categoryIdentifier(for id: String, from deviceId: String = "") -> String {
+        "phone-alert:" + DeviceScopedIdentifier(deviceId: deviceId, localId: id).encoded
+    }
+
+    /// The name of the category for a call.
+    static func callCategoryIdentifier(from deviceId: String, identifier: String) -> String {
+        "phone-call:" + DeviceScopedIdentifier(deviceId: deviceId, localId: identifier).encoded
     }
 
     /// Gives the system the categories, and lets the old ones go.
@@ -341,17 +383,17 @@ final class NotificationPresenter {
 @MainActor
 final class NotificationDelegate: NSObject, UNUserNotificationCenterDelegate {
     /// The user typed a reply.
-    var onReply: ((String, String) -> Void)?
+    var onReply: ((String, String, String) -> Void)?
     /// The user picked one of the phone's actions.
-    var onAction: ((String, String) -> Void)?
+    var onAction: ((String, String, String) -> Void)?
     /// The user took the notification away.
-    var onDismiss: ((String) -> Void)?
+    var onDismiss: ((String, String) -> Void)?
     /// The user clicked the alert itself.
-    var onOpen: ((String) -> Void)?
+    var onOpen: ((String, String) -> Void)?
     /// The user asked to copy a verification code.
-    var onCopyCode: ((String, String) -> Void)?
+    var onCopyCode: ((String, String, String) -> Void)?
     /// The user asked to mute the phone's ringer.
-    var onMuteRinger: (() -> Void)?
+    var onMuteRinger: ((String) -> Void)?
 
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter,
@@ -374,11 +416,15 @@ final class NotificationDelegate: NSObject, UNUserNotificationCenterDelegate {
         let actionIdentifier = response.actionIdentifier
         let userText = (response as? UNTextInputNotificationResponse)?.userText
         let verificationCode = response.notification.request.content.userInfo["verificationCode"] as? String
+        let userInfo = response.notification.request.content.userInfo
+        let deviceId = userInfo["deviceId"] as? String ?? ""
+        let localId = userInfo["localId"] as? String ?? identifier
         completionHandler()
 
         Task { @MainActor [weak self] in
             self?.handle(
-                identifier: identifier,
+                deviceId: deviceId,
+                identifier: localId,
                 action: actionIdentifier,
                 text: userText,
                 verificationCode: verificationCode
@@ -388,33 +434,34 @@ final class NotificationDelegate: NSObject, UNUserNotificationCenterDelegate {
 
     /// The user did something with a notification.
     private func handle(
+        deviceId: String,
         identifier: String,
         action: String,
         text: String?,
         verificationCode: String?
     ) {
         if action == NotificationPresenter.replyActionIdentifier {
-            onReply?(identifier, text ?? "")
+            onReply?(deviceId, identifier, text ?? "")
             return
         }
         if action == NotificationPresenter.copyCodeActionIdentifier {
-            onCopyCode?(identifier, verificationCode ?? "")
+            onCopyCode?(deviceId, identifier, verificationCode ?? "")
             return
         }
         if action == NotificationPresenter.muteRingerActionIdentifier {
-            onMuteRinger?()
+            onMuteRinger?(deviceId)
             return
         }
         if action == UNNotificationDismissActionIdentifier {
             // The user took the notification away, so it goes away on the
             // phone too.
-            onDismiss?(identifier)
+            onDismiss?(deviceId, identifier)
             return
         }
         if action == UNNotificationDefaultActionIdentifier {
-            onOpen?(identifier)
+            onOpen?(deviceId, identifier)
             return
         }
-        onAction?(identifier, action)
+        onAction?(deviceId, identifier, action)
     }
 }

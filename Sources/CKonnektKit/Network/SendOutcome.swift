@@ -11,6 +11,8 @@ public enum SendOutcome: String, Sendable, Equatable {
     case noPhone = "no phone"
     /// The link to the phone is not ready, so the packet was dropped.
     case linkNotReady = "the link is not ready"
+    /// The phone is not trusted by this Mac, so no app data was sent.
+    case notPaired = "the phone is not paired"
 
     /// True when the packet went out.
     public var isSent: Bool { self == .sent }
@@ -21,6 +23,7 @@ public enum SendOutcome: String, Sendable, Equatable {
         case .sent: return nil
         case .noPhone: return "There is no phone to send it to."
         case .linkNotReady: return "The phone is not connected."
+        case .notPaired: return "The phone is not paired with this Mac."
         }
     }
 }

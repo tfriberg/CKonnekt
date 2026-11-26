@@ -29,13 +29,18 @@ struct NotificationsView: View {
             }
         }
         .navigationTitle("Notifications")
+        .onAppear {
+            // Opening the mirrored notification list acknowledges the alerts
+            // that are in it.
+            model.markNotificationsRead()
+        }
         .toolbar {
             Button {
                 model.refreshNotifications()
             } label: {
                 Label("Refresh Notifications", systemImage: "arrow.clockwise")
             }
-            .disabled(model.pairedDevice?.status != .connected)
+            .disabled(model.selectedDevice?.status != .connected)
             .help("Ask the phone for the notifications it is showing now")
         }
     }
@@ -70,6 +75,11 @@ private struct AlertRow: View {
                 Text(alert.appName)
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                if alert.deviceId.isEmpty == false {
+                    Text(model.deviceName(for: alert.deviceId))
+                        .font(.caption2)
+                        .foregroundStyle(.tertiary)
+                }
                 Spacer(minLength: Space.md)
                 Text(RelativeTime.describe(alert.timestamp))
                     .font(.caption)

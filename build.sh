@@ -14,6 +14,20 @@ bundle_id=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$here/Info.p
 scratch="$HOME/Library/Developer/$name/build"
 config=release
 [[ " $* " == *" --debug "* ]] && config=debug
+# A nanosecond build number keeps two builds in the same second distinct.
+# It lives in a custom Info.plist key because CFBundleVersion has Apple's
+# short three-part format. The bundle version itself stays valid for tools
+# that parse it as a version rather than as an opaque identifier.
+zmodload zsh/datetime
+build_number=${EPOCHREALTIME/./}
+bundle_version="0.1.0"
+[[ "$build_number" == <-> ]] || { echo "build failed: invalid nanosecond build number"; exit 1; }
+[[ ${#build_number} -ge 19 ]] || { echo "build failed: build number is not nanosecond precision"; exit 1; }
+[[ "$bundle_version" =~ '^[0-9]{1,4}(\.[0-9]{1,2}){0,2}$' ]] || {
+  echo "build failed: invalid CFBundleVersion"
+  exit 1
+}
+commit=$(git -C "$here" rev-parse --short=12 HEAD 2>/dev/null || echo unknown)
 
 # Sign with your Apple Development certificate when you have one (Xcode >
 # Settings > Accounts). Otherwise sign ad hoc, which is fine for your own Mac.
@@ -39,16 +53,6 @@ if [[ -n "$stale" ]]; then
   exit 1
 fi
 
-app="$HOME/Applications/$name.app"
-mkdir -p "$HOME/Applications"
-rm -rf "$app"
-mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
-cp "$bin" "$app/Contents/MacOS/$name"
-signing=apple
-[[ "$identity" == "-" ]] && signing=adhoc
-sed -e "s/__BUILD__/$(date +%Y%m%d%H%M)/" \
-    -e "s/__SIGNING__/$signing/" \
-    "$here/Info.plist.in" > "$app/Contents/Info.plist"
 # The icon: Icon/AppIcon.icon -> Resources/Assets.car + AppIcon.icns,
 # rebuilt when it changed.
 app_icon="$here/Icon/AppIcon.icon"
@@ -56,9 +60,49 @@ menu_icon="$here/Icon/menubar_icon.svg"
 [[ -d "$app_icon" ]] || { echo "build failed: missing $app_icon"; exit 1; }
 [[ -f "$menu_icon" ]] || { echo "build failed: missing $menu_icon"; exit 1; }
 car="$here/Resources/Assets.car"
-if [[ ! -f "$car" || -n "$(find "$app_icon" -newer "$car" | head -1)" ]]; then
+if [[ ! -f "$car" || ! -f "$here/Resources/AppIcon.icns" || -n "$(find "$app_icon" -newer "$car" | head -1)" ]]; then
   "$here/tools/make_icon.sh"
 fi
+
+# The dirty marker covers every input that can change the installed app,
+# including resolved dependencies, resources, icons, and build tools. The
+# preserved screenshots and exported icon PNGs are not build inputs. Tests
+# and developer-only tools do not change the installed app either.
+build_inputs=(
+  Sources
+  Resources
+  Icon/AppIcon.icon
+  Icon/menubar_icon.svg
+  tools/make_icon.sh
+  build.sh
+  Info.plist.in
+  Package.swift
+  Package.resolved
+)
+dirty=false
+if [[ -n "$(git -C "$here" status --porcelain --untracked-files=all -- \
+    "${build_inputs[@]}" 2>/dev/null)" ]]; then
+  dirty=true
+fi
+# The build time is taken after compilation and resource generation, not
+# when the script happened to start.
+build_date=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+
+app="$HOME/Applications/$name.app"
+mkdir -p "$HOME/Applications"
+rm -rf "$app"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+cp "$bin" "$app/Contents/MacOS/$name"
+signing=apple
+[[ "$identity" == "-" ]] && signing=adhoc
+sed -e "s/__BUNDLE_VERSION__/$bundle_version/" \
+    -e "s/__BUILD_NUMBER__/$build_number/" \
+    -e "s/__COMMIT__/$commit/" \
+    -e "s/__DIRTY__/$dirty/" \
+    -e "s/__CONFIGURATION__/$config/" \
+    -e "s/__BUILD_DATE__/$build_date/" \
+    -e "s/__SIGNING__/$signing/" \
+    "$here/Info.plist.in" > "$app/Contents/Info.plist"
 cp -X "$car" "$here/Resources/AppIcon.icns" "$menu_icon" "$app/Contents/Resources/"
 xattr -cr "$app"
 if [[ "$identity" == "-" ]]; then

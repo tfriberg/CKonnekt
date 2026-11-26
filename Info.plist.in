@@ -9,7 +9,12 @@
 <key>CFBundleIconName</key><string>AppIcon</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleShortVersionString</key><string>0.1</string>
-<key>CFBundleVersion</key><string>__BUILD__</string>
+<key>CFBundleVersion</key><string>__BUNDLE_VERSION__</string>
+<key>CKonnektBuildNumber</key><string>__BUILD_NUMBER__</string>
+<key>CKonnektBuildCommit</key><string>__COMMIT__</string>
+<key>CKonnektBuildDirty</key><string>__DIRTY__</string>
+<key>CKonnektBuildConfiguration</key><string>__CONFIGURATION__</string>
+<key>CKonnektBuildDate</key><string>__BUILD_DATE__</string>
 <key>CFBundleURLTypes</key><array><dict>
 <key>CFBundleURLName</key><string>CKonnekt URL</string>
 <key>CFBundleURLSchemes</key><array><string>ckonnekt</string></array>

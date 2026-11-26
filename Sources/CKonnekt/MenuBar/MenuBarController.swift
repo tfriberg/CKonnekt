@@ -10,10 +10,23 @@ struct MenuSnapshot {
     var phoneName: String = ""
     /// The phone's state and battery in one line.
     var phoneSummary: String = ""
-    /// Whether there is a phone to talk to.
+    /// Whether a paired phone is selected as the target.
     var hasPhone: Bool = false
+    /// How many phones are paired.
+    var pairedPhoneCount: Int = 0
+    /// How many discovered phones are not paired.
+    var discoveredPhoneCount: Int = 0
+    /// Whether the selected target is connected now.
+    var isTargetConnected: Bool = false
     /// Whether the Mac clipboard has something to send.
+    var clipboardHasContent: Bool = false
+    /// Whether Send Clipboard can work right now.
     var canSendClipboard: Bool = false
+
+    /// The title that names the exact clipboard target.
+    var clipboardActionTitle: String {
+        hasPhone ? "Send Clipboard to \(phoneName)" : "Send Clipboard"
+    }
 }
 
 /// The menu bar item.
@@ -112,16 +125,33 @@ final class MenuBarController: NSObject, NSMenuDelegate {
             menu.addItem(disabledItem(snapshot.phoneName))
             menu.addItem(disabledItem(snapshot.phoneSummary))
         } else {
-            menu.addItem(disabledItem("No phone connected"))
+            menu.addItem(disabledItem("No paired phone"))
+        }
+        if snapshot.pairedPhoneCount > 1 {
+            menu.addItem(disabledItem("\(snapshot.pairedPhoneCount) paired phones"))
+        }
+        if snapshot.discoveredPhoneCount > 0 {
+            let noun = snapshot.discoveredPhoneCount == 1 ? "phone" : "phones"
+            menu.addItem(disabledItem("\(snapshot.discoveredPhoneCount) unpaired \(noun) found"))
         }
         menu.addItem(.separator())
 
-        let send = NSMenuItem(title: "Send Clipboard to Phone", action: #selector(sendClipboard), keyEquivalent: "")
+        let send = NSMenuItem(
+            title: snapshot.clipboardActionTitle,
+            action: #selector(sendClipboard),
+            keyEquivalent: ""
+        )
         send.target = self
         send.isEnabled = snapshot.canSendClipboard
-        send.toolTip = snapshot.canSendClipboard
-            ? "Send what is on the Mac clipboard, so you can paste it on your phone"
-            : "The clipboard is empty"
+        if snapshot.canSendClipboard {
+            send.toolTip = "Send what is on the Mac clipboard to \(snapshot.phoneName), so you can paste it there"
+        } else if snapshot.hasPhone == false {
+            send.toolTip = "No paired phone is selected"
+        } else if snapshot.isTargetConnected == false {
+            send.toolTip = "The selected phone is not connected"
+        } else {
+            send.toolTip = "The clipboard is empty"
+        }
         menu.addItem(send)
 
         menu.addItem(.separator())

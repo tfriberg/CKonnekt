@@ -11,15 +11,25 @@ import SwiftUI
 struct MessagesView: View {
     @Environment(AppModel.self) private var model
     @Query(sort: \MessageThread.lastMessageDate, order: .reverse) private var threads: [MessageThread]
-    @State private var selectedThreadId: String?
+    @State private var selectedThreadUid: UUID?
 
     var body: some View {
         @Bindable var model = model
-        return HSplitView {
-            threadList
-                .frame(minWidth: 240, idealWidth: 288, maxWidth: 400)
-            conversation
-                .frame(minWidth: 360, maxWidth: .infinity)
+        return GeometryReader { proxy in
+            if proxy.size.width >= 720 {
+                wideLayout
+            } else {
+                // At the smallest window the two columns do not fit side by
+                // side. The list then sits above the conversation, so the
+                // sidebar keeps its width and nothing is cut off.
+                VStack(spacing: 0) {
+                    threadList
+                        .frame(height: 180)
+                    Divider()
+                    conversation
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            }
         }
         .gridArea("page")
         .navigationTitle("Messages")
@@ -32,17 +42,29 @@ struct MessagesView: View {
             .help("Start a new conversation")
         }
         .task {
+            // Opening the message list acknowledges every unread message.
+            model.markAllMessagesRead()
             model.requestConversations()
             selectFirstThreadIfNeeded()
         }
-        .onChange(of: threads.map(\.threadId)) { _, ids in
-            if let selectedThreadId, ids.contains(selectedThreadId) { return }
-            if let openThreadId = model.openThreadId, ids.contains(openThreadId) {
-                self.selectedThreadId = openThreadId
+        .onChange(of: threads.map(\.uid)) { _, ids in
+            if let selectedThreadUid, ids.contains(selectedThreadUid) { return }
+            if let openThreadUid = model.openThreadUid, ids.contains(openThreadUid) {
+                self.selectedThreadUid = openThreadUid
             } else {
-                self.selectedThreadId = ids.first
+                self.selectedThreadUid = ids.first
             }
             openSelection()
+        }
+    }
+
+    /// The two columns side by side.
+    private var wideLayout: some View {
+        HSplitView {
+            threadList
+                .frame(minWidth: 200, idealWidth: 288, maxWidth: 400)
+            conversation
+                .frame(minWidth: 300, maxWidth: .infinity)
         }
     }
 
@@ -56,20 +78,20 @@ struct MessagesView: View {
                     Text("Messages will appear here when received")
                 }
             } else {
-                List(threads, selection: $selectedThreadId) { thread in
+                List(threads, selection: $selectedThreadUid) { thread in
                     ThreadRow(thread: thread)
-                        .tag(thread.threadId)
+                        .tag(thread.uid)
                 }
                 .listStyle(.sidebar)
             }
         }
-        .onChange(of: selectedThreadId) { _, _ in openSelection() }
+        .onChange(of: selectedThreadUid) { _, _ in openSelection() }
     }
 
     /// The conversation the user has open.
     @ViewBuilder
     private var conversation: some View {
-        if let thread = threads.first(where: { $0.threadId == selectedThreadId }) {
+        if let thread = threads.first(where: { $0.uid == selectedThreadUid }) {
             ConversationView(thread: thread)
         } else {
             ContentUnavailableView {
@@ -81,12 +103,12 @@ struct MessagesView: View {
     }
 
     private func selectFirstThreadIfNeeded() {
-        guard selectedThreadId == nil else { return }
-        if let openThreadId = model.openThreadId,
-           threads.contains(where: { $0.threadId == openThreadId }) {
-            selectedThreadId = openThreadId
+        guard selectedThreadUid == nil else { return }
+        if let openThreadUid = model.openThreadUid,
+           threads.contains(where: { $0.uid == openThreadUid }) {
+            selectedThreadUid = openThreadUid
         } else {
-            selectedThreadId = threads.first?.threadId
+            selectedThreadUid = threads.first?.uid
         }
         openSelection()
     }
@@ -94,7 +116,7 @@ struct MessagesView: View {
     /// Tells the app which thread is open, so a new message there is not
     /// counted as unread.
     private func openSelection() {
-        guard let thread = threads.first(where: { $0.threadId == selectedThreadId }) else { return }
+        guard let thread = threads.first(where: { $0.uid == selectedThreadUid }) else { return }
         model.openConversation(thread)
     }
 }
@@ -102,6 +124,7 @@ struct MessagesView: View {
 /// One conversation in the list: who it is with, the newest text, and how
 /// long ago it came.
 private struct ThreadRow: View {
+    @Environment(AppModel.self) private var model
     let thread: MessageThread
 
     var body: some View {
@@ -121,10 +144,18 @@ private struct ThreadRow: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
-                Text(thread.snippet)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                HStack(spacing: Space.xs) {
+                    Text(thread.snippet)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                    if thread.deviceId.isEmpty == false {
+                        Text("· \(model.deviceName(for: thread.deviceId))")
+                            .font(.caption2)
+                            .foregroundStyle(.tertiary)
+                            .lineLimit(1)
+                    }
+                }
             }
         }
         .padding(.vertical, Space.xs)
@@ -135,6 +166,9 @@ private struct ThreadRow: View {
     /// What VoiceOver reads: the name, the newest text, and unread state.
     private var accessibilityLabel: String {
         var parts = [thread.title]
+        if thread.deviceId.isEmpty == false {
+            parts.append("From \(model.deviceName(for: thread.deviceId))")
+        }
         if thread.unreadCount > 0 {
             parts.append(thread.unreadCount == 1 ? "1 unread message" : "\(thread.unreadCount) unread messages")
         }
@@ -148,6 +182,7 @@ private struct ConversationView: View {
     @Environment(AppModel.self) private var model
     let thread: MessageThread
     @State private var draft = ""
+    @FocusState private var draftIsFocused: Bool
 
     var body: some View {
         VStack(spacing: 0) {
@@ -168,6 +203,11 @@ private struct ConversationView: View {
                     Text(thread.address)
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                }
+                if thread.deviceId.isEmpty == false {
+                    Text("From \(model.deviceName(for: thread.deviceId))")
+                        .font(.caption2)
+                        .foregroundStyle(.tertiary)
                 }
             }
             Spacer(minLength: Space.sm)
@@ -207,6 +247,7 @@ private struct ConversationView: View {
             TextField("Message", text: $draft, axis: .vertical)
                 .textFieldStyle(.plain)
                 .lineLimit(1...6)
+                .focused($draftIsFocused)
                 .onKeyPress(keys: [.return], phases: .down) { press in
                     // Shift-Return starts a new line; Return and Command-Return
                     // send, the way Messages does.
@@ -217,6 +258,7 @@ private struct ConversationView: View {
                     send()
                     return .handled
                 }
+            EmojiPickerButton { draftIsFocused = true }
             Button("Send") { send() }
                 .keyboardShortcut(.return, modifiers: .command)
                 .disabled(SmsCompose.canSend(draft) == false)
@@ -297,7 +339,7 @@ private struct MessageBubble: View {
                     .accessibilityElement(children: .combine)
                     .accessibilityLabel(accessibilityLabel)
                 }
-                if showsTime || message.deliveryState == "sending" || message.deliveryState == "failed" {
+                if showsTime || message.isOutgoing {
                     caption
                 }
             }
@@ -327,24 +369,76 @@ private struct MessageBubble: View {
         return parts.isEmpty ? "Message" : parts.joined(separator: ", ")
     }
 
-    /// The line under a bubble: when it was sent, or that it is still going.
+    /// The line under a bubble: what the Mac knows, and what can be done.
     @ViewBuilder
     private var caption: some View {
-        if message.deliveryState == "sending" {
-            Text("Sending…")
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-        } else if message.deliveryState == "failed" {
-            // The phone never says that a text did not go out, so the app
-            // calls it failed when the echo does not come. It can be sent
-            // again from here.
-            HStack(spacing: Space.xs) {
-                Label("Not sent", systemImage: "exclamationmark.triangle")
-                Button("Try again") { model.retry(message) }
-                    .buttonStyle(.link)
+        if let status = SmsDelivery.status(
+            for: message.deliveryState,
+            isOutgoing: message.isOutgoing
+        ) {
+            switch status {
+            case .queued:
+                Text("Queued…")
                     .font(.caption2)
+                    .foregroundStyle(.secondary)
+            case .sending:
+                Label(SmsDelivery.title(for: status.rawValue), systemImage: "clock")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            case .androidSending:
+                VStack(alignment: .trailing, spacing: Space.xs) {
+                    Label(SmsDelivery.title(for: status.rawValue), systemImage: "arrow.triangle.2.circlepath")
+                        .font(.caption2)
+                        .foregroundStyle(.orange)
+                    Text(SmsDelivery.androidSendingReason)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.trailing)
+                    Button(SmsDelivery.resendTitle(for: status.rawValue)) { model.retry(message) }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                        .help("Send this text again. Android is still sending it, so the phone can receive it twice.")
+                }
+            case .sent:
+                Label(SmsDelivery.title(for: status.rawValue), systemImage: "checkmark.circle")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .help("Android reported its local SMS record as sent. This is not recipient delivery confirmation.")
+            case .draft:
+                Label(SmsDelivery.title(for: status.rawValue), systemImage: "doc.text")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            case .failed, .androidFailed:
+                VStack(alignment: .trailing, spacing: Space.xs) {
+                    Label(SmsDelivery.title(for: status.rawValue), systemImage: "exclamationmark.triangle.fill")
+                        .font(.caption2)
+                        .foregroundStyle(.red)
+                    if message.deliveryError.isEmpty == false {
+                        Text(message.deliveryError)
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.trailing)
+                    }
+                    Button(SmsDelivery.resendTitle(for: status.rawValue)) { model.retry(message) }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                        .help("Send this text again from this bubble")
+                }
+            case .unconfirmed:
+                VStack(alignment: .trailing, spacing: Space.xs) {
+                    Label(SmsDelivery.title(for: status.rawValue), systemImage: "exclamationmark.triangle.fill")
+                        .font(.caption2)
+                        .foregroundStyle(.orange)
+                    Text(SmsDelivery.unconfirmedReason)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.trailing)
+                    Button(SmsDelivery.resendTitle(for: status.rawValue)) { model.retry(message) }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                        .help("Send this text again. It may still send, so the phone can receive it twice.")
+                }
             }
-            .foregroundStyle(.secondary)
         } else if showsTime {
             Text(message.date.formatted(date: .omitted, time: .shortened))
                 .font(.caption2)
@@ -382,6 +476,10 @@ private struct MessageAttachmentView: View {
     let attachment: MessageAttachment
     let onOpen: (NSImage) -> Void
 
+    /// The largest a picture is shown at in a conversation.
+    private let maxWidth: CGFloat = 260
+    private let maxHeight: CGFloat = 320
+
     var body: some View {
         if attachment.isImage,
            let data = attachment.displayData,
@@ -392,7 +490,9 @@ private struct MessageAttachmentView: View {
                 Image(nsImage: image)
                     .resizable()
                     .scaledToFit()
-                    .frame(maxWidth: 260, maxHeight: 320)
+                    // The size is worked out here, so a big picture does not
+                    // make the whole conversation column too wide to read.
+                    .frame(width: displaySize(for: image).width, height: displaySize(for: image).height)
                     .clipShape(RoundedRectangle(cornerRadius: 8))
             }
             .buttonStyle(.plain)
@@ -406,6 +506,16 @@ private struct MessageAttachmentView: View {
             .font(.subheadline)
             .lineLimit(1)
         }
+    }
+
+    /// The size the picture is shown at, with its shape kept.
+    private func displaySize(for image: NSImage) -> CGSize {
+        let size = image.size
+        guard size.width > 0, size.height > 0 else {
+            return CGSize(width: maxWidth, height: maxHeight)
+        }
+        let scale = min(maxWidth / size.width, maxHeight / size.height, 1)
+        return CGSize(width: size.width * scale, height: size.height * scale)
     }
 }
 
@@ -450,6 +560,10 @@ private struct MessageImageSheet: View {
 struct ComposeSheet: View {
     /// The app's model, for the contacts and the conversations.
     let model: AppModel
+    /// The phone captured when the sheet opened.
+    let deviceId: String?
+    /// The name of that phone, shown above the fields.
+    let deviceName: String
     /// What the recipient field starts with.
     ///
     /// The snapshot mode puts a name in here, so the sheet can be seen with
@@ -491,8 +605,17 @@ struct ComposeSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.lg) {
-            Text("New Message")
-                .font(.title3.weight(.semibold))
+            HStack(alignment: .firstTextBaseline) {
+                Text("New Message")
+                    .font(.title3.weight(.semibold))
+                Spacer()
+                Label(
+                    deviceId?.isEmpty == false ? "From: \(deviceName)" : "No phone selected",
+                    systemImage: "iphone.gen3"
+                )
+                .font(.caption)
+                .foregroundStyle(deviceId?.isEmpty == false ? .secondary : Color.red)
+            }
             recipient
             recipientList
             message
@@ -508,7 +631,7 @@ struct ComposeSheet: View {
                 // A contact was picked on another page. The person is known,
                 // so the message field can take the cursor at once.
                 pickedNumber = preset
-                pickedName = model.nameOfContact(with: preset)
+                pickedName = model.nameOfContact(with: preset, deviceId: deviceId)
                 focus = .text
             } else {
                 focus = .address
@@ -554,7 +677,7 @@ struct ComposeSheet: View {
         if pickedName.isEmpty == false { return pickedName }
         let number = resolvedAddress
         guard number.isEmpty == false else { return "" }
-        return model.nameOfContact(with: number)
+        return model.nameOfContact(with: number, deviceId: deviceId)
     }
 
     /// The people who can be texted.
@@ -568,9 +691,13 @@ struct ComposeSheet: View {
         guard pickedName.isEmpty else { return [] }
         let query = address.trimmingCharacters(in: .whitespacesAndNewlines)
         if query.isEmpty {
-            return model.recentRecipients(limit: Self.recentCount)
+            return model.recentRecipients(limit: Self.recentCount, deviceId: deviceId)
         }
-        return model.contactRecipients(for: query, limit: Self.matchCount)
+        return model.contactRecipients(
+            for: query,
+            limit: Self.matchCount,
+            deviceId: deviceId
+        )
     }
 
     /// The list of people under the recipient field.
@@ -628,20 +755,23 @@ struct ComposeSheet: View {
             Text("Message")
                 .font(.caption)
                 .foregroundStyle(.secondary)
-            TextField("Message", text: $text, axis: .vertical)
-                .lineLimit(Self.messageLines)
-                .frame(height: Self.messageHeight)
-                .focused($focus, equals: .text)
-                .onKeyPress(.return, phases: .down) { press in
-                    // Shift-Return starts a new line; Return sends, the way
-                    // the conversation does it.
-                    if press.modifiers.contains(.shift) {
-                        text += "\n"
+            HStack(alignment: .bottom, spacing: Space.sm) {
+                TextField("Message", text: $text, axis: .vertical)
+                    .lineLimit(Self.messageLines)
+                    .frame(height: Self.messageHeight)
+                    .focused($focus, equals: .text)
+                    .onKeyPress(.return, phases: .down) { press in
+                        // Shift-Return starts a new line; Return sends, the way
+                        // the conversation does it.
+                        if press.modifiers.contains(.shift) {
+                            text += "\n"
+                            return .handled
+                        }
+                        send()
                         return .handled
                     }
-                    send()
-                    return .handled
-                }
+                EmojiPickerButton { focus = .text }
+            }
         }
     }
 
@@ -721,11 +851,13 @@ struct ComposeSheet: View {
         let typed = address.trimmingCharacters(in: .whitespacesAndNewlines)
         guard typed.isEmpty == false else { return "" }
         if PhoneNumber.digits(typed).isEmpty == false { return typed }
-        return model.contactNumber(named: typed)
+        return model.contactNumber(named: typed, deviceId: deviceId)
     }
 
     private var canSend: Bool {
-        SmsCompose.canSend(text) && resolvedAddress.isEmpty == false
+        deviceId?.isEmpty == false
+            && SmsCompose.canSend(text)
+            && resolvedAddress.isEmpty == false
     }
 }
 

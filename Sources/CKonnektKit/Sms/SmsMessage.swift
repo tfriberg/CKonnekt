@@ -170,14 +170,15 @@ public struct SmsMessage: Sendable, Equatable {
 
     /// What the phone says about the text getting out.
     ///
-    /// The Android type says it: 2 sent, 4 on its way out, 5 failed, 6
-    /// queued. A text that came in has no state.
+    /// The Android type says it: 2 sent, 3 draft, 4 on its way out, 5
+    /// failed, 6 queued. A text that came in has no state.
     private static func deliveryState(_ fields: [String: JSONValue]) -> String? {
         guard let type = field(fields["type"]).flatMap(Int.init) else { return nil }
         switch type {
         case 2: return SmsDelivery.sent.rawValue
-        case 4, 6: return SmsDelivery.sending.rawValue
-        case 5: return SmsDelivery.failed.rawValue
+        case 3: return SmsDelivery.draft.rawValue
+        case 4, 6: return SmsDelivery.androidSending.rawValue
+        case 5: return SmsDelivery.androidFailed.rawValue
         default: return nil
         }
     }

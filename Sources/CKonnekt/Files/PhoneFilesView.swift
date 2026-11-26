@@ -9,14 +9,27 @@ struct PhoneFilesView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        HSplitView {
-            places
-                .frame(minWidth: 180, idealWidth: 220, maxWidth: 300)
-            contents
-                .frame(minWidth: 360, maxWidth: .infinity)
+        GeometryReader { proxy in
+            if proxy.size.width >= 680 {
+                wideLayout
+            } else {
+                // At the smallest window the two columns do not fit side by
+                // side. The places then sit above the files, so the sidebar
+                // keeps its width and nothing is cut off.
+                VStack(spacing: 0) {
+                    places
+                        .frame(height: 160)
+                    Divider()
+                    contents
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            }
         }
         .gridArea("page")
         .navigationTitle("Phone Files")
+        .navigationSubtitle(
+            model.selectedDevice.map { model.deviceDisplayName(for: $0.id) } ?? "No phone selected"
+        )
         .toolbar {
             Button {
                 model.goUpOneFolder()
@@ -30,6 +43,16 @@ struct PhoneFilesView: View {
             // The phone is asked for its files, so the browser has
             // something to show.
             model.requestPhoneFiles()
+        }
+    }
+
+    /// The two columns side by side.
+    private var wideLayout: some View {
+        HSplitView {
+            places
+                .frame(minWidth: 160, idealWidth: 220, maxWidth: 300)
+            contents
+                .frame(minWidth: 300, maxWidth: .infinity)
         }
     }
 

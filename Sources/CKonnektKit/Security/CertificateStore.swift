@@ -52,6 +52,12 @@ public final class CertificateStore: @unchecked Sendable {
     private static let identityFile = "identity.json"
     /// The name of the folder that holds the pinned certificates.
     private static let peersFolder = "peers"
+    /// The name of the folder that records revoked peers.
+    ///
+    /// The marker is a second line of defence when the certificate file
+    /// itself cannot be removed. A revoked peer stays untrusted after a
+    /// restart until a new pairing is approved.
+    private static let revokedFolder = "revoked"
 
     private let lock = NSLock()
     private var cachedHostIdentity: HostIdentity?
@@ -91,6 +97,9 @@ public final class CertificateStore: @unchecked Sendable {
     public func pinnedCertificate(for deviceId: String) -> Data? {
         lock.lock()
         defer { lock.unlock() }
+        // A revocation marker wins over an old certificate file. It keeps a
+        // phone untrusted even when the file could not be deleted.
+        if hasRevocationMarker(for: deviceId) { return nil }
         if let cached = cachedPeerCertificates[deviceId] { return cached }
         guard let loaded = loadPinnedCertificate(deviceId: deviceId) else { return nil }
         // Keep it, so the file is only read once per device.
@@ -101,27 +110,71 @@ public final class CertificateStore: @unchecked Sendable {
     /// Remembers the certificate a peer presented.
     ///
     /// A second certificate for a known device is refused. That is the check
-    /// that stops a different device from taking over a paired id.
+    /// that stops a different device from taking over a paired id. A new
+    /// approved pairing also clears an earlier revocation marker.
     public func pin(_ certificate: Data, for deviceId: String) throws {
         lock.lock()
         defer { lock.unlock() }
 
-        if let existing = cachedPeerCertificates[deviceId] ?? loadPinnedCertificate(deviceId: deviceId),
+        let wasRevoked = hasRevocationMarker(for: deviceId)
+        if wasRevoked {
+            // The old certificate belongs to the relationship that ended. It
+            // must not block the newly approved pairing.
+            try? FileManager.default.removeItem(at: peerFile(deviceId))
+        } else if let existing = cachedPeerCertificates[deviceId]
+            ?? loadPinnedCertificate(deviceId: deviceId),
            existing != certificate
         {
             throw CertificateError.certificateChanged(deviceId: deviceId)
         }
 
-        cachedPeerCertificates[deviceId] = certificate
         try savePinnedCertificate(certificate, deviceId: deviceId)
+        if wasRevoked {
+            do {
+                try FileManager.default.removeItem(at: revocationFile(deviceId))
+            } catch {
+                // Keep the phone revoked if the marker cannot be cleared. A
+                // certificate without a live revocation marker is not trusted.
+                cachedPeerCertificates[deviceId] = nil
+                try? FileManager.default.removeItem(at: peerFile(deviceId))
+                throw CertificateError.storageFailure(
+                    "The new trust could not be activated: \(error.localizedDescription)"
+                )
+            }
+        }
+        cachedPeerCertificates[deviceId] = certificate
     }
 
     /// Forgets a peer's certificate.
-    public func removePinnedCertificate(for deviceId: String) {
+    ///
+    /// The certificate is removed and a revocation marker is written. The
+    /// marker matters when the certificate file cannot be deleted: the peer
+    /// still stays untrusted after the app restarts.
+    ///
+    /// - Returns: Whether the peer is now durably untrusted.
+    @discardableResult
+    public func removePinnedCertificate(for deviceId: String) -> Bool {
         lock.lock()
         defer { lock.unlock() }
         cachedPeerCertificates[deviceId] = nil
-        try? FileManager.default.removeItem(at: peerFile(deviceId))
+
+        let markerSaved: Bool
+        do {
+            try write(Data(), to: revocationFile(deviceId))
+            markerSaved = true
+        } catch {
+            markerSaved = false
+        }
+
+        let certificate = peerFile(deviceId)
+        let certificateRemoved: Bool
+        do {
+            try FileManager.default.removeItem(at: certificate)
+            certificateRemoved = true
+        } catch {
+            certificateRemoved = FileManager.default.fileExists(atPath: certificate.path) == false
+        }
+        return markerSaved || certificateRemoved
     }
 
     // MARK: - Building the host identity
@@ -164,6 +217,18 @@ public final class CertificateStore: @unchecked Sendable {
         directory
             .appending(path: Self.peersFolder, directoryHint: .isDirectory)
             .appending(path: "\(deviceId).der")
+    }
+
+    /// The file that records that one peer is no longer trusted.
+    private func revocationFile(_ deviceId: String) -> URL {
+        directory
+            .appending(path: Self.revokedFolder, directoryHint: .isDirectory)
+            .appending(path: "\(deviceId).revoked")
+    }
+
+    /// True when this peer has a persisted revocation marker.
+    private func hasRevocationMarker(for deviceId: String) -> Bool {
+        FileManager.default.fileExists(atPath: revocationFile(deviceId).path)
     }
 
     private func loadHostIdentity() -> HostIdentity? {

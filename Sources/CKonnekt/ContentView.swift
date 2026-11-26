@@ -5,6 +5,9 @@ struct ContentView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openSettings) private var openSettings
     @Environment(\.openWindow) private var openWindow
+    @Query private var messageThreads: [MessageThread]
+    @Query private var calls: [CallRecord]
+    @Query private var notifications: [PhoneNotification]
 
     var body: some View {
         @Bindable var model = model
@@ -20,6 +23,8 @@ struct ContentView: View {
         .sheet(isPresented: $model.isComposePresented) {
             ComposeSheet(
                 model: model,
+                deviceId: model.composeDeviceId,
+                deviceName: model.composeDeviceId.map(model.deviceName(for:)) ?? "No phone",
                 preset: model.composePreset,
                 textPreset: model.composeTextPreset
             ) { address, text in
@@ -54,10 +59,26 @@ struct ContentView: View {
         @Bindable var model = model
         return List(SidebarItem.allCases, selection: $model.sidebar) { page in
             Label(page.title, systemImage: page.symbol)
-                .badge(page == .messages ? model.unreadTotal : 0)
+                .badge(unreadCount(for: page))
                 .tag(page)
         }
-        .navigationSplitViewColumnWidth(min: 180, ideal: 212)
+        // The sidebar keeps a usable width at the smallest window the app
+        // allows. The pages inside it give up their own space first.
+        .navigationSplitViewColumnWidth(min: 200, ideal: 212)
+    }
+
+    /// The unread count shown beside a sidebar page.
+    private func unreadCount(for page: SidebarItem) -> Int {
+        switch page {
+        case .messages:
+            return messageThreads.reduce(0) { $0 + $1.unreadCount }
+        case .calls:
+            return calls.count { $0.isRead == false }
+        case .notifications:
+            return notifications.count { $0.isRead == false }
+        case .dashboard, .clipboard, .files, .phoneFiles, .contacts:
+            return 0
+        }
     }
 
     /// The page the sidebar has on it.

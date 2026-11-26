@@ -62,7 +62,7 @@ struct PairingTests {
         var pairing = Pairing()
         let now = Date(timeIntervalSince1970: 1_700_000_000)
 
-        #expect(pairing.receive(Pairing.request(now: now), now: now) == .needsApproval)
+        #expect(pairing.receive(Pairing.request(now: now), now: now) == .needsApproval(replacesExistingTrust: false))
         #expect(pairing.state == .requestedByPeer)
     }
 
@@ -130,10 +130,41 @@ struct PairingTests {
         var pairing = Pairing()
         _ = pairing.startRequesting()
         _ = pairing.receive(Pairing.accept())
+        pairing.markTrusted()
         #expect(pairing.state == .paired)
 
         #expect(pairing.receive(Pairing.reject()) == .unpaired)
         #expect(pairing.state == .notPaired)
+    }
+
+    /// A trusted phone can take back its trust after the Mac restarts.
+    ///
+    /// The pinned certificate is the persisted trust. The in-memory pairing
+    /// negotiation starts empty after a restart, but an unpair packet still
+    /// has to be recognized.
+    @Test("A restored trusted phone can unpair the Mac")
+    func restoredTrustHandlesUnpair() {
+        var pairing = Pairing(isTrusted: true)
+        #expect(pairing.state == .paired)
+        #expect(pairing.isTrusted)
+
+        #expect(pairing.receive(Pairing.reject()) == .unpaired)
+        #expect(pairing.state == .notPaired)
+        #expect(pairing.isTrusted == false)
+    }
+
+    /// A trusted phone that asks to pair again ends the old trust at once.
+    @Test("A trusted phone asks to pair again")
+    func trustedPhoneStartsANewPairing() {
+        var pairing = Pairing(isTrusted: true)
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
+
+        #expect(
+            pairing.receive(Pairing.request(now: now), now: now)
+                == .needsApproval(replacesExistingTrust: true)
+        )
+        #expect(pairing.state == .requestedByPeer)
+        #expect(pairing.isTrusted == false)
     }
 
     /// A request that is never answered gives up.
@@ -141,7 +172,7 @@ struct PairingTests {
     func timesOut() {
         var pairing = Pairing()
         _ = pairing.startRequesting()
-        _ = pairing.timeOut()
+        pairing.timeOut()
         #expect(pairing.state == .notPaired)
     }
 }

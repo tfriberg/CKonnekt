@@ -2,49 +2,172 @@ import Foundation
 
 /// What a text bubble says about the text getting there.
 ///
-/// The phone never says that a text did not go out. KDE Connect Android has
-/// a "notify the other end" note in its send path, and the only sign of a
-/// sent text is the echo of the phone's own records. A text that waits for
-/// that echo forever would look like it was still going out, so a text that
-/// has waited long enough is called failed, and the user can send it again.
+/// KDE Connect has no separate delivery acknowledgement for SMS. The only
+/// evidence from stock Android is the echo of its own message database:
+/// Android type 2 means Android's local SMS provider marked the row sent,
+/// types 4 and 6 mean that Android is still working on it, and type 5 means
+/// that Android failed it.
+///
+/// These states therefore keep three different facts apart:
+///
+/// - `queued`: the Mac made the bubble but has not put it on the wire yet.
+/// - `sending`: the packet left the Mac, but Android has not reported a
+///   matching provider status.
+/// - `androidSending`: Android reported that its local SMS provider still has
+///   the text in progress.
+/// - `sent`: Android reported its local provider record as sent. This is not
+///   a carrier-level recipient-delivery receipt.
+/// - `failed`: the packet never left the Mac.
+/// - `androidFailed`: Android reported that its local SMS provider failed the
+///   text.
+/// - `unconfirmed`: the packet left the Mac, but Android did not report a
+///   matching status in time. The text may still send, so sending it again
+///   can deliver it twice.
+/// - `draft`: Android still has the text as a draft. It is not a sent copy.
 public enum SmsDelivery: String, Sendable {
-    /// On its way to the phone.
+    /// The bubble is waiting for the transport to accept the packet.
+    case queued = "queued"
+
+    /// The packet left the Mac; Android has not reported a matching status.
     case sending = "sending"
-    /// The phone has the text.
+
+    /// Android reported that its local SMS provider is still sending.
+    case androidSending = "androidSending"
+
+    /// Android reported its local SMS-provider record as sent.
     case sent = "sent"
-    /// The text never reached the phone.
+
+    /// Android still has the text as a draft.
+    case draft = "draft"
+
+    /// The packet did not leave the Mac.
     case failed = "failed"
 
-    /// How long a text may wait for the phone before it is called failed.
+    /// Android reported that its local SMS provider failed the text.
+    case androidFailed = "androidFailed"
+
+    /// The packet left the Mac, but Android has not reported a matching
+    /// provider status in time.
+    case unconfirmed = "unconfirmed"
+
+    /// How long a text may wait for Android before it is called unconfirmed.
     ///
-    /// The phone answers with the echo of its own records within a second or
-    /// two when the text went out. Half a minute is long enough for a phone
-    /// on a slow line, and short enough that a text that is never echoed does
-    /// not look like it is still on its way.
+    /// The timeout does not prove that the text failed. It only means there is
+    /// no Android confirmation yet, so the wording must not claim that the
+    /// text was not sent.
     public static let timeout: TimeInterval = 30
 
-    /// The state a text should show now.
+    /// The reason shown when Android did not report a status in time.
+    ///
+    /// The request left the Mac, so this is not a claim that the text failed.
+    /// Android may still send it, and sending it again can therefore deliver
+    /// it twice.
+    public static let unconfirmedReason =
+        "Android status is unavailable for this text. It may still send; sending again can deliver it twice."
+
+    /// The reason shown while Android reports that the text is still sending.
+    ///
+    /// The provider still owns the message, so sending it again can create a
+    /// duplicate. The warning says that without implying that the user must
+    /// act on the phone.
+    public static let androidSendingReason =
+        "Android reports that this text is still sending. Sending it again can deliver it twice."
+
+    /// The reason shown when a provider record cannot be assigned to one attempt.
+    ///
+    /// The stock protocol does not put a request id in the SMS request or in
+    /// Android's echo. When an earlier attempt timed out before its provider
+    /// id was known, a matching record may belong to either attempt.
+    public static let unattributedProviderReason =
+        "Android sent a matching record, but CKonnekt cannot tell whether it belongs to the earlier or repeated attempt."
+
+    /// The reason shown when the app closed before a queued text went out.
+    public static let queuedInterruptedReason =
+        "The app closed before this text was put on the wire."
+
+    /// The title shown for a delivery state.
+    ///
+    /// The titles keep the transport fact and Android's provider status
+    /// separate. In particular, `sent` means Android reported its local SMS
+    /// record as sent; it is not a carrier-level recipient receipt.
+    public static func title(for state: String) -> String {
+        guard let current = SmsDelivery(rawValue: state) else { return state }
+        switch current {
+        case .queued: return "Queued"
+        case .sending: return "Sent from Mac"
+        case .androidSending: return "Android is sending"
+        case .sent: return "Android reported sent"
+        case .draft: return "Draft on the phone"
+        case .failed: return "Not sent"
+        case .androidFailed: return "Android reported failure"
+        case .unconfirmed: return "Android status unavailable"
+        }
+    }
+
+    /// The action shown when a text can be put on the wire again.
+    ///
+    /// **Send again** is reserved for states where the first copy may still
+    /// deliver. A known transport or Android failure cannot duplicate a text,
+    /// so it uses **Try again** instead.
+    public static func resendTitle(for state: String) -> String {
+        switch SmsDelivery(rawValue: state) {
+        case .androidSending, .unconfirmed:
+            return "Send again"
+        case .failed, .androidFailed:
+            return "Try again"
+        default:
+            return "Send again"
+        }
+    }
+
+    /// The state a text should show after a restart or a timeout.
     ///
     /// - Parameters:
     ///   - now: the state the text has now
     ///   - waited: how long the text has been on its way, in seconds
-    ///   - confirmed: the phone has the text
     /// - Returns: the state to show
-    public static func state(now: String, waited: TimeInterval, confirmed: Bool) -> String {
+    public static func state(now: String, waited: TimeInterval) -> String {
         guard let current = SmsDelivery(rawValue: now) else { return now }
         switch current {
-        case .sent, .failed:
+        case .sent, .failed, .androidFailed, .unconfirmed, .draft, .androidSending:
             // A state that is settled stays settled.
             return current.rawValue
+        case .queued:
+            // A queued text was never handed to the transport. If the app
+            // comes back and still finds it queued, it is safe to call failed.
+            return SmsDelivery.failed.rawValue
         case .sending:
-            if confirmed { return SmsDelivery.sent.rawValue }
-            if waited >= timeout { return SmsDelivery.failed.rawValue }
+            if waited >= timeout { return SmsDelivery.unconfirmed.rawValue }
             return current.rawValue
         }
     }
 
-    /// True when the text is still waiting for the phone.
+    /// True when the text is still waiting for Android.
     public static func isWaiting(_ state: String) -> Bool {
         state == SmsDelivery.sending.rawValue
+    }
+
+    /// True when the user may send the text again from its bubble.
+    public static func isRetryable(_ state: String) -> Bool {
+        state == SmsDelivery.failed.rawValue
+            || state == SmsDelivery.androidFailed.rawValue
+            || state == SmsDelivery.androidSending.rawValue
+            || state == SmsDelivery.unconfirmed.rawValue
+    }
+
+    /// True only when Android reported its local provider record as sent.
+    public static func isAndroidReportedSent(_ state: String) -> Bool {
+        state == SmsDelivery.sent.rawValue
+    }
+
+    /// The delivery status the user may see for a message.
+    ///
+    /// Delivery describes a text sent from the Mac. A message that came in
+    /// has no outgoing delivery to report, even when an older store gave it
+    /// the value `sent`. Keeping that rule here prevents a received bubble
+    /// from claiming that Android confirmed it.
+    public static func status(for state: String, isOutgoing: Bool) -> SmsDelivery? {
+        guard isOutgoing else { return nil }
+        return SmsDelivery(rawValue: state)
     }
 }

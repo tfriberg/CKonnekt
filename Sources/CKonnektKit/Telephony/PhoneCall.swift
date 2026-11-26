@@ -4,6 +4,10 @@ import Foundation
 ///
 /// The protocol can tell the Mac that a call is ringing or was missed. It has
 /// no way to answer or decline, so the Mac only ever shows an alert.
+///
+/// TODO: Identify the originating app, including Signal, only when the stock
+/// protocol provides a stable originating-app id or call id. The current
+/// telephony packet has neither, so a timed notification match is not proof.
 public struct PhoneCall: Sendable, Equatable {
     /// What the phone says is happening.
     public enum Event: String, Sendable {

@@ -13,6 +13,6 @@ shots=/tmp/CKonnekt-shots
 # A crashed run leaves saved window state, and the next launch would wait on a "reopen windows?" alert.
 rm -rf "$HOME/Library/Saved Application State/$bundle_id.savedState"
 # Seed data only fills an empty store, so start from nothing.
-rm -f $store $store-shm $store-wal
+rm -f $store $store-shm $store-wal $store.clipboard-freshness.json
 rm -rf $shots
 APP_STORE=$store APP_SEED=1 APP_SNAPSHOT=$shots $app "$@"

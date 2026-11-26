@@ -1,38 +1,362 @@
 import CKonnektKit
+import SwiftData
 import SwiftUI
 
 /// The first page: whether the phone is connected, how much battery it has,
 /// and when it was last seen.
 struct DashboardView: View {
     @Environment(AppModel.self) private var model
+    @State private var deviceToRemove: LiveDevice?
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Space.md) {
-                if let device = model.primaryDevice {
-                    PhoneSection(device: device)
-                } else {
+                if model.pairedDevices.isEmpty {
                     NoPhoneView()
+                } else {
+                    PhoneSection(devices: model.pairedDevices) { device in
+                        deviceToRemove = device
+                    }
                 }
+                BuildStatusSection()
             }
             .padding(Space.margin)
             .frame(maxWidth: 560, alignment: .leading)
             .gridArea("page")
         }
         .navigationTitle("Dashboard")
+        .alert(
+            "Remove Phone?",
+            isPresented: Binding(
+                get: { deviceToRemove != nil },
+                set: { if $0 == false { deviceToRemove = nil } }
+            ),
+            presenting: deviceToRemove
+        ) { device in
+            Button("Remove Phone", role: .destructive) {
+                model.unpair(deviceId: device.id)
+                deviceToRemove = nil
+            }
+            Button("Cancel", role: .cancel) {
+                deviceToRemove = nil
+            }
+        } message: { device in
+            Text("\(model.deviceDisplayName(for: device.id)) will be unpaired and its trusted certificate will be removed. Other paired phones will keep working.")
+        }
     }
 }
 
-/// The phone, with its card.
-private struct PhoneSection: View {
-    let device: LiveDevice
+/// The installed build and the four runtime paths that matter now.
+///
+/// This is deliberately on the Dashboard while CKonnekt is being developed.
+/// It makes it clear which binary is running and whether a feature can work
+/// with the phone that is connected now, rather than merely being present in
+/// the source.
+private struct BuildStatusSection: View {
+    @Environment(AppModel.self) private var model
+    @Query(sort: \Message.attemptedAt, order: .reverse) private var messages: [Message]
+    private let build = BuildInfo.current
+
+    /// The state shown beside a runtime feature.
+    private enum RuntimeState {
+        case ready
+        case attention
+        case unavailable
+
+        var title: String {
+            switch self {
+            case .ready: "Ready"
+            case .attention: "Needs attention"
+            case .unavailable: "Unavailable"
+            }
+        }
+
+        var symbol: String {
+            switch self {
+            case .ready: "checkmark.circle.fill"
+            case .attention: "exclamationmark.triangle.fill"
+            case .unavailable: "minus.circle"
+            }
+        }
+
+        var color: Color {
+            switch self {
+            case .ready: Palette.accent
+            case .attention: .orange
+            case .unavailable: .secondary
+            }
+        }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.md) {
-            Text("Phone")
+            Text("Build")
                 .font(.headline)
-                .gridProbe("section", area: "page")
-            DeviceCard(device: device)
+                .gridProbe("build-section", area: "page", edge: nil)
+            VStack(alignment: .leading, spacing: Space.sm) {
+                buildRow(
+                    title: "Version",
+                    value: build.versionDescription,
+                    symbol: "number"
+                )
+                buildRow(
+                    title: "Source",
+                    value: build.sourceDescription,
+                    symbol: "chevron.left.forwardslash.chevron.right"
+                )
+                buildRow(
+                    title: "Configuration",
+                    value: build.configuration.capitalized,
+                    symbol: "hammer"
+                )
+                buildRow(
+                    title: "Built",
+                    value: build.builtAtDescription,
+                    symbol: "clock"
+                )
+            }
+            .padding(Space.lg)
+            .background(.quaternary, in: RoundedRectangle(cornerRadius: 12))
+            .gridArea("build-card", inset: Space.lg)
+
+            Text("Runtime status")
+                .font(.headline)
+                .gridProbe("runtime-section", area: "page", edge: nil)
+            VStack(alignment: .leading, spacing: Space.md) {
+                runtimeRow(
+                    title: "Phone",
+                    detail: phoneDetail,
+                    symbol: "iphone.gen3",
+                    state: phoneState
+                )
+                runtimeRow(
+                    title: "Clipboard",
+                    detail: clipboardDetail,
+                    symbol: "doc.on.clipboard",
+                    state: clipboardState
+                )
+                runtimeRow(
+                    title: "Text messages",
+                    detail: messageDetail,
+                    symbol: "message",
+                    state: messageState
+                )
+                runtimeRow(
+                    title: "Notifications",
+                    detail: notificationDetail,
+                    symbol: "bell",
+                    state: notificationState
+                )
+            }
+            .padding(Space.lg)
+            .background(.quaternary, in: RoundedRectangle(cornerRadius: 12))
+            .gridArea("runtime-card", inset: Space.lg)
+        }
+    }
+
+    private func buildRow(title: String, value: String, symbol: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: Space.md) {
+            Label(title, systemImage: symbol)
+                .foregroundStyle(.secondary)
+                .frame(width: 112, alignment: .leading)
+            Text(value)
+                .textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func runtimeRow(
+        title: String,
+        detail: String,
+        symbol: String,
+        state: RuntimeState
+    ) -> some View {
+        HStack(alignment: .top, spacing: Space.md) {
+            Image(systemName: symbol)
+                .foregroundStyle(state.color)
+                .frame(width: 20)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.headline)
+                Text(detail)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer(minLength: Space.md)
+            Label(state.title, systemImage: state.symbol)
+                .font(.caption)
+                .foregroundStyle(state.color)
+                .labelStyle(.iconOnly)
+                .accessibilityLabel(state.title)
+        }
+    }
+
+    private var phoneState: RuntimeState {
+        guard let device = model.primaryDevice else { return .unavailable }
+        switch device.status {
+        case .connected: return .ready
+        case .connecting, .discovered: return .attention
+        case .offline: return .attention
+        }
+    }
+
+    private var phoneDetail: String {
+        guard let device = model.selectedDevice else {
+            return "No phone is paired."
+        }
+        let count = model.pairedDevices.count
+        let scope = count == 1 ? "" : " \(count) phones are paired; this one is selected."
+        let name = model.deviceDisplayName(for: device.id)
+        switch device.status {
+        case .connected:
+            return "\(name) is connected.\(scope)"
+        case .connecting, .discovered:
+            return "\(name) is connecting.\(scope)"
+        case .offline:
+            return "\(name) is offline.\(scope)"
+        }
+    }
+
+    private var clipboardState: RuntimeState {
+        if model.clipboardDeliveryIsFailed { return .attention }
+        switch model.clipboardDelivery {
+        case .sending:
+            return .attention
+        case .sent:
+            return .ready
+        case .idle:
+            guard model.primaryDevice?.status == .connected else { return .attention }
+            return model.canSendClipboard ? .ready : .unavailable
+        case .failed:
+            return .attention
+        }
+    }
+
+    private var clipboardDetail: String {
+        switch model.clipboardDelivery {
+        case .idle:
+            guard model.primaryDevice?.status == .connected else {
+                return "The phone is not connected. Phone-to-Mac can still arrive when the phone sends it."
+            }
+            guard model.canSendClipboard else {
+                return "The Mac clipboard is empty. Phone-to-Mac can still arrive when the phone sends it."
+            }
+            let target = model.selectedDevice.map { model.deviceDisplayName(for: $0.id) } ?? "the selected phone"
+            return model.sharesClipboardAutomatically
+                ? "Manual Send is ready. New copied text is sent automatically while \(target) is connected."
+                : "Manual Send is ready. Automatic sharing is off."
+        case .sending, .sent, .failed(_):
+            return model.clipboardDeliveryDescription
+        }
+    }
+
+    private var selectedOutgoingMessages: [Message] {
+        let selectedId = model.selectedDeviceId ?? ""
+        return messages.filter { message in
+            guard message.isOutgoing else { return false }
+            let deviceId = message.thread?.deviceId ?? ""
+            return selectedId.isEmpty
+                ? deviceId.isEmpty
+                : deviceId == selectedId
+        }
+    }
+
+    private var messageState: RuntimeState {
+        guard model.selectedDevice?.status == .connected else { return .attention }
+        guard let outgoing = selectedOutgoingMessages.first else { return .ready }
+        switch outgoing.deliveryState {
+        case "sent": return .ready
+        case "sending", "androidSending", "queued", "unconfirmed", "failed", "androidFailed", "draft":
+            return .attention
+        default: return .ready
+        }
+    }
+
+    private var messageDetail: String {
+        guard model.selectedDevice?.status == .connected else {
+            return "The phone is not connected."
+        }
+        guard let outgoing = selectedOutgoingMessages.first else {
+            return "Ready. No text has been sent from this Mac yet."
+        }
+        switch outgoing.deliveryState {
+        case "sent":
+            return "Android reported the last text as sent. This is Android's local SMS-provider status, not recipient delivery confirmation."
+        case "sending":
+            return "Sent from Mac. Waiting for Android to report its SMS-provider status."
+        case "androidSending":
+            return "Android is sending the last text. It may still send; sending it again can deliver it twice."
+        case "queued":
+            return "The last text is waiting to go out."
+        case "failed":
+            if outgoing.deliveryError.isEmpty {
+                return "Not sent. The request did not leave this Mac. It can be tried again."
+            }
+            return "Not sent: \(outgoing.deliveryError) It can be tried again."
+        case "androidFailed":
+            return "Android reported the last text as failed. It can be tried again."
+        case "unconfirmed":
+            return "Android status unavailable. The request left this Mac; the text may still send."
+        case "draft":
+            return "Android still has the last text as a draft."
+        default:
+            return "Ready."
+        }
+    }
+
+    private var notificationState: RuntimeState {
+        if model.usesAdHocCodeSignature { return .attention }
+        switch model.notificationPermission {
+        case .allowed, .provisional: return .ready
+        case .denied: return .unavailable
+        case .notDetermined, .unknown: return .attention
+        }
+    }
+
+    private var notificationDetail: String {
+        if model.usesAdHocCodeSignature {
+            return "Alerts are recorded in CKonnekt, but Notification Center delivery is blocked for this ad-hoc build."
+        }
+        switch model.notificationPermission {
+        case .allowed:
+            return "Phone alerts can be delivered to Notification Center."
+        case .provisional:
+            return "Phone alerts can be delivered quietly to Notification Center."
+        case .denied:
+            return "Phone alerts are recorded in CKonnekt, but macOS blocks Notification Center delivery."
+        case .notDetermined:
+            return "Phone alerts are recorded in CKonnekt. Notification Center permission has not been requested."
+        case .unknown:
+            return "Phone alerts are recorded in CKonnekt. Notification Center permission is being checked."
+        }
+    }
+}
+
+/// The paired phones and the controls that choose or remove one.
+private struct PhoneSection: View {
+    @Environment(AppModel.self) private var model
+    let devices: [LiveDevice]
+    let onRemove: (LiveDevice) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.md) {
+            HStack {
+                Text(devices.count == 1 ? "Phone" : "Paired Phones")
+                    .font(.headline)
+                Spacer()
+                Button("Pair Another Phone…") { model.showFindPhone() }
+                    .help("Pair another phone without removing the phones already paired")
+            }
+            .gridProbe("phone-section", area: "page")
+            if devices.count > 1 {
+                Text("New clipboard sends, messages, and file transfers go to the selected phone. A reply in an existing conversation stays with the phone that supplied it.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            ForEach(devices) { device in
+                DeviceCard(device: device) { onRemove(device) }
+            }
         }
     }
 }
@@ -42,15 +366,27 @@ private struct PhoneSection: View {
 struct DeviceCard: View {
     @Environment(AppModel.self) private var model
     let device: LiveDevice
+    let onRemove: () -> Void
+
+    private var isSelected: Bool {
+        model.selectedDeviceId == device.id
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.lg) {
             HStack(alignment: .top, spacing: Space.md) {
                 DeviceGlyph(type: device.type)
                 VStack(alignment: .leading, spacing: Space.xs) {
-                    Text(device.name)
-                        .font(.headline)
-                        .gridProbe("name", area: "card")
+                    HStack(spacing: Space.sm) {
+                        Text(model.deviceDisplayName(for: device.id))
+                            .font(.headline)
+                            .gridProbe("name", area: "card")
+                        if isSelected {
+                            Label("Selected", systemImage: "checkmark.circle.fill")
+                                .font(.caption)
+                                .foregroundStyle(Palette.accent)
+                        }
+                    }
                     ConnectionStateLabel(status: device.status)
                         .gridProbe("state", area: "card")
                 }
@@ -65,9 +401,24 @@ struct DeviceCard: View {
                 RingButton(device: device)
                     .gridProbe("ring", area: "card", edge: "=trail>")
             }
+            HStack(spacing: Space.sm) {
+                if isSelected == false {
+                    Button("Use This Phone") { model.selectDevice(device.id) }
+                        .help("Use this phone for new clipboard sends, messages, and file transfers")
+                }
+                Spacer(minLength: Space.md)
+                Button("Remove Phone…", role: .destructive) {
+                    onRemove()
+                }
+                .help("Unpair this phone and remove only this phone")
+            }
         }
         .padding(Space.lg)
         .background(.quaternary, in: RoundedRectangle(cornerRadius: 12))
+        .overlay {
+            RoundedRectangle(cornerRadius: 12)
+                .stroke(isSelected ? Palette.accent : .clear, lineWidth: 2)
+        }
         .gridArea("card", inset: Space.lg)
     }
 }
@@ -205,11 +556,11 @@ private struct NoPhoneView: View {
 
     var body: some View {
         ContentUnavailableView {
-            Label("No phone connected", systemImage: "iphone.slash")
+            Label("No phone paired", systemImage: "iphone.slash")
         } description: {
             Text("Look for your phone on this network to get started.")
         } actions: {
-            Button("Find Phone") { model.showFindPhone() }
+            Button("Pair a Phone") { model.showFindPhone() }
                 .buttonStyle(.borderedProminent)
         }
     }

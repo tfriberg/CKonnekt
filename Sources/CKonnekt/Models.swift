@@ -63,6 +63,11 @@ final class MessageThread {
     /// A conversation the Mac started has the number as its id, until the
     /// phone answers and gives it one of its own.
     var threadId: String
+    /// The phone this conversation belongs to.
+    ///
+    /// The same person can have a conversation on more than one phone, so
+    /// the phone's device id keeps the rows apart.
+    var deviceId: String = ""
     /// The ids the phone knows this conversation by.
     ///
     /// The phone can have two conversations for one number, when the number
@@ -85,10 +90,11 @@ final class MessageThread {
     /// A stable id for links, sync, and the agent CLI.
     var uid: UUID = UUID()
 
-    init(threadId: String, address: String, contactName: String = "") {
+    init(threadId: String, address: String, contactName: String = "", deviceId: String = "") {
         self.threadId = threadId
         self.address = address
         self.contactName = contactName
+        self.deviceId = deviceId
     }
 
     /// The name the list shows: the contact name, or the number.
@@ -133,21 +139,61 @@ final class Message {
     var messageId: String
     /// The text of the message.
     var body: String = ""
-    /// When the message was sent.
+    /// When the message was sent, as shown in the conversation.
+    ///
+    /// For a message sent from the Mac this stays on the Mac's clock. Android
+    /// may report a different wall clock, so its date is kept separately in
+    /// `providerDate`. A retry keeps the original place in the conversation.
     var date: Date = Date.now
+    /// When the latest local attempt to send this message began.
+    ///
+    /// This is the Mac's ordering clock. It is not replaced by Android's
+    /// message date, and a retry updates it without moving the bubble.
+    var attemptedAt: Date = Date.now
+    /// The date Android reported for this message, when it reported one.
+    ///
+    /// This is display-only metadata. It is never compared with the Mac's
+    /// clock or used to order local attempts.
+    var providerDate: Date? = nil
     /// Whether the message was sent from the Mac.
     var isOutgoing: Bool = false
     /// Whether the message has been read.
     var isRead: Bool = true
     /// The subscription the message came in on, for phones with two SIMs.
     var subscriptionId: String = ""
-    /// Where a message the Mac sent stands: `sending`, `sent` or `failed`.
+    /// Where a message the Mac sent stands: `queued`, `sending`,
+    /// `androidSending`, `sent`, `failed`, `androidFailed`, `unconfirmed`, or
+    /// `draft`.
     ///
-    /// A message from the phone is `sent` from the start. A message the Mac
-    /// sent is `sending` until the phone echoes it back.
-    var deliveryState: String = "sent"
-    /// The phone's id for a message the Mac sent, once the phone echoed it.
+    /// A received message has no outgoing delivery to report, so its state is
+    /// empty. A message the Mac sent is `queued` while it waits for the
+    /// transport, then `sending` while Android works on it, and `sent` only
+    /// when Android reports it as sent.
+    var deliveryState: String = ""
+    /// Why the text did not go out, when it did not.
+    var deliveryError: String = ""
+    /// When CKonnekt started waiting for Android to confirm this text.
+    ///
+    /// This is always a Mac clock value. Android's message date is kept in
+    /// `providerDate` for display, but it must not be mixed with the Mac's
+    /// elapsed time: the two phones' clocks can be different.
+    var deliveryStartedAt: Date? = nil
+    /// The phone's id for the current attempt, once the phone echoed it.
     var phoneId: String = ""
+    /// Phone ids from older attempts of this same bubble.
+    ///
+    /// A retry reuses the bubble, so its earlier provider record must not be
+    /// allowed to change the status of the new attempt. These ids are kept
+    /// only to recognize and ignore such a late echo.
+    var retiredPhoneIds: [String] = []
+    /// True when an older attempt left the Mac without a provider id.
+    ///
+    /// Android's echo carries only its provider id. If the earlier attempt
+    /// timed out before CKonnekt learned that id, a later echo cannot be
+    /// attributed to the old attempt or the repeated one. The bubble stays
+    /// one bubble, but the app does not guess that Android reported the new
+    /// attempt sent.
+    var hasUnattributedProviderAttempt: Bool = false
     /// The files attached to the message.
     @Relationship(deleteRule: .cascade, inverse: \MessageAttachment.message)
     var attachments: [MessageAttachment] = []
@@ -160,7 +206,20 @@ final class Message {
         self.messageId = messageId
         self.body = body
         self.date = date
+        self.attemptedAt = date
         self.isOutgoing = isOutgoing
+    }
+
+    /// Retires the phone id for an older attempt of this bubble.
+    func retirePhoneID(_ id: String) {
+        guard id.isEmpty == false else { return }
+        guard retiredPhoneIds.contains(id) == false else { return }
+        retiredPhoneIds.append(id)
+        // A bubble does not need an unbounded provider history. The newest
+        // ids are enough to recognize late echoes from recent attempts.
+        if retiredPhoneIds.count > 20 {
+            retiredPhoneIds.removeFirst(retiredPhoneIds.count - 20)
+        }
     }
 }
 
@@ -238,6 +297,12 @@ final class PhoneNotification {
     var actionTitles: [String] = []
     /// The id the phone uses for an inline reply, when it offers one.
     var replyId: String? = nil
+    /// Whether the user has opened the Notifications page since this arrived.
+    ///
+    /// The default keeps notifications that were already in the store from
+    /// becoming unread when the app is updated. A newly recorded alert sets
+    /// this to false in its initializer.
+    var isRead: Bool = true
     /// A stable id for links, sync, and the agent CLI.
     var uid: UUID = UUID()
 
@@ -247,6 +312,7 @@ final class PhoneNotification {
         self.appName = appName
         self.title = title
         self.text = text
+        self.isRead = false
     }
 }
 
@@ -258,6 +324,8 @@ final class PhoneNotification {
 final class NotificationApp {
     /// The name the phone sends for the app.
     var appName: String
+    /// The phone whose alerts this row controls.
+    var deviceId: String = ""
     /// Whether the user has stopped this app.
     var isBlocked: Bool = false
     /// When the app last sent an alert.
@@ -265,9 +333,10 @@ final class NotificationApp {
     /// A stable id for links, sync, and the agent CLI.
     var uid: UUID = UUID()
 
-    init(appName: String, isBlocked: Bool = false) {
+    init(appName: String, isBlocked: Bool = false, deviceId: String = "") {
         self.appName = appName
         self.isBlocked = isBlocked
+        self.deviceId = deviceId
     }
 }
 
@@ -279,6 +348,8 @@ final class NotificationApp {
 final class Contact {
     /// The phone's id for the contact.
     var uid: String
+    /// The phone this contact came from.
+    var deviceId: String = ""
     /// The name the phone shows.
     var name: String = ""
     /// The first number the contact has.
@@ -295,19 +366,31 @@ final class Contact {
     /// A stable id for links, sync, and the agent CLI.
     var uidKey: UUID = UUID()
 
-    init(uid: String, name: String = "", number: String = "", numbers: [String] = [], timestamp: Int = 0) {
+    init(
+        uid: String,
+        name: String = "",
+        number: String = "",
+        numbers: [String] = [],
+        timestamp: Int = 0,
+        deviceId: String = ""
+    ) {
         self.uid = uid
         self.name = name
         self.number = number
         self.numbers = numbers.isEmpty ? (number.isEmpty ? [] : [number]) : numbers
         self.timestamp = timestamp
+        self.deviceId = deviceId
     }
 }
 
 extension Contact {
     /// The contact as the search for a recipient looks at it.
     var entry: ContactEntry {
-        ContactEntry(id: uid, name: name, numbers: numbers.isEmpty ? [number] : numbers)
+        ContactEntry(
+            id: deviceId + "|" + uid,
+            name: name,
+            numbers: numbers.isEmpty ? [number] : numbers
+        )
     }
 }
 
@@ -317,6 +400,8 @@ extension Contact {
 /// calls as they happen, and this is what the Mac has seen.
 @Model
 final class CallRecord {
+    /// The phone that reported the call.
+    var deviceId: String = ""
     /// The number the call was with.
     var number: String = ""
     /// The name the phone shows for the number.
@@ -328,16 +413,30 @@ final class CallRecord {
     /// The protocol has no call id. This lets the next event for the same
     /// number update this row, while a later call gets a new one.
     var isActive: Bool = false
+    /// Whether the user has opened the Calls page since this call arrived.
+    ///
+    /// The default keeps historical calls from becoming unread when the app
+    /// is updated. A newly reported call sets this to false in its
+    /// initializer.
+    var isRead: Bool = true
     /// When the call started.
     var date: Date = Date.now
     /// A stable id for links, sync, and the agent CLI.
     var uid: UUID = UUID()
 
-    init(number: String = "", contactName: String = "", kind: String = "missed", date: Date = Date.now) {
+    init(
+        number: String = "",
+        contactName: String = "",
+        kind: String = "missed",
+        date: Date = Date.now,
+        deviceId: String = ""
+    ) {
         self.number = number
         self.contactName = contactName
         self.kind = kind
         self.date = date
+        self.deviceId = deviceId
+        self.isRead = false
     }
 
     /// The name to show: the contact name, or the number.
@@ -353,6 +452,8 @@ final class ClipboardEntry {
     var kind: String = "text"
     /// The text, for a text entry.
     var content: String = ""
+    /// The phone it came from, when it came from a phone.
+    var deviceId: String = ""
     /// Where it came from: `mac` or `phone`.
     var source: String = "mac"
     /// The picture, for an image entry.
@@ -362,11 +463,18 @@ final class ClipboardEntry {
     /// A stable id for links, sync, and the agent CLI.
     var uid: UUID = UUID()
 
-    init(kind: String = "text", content: String = "", source: String = "mac", imageData: Data? = nil) {
+    init(
+        kind: String = "text",
+        content: String = "",
+        source: String = "mac",
+        imageData: Data? = nil,
+        deviceId: String = ""
+    ) {
         self.kind = kind
         self.content = content
         self.source = source
         self.imageData = imageData
+        self.deviceId = deviceId
     }
 }
 
@@ -375,6 +483,8 @@ final class ClipboardEntry {
 final class Transfer {
     /// The phone's id for the transfer.
     var transferId: String
+    /// The phone the transfer belongs to.
+    var deviceId: String = ""
     /// Which way it goes: `toPhone` or `fromPhone`.
     var direction: String = "toPhone"
     /// The name of the file.
@@ -394,10 +504,16 @@ final class Transfer {
     /// A stable id for links, sync, and the agent CLI.
     var uid: UUID = UUID()
 
-    init(transferId: String, filename: String = "", direction: String = "toPhone") {
+    init(
+        transferId: String,
+        filename: String = "",
+        direction: String = "toPhone",
+        deviceId: String = ""
+    ) {
         self.transferId = transferId
         self.filename = filename
         self.direction = direction
+        self.deviceId = deviceId
     }
 }
 
@@ -468,6 +584,23 @@ struct PairingSheetState: Equatable, Identifiable {
     let name: String
     /// Where the pairing stands.
     var phase: Phase
+    /// The trust epoch for this pairing attempt.
+    ///
+    /// A late answer from an earlier attempt for the same phone must not
+    /// change the sheet that is open now.
+    let trustEpoch: UUID?
+
+    init(
+        deviceId: String,
+        name: String,
+        phase: Phase,
+        trustEpoch: UUID? = nil
+    ) {
+        self.deviceId = deviceId
+        self.name = name
+        self.phase = phase
+        self.trustEpoch = trustEpoch
+    }
 
     var id: String { deviceId }
 }
@@ -483,6 +616,30 @@ final class AppModel {
     let container: ModelContainer
     var sidebar: SidebarItem? = .dashboard
     var selection: PersistentIdentifier?
+    /// The phone used for new messages, clipboard sharing, and file transfers.
+    ///
+    /// The choice survives a restart. When that phone is removed, the first
+    /// other paired phone takes its place.
+    private(set) var selectedDeviceId: String? {
+        didSet {
+            guard Store.isOverridden == false else { return }
+            UserDefaults.standard.set(selectedDeviceId, forKey: Self.selectedDeviceKey)
+        }
+    }
+    /// Whether a new copy on the Mac is sent to the selected phone.
+    ///
+    /// This is off unless the user turns it on. Manual sending always works,
+    /// including on Android releases that do not allow background clipboard
+    /// observation.
+    var sharesClipboardAutomatically: Bool {
+        didSet {
+            guard Store.isOverridden == false else { return }
+            UserDefaults.standard.set(
+                sharesClipboardAutomatically,
+                forKey: Self.sharesClipboardAutomaticallyKey
+            )
+        }
+    }
     /// Settings reopens on the last tab. Test and snapshot runs leave it alone.
     var settingsTab: SettingsTab = SettingsTab(rawValue: UserDefaults.standard.string(forKey: "settings.tab") ?? "") ?? .general {
         didSet { if !Store.isOverridden { UserDefaults.standard.set(settingsTab.rawValue, forKey: "settings.tab") } }
@@ -531,6 +688,12 @@ final class AppModel {
     /// The snapshot mode puts a name in here, so the sheet can be seen with
     /// its list of matches.
     var composePreset = ""
+    /// The phone captured when the new-text sheet opened.
+    ///
+    /// The sheet keeps this phone even if the user selects another phone
+    /// while it is open. The text therefore cannot drift to a phone whose
+    /// contacts were never offered in the sheet.
+    var composeDeviceId: String?
     /// What the message field of the sheet starts with.
     ///
     /// The snapshot mode puts a long text in here, so the sheet can be seen
@@ -571,6 +734,12 @@ final class AppModel {
     @ObservationIgnored private let notificationIconCache: NotificationIconCache
 
     @ObservationIgnored private let certificateStore: CertificateStore
+    /// A packet sender used by the in-app tests.
+    ///
+    /// The real app always uses the connection manager. The self-test can
+    /// supply a deterministic sender, so it can prove both the successful
+    /// and the failed delivery paths without a phone on the network.
+    @ObservationIgnored private let packetSender: (@MainActor @Sendable (NetworkPacket, String) -> SendOutcome)?
     /// Shows the phone's alerts in Notification Center.
     @ObservationIgnored private let presenter = NotificationPresenter()
     /// Turns the phone's remote pointer and keyboard packets into macOS events.
@@ -608,50 +777,64 @@ final class AppModel {
     @ObservationIgnored private var clipboardSync = ClipboardSync()
     @ObservationIgnored private var clipboardTimer: Timer?
     @ObservationIgnored private var lastChangeCount = NSPasteboard.general.changeCount
-    /// How often the phone may be made to ring.
-    @ObservationIgnored private var ringPolicy = RingPolicy()
+    /// How often each phone may be made to ring.
+    @ObservationIgnored private var ringPolicies = RingPolicyBook()
 
     init(
         container: ModelContainer,
         certificateStore: CertificateStore = .shared,
-        notificationIconCache: NotificationIconCache? = nil
+        notificationIconCache: NotificationIconCache? = nil,
+        packetSender: (@MainActor @Sendable (NetworkPacket, String) -> SendOutcome)? = nil
     ) {
         self.container = container
         self.certificateStore = certificateStore
         self.notificationIconCache = notificationIconCache ?? Self.defaultNotificationIconCache()
+        self.packetSender = packetSender
         self.copiesVerificationCodesAutomatically = Store.isOverridden
             ? false
             : UserDefaults.standard.bool(forKey: Self.copyVerificationCodesKey)
+        self.sharesClipboardAutomatically = Store.isOverridden
+            ? false
+            : UserDefaults.standard.bool(forKey: Self.sharesClipboardAutomaticallyKey)
+        self.selectedDeviceId = Store.isOverridden
+            ? nil
+            : UserDefaults.standard.string(forKey: Self.selectedDeviceKey)
         self.notificationSuppression = Store.isOverridden
             ? nil
             : Self.loadNotificationSuppression()
+        clipboardFreshness = Self.loadClipboardFreshness()
         advertisedRemoteKeyboardState = MacAccessibility.isTrusted
-        // What the user does with a notification goes back to the phone.
-        presenter.onReply = { [weak self] id, text in
-            guard let self, let alert = self.alerts().first(where: { $0.notificationId == id })
+        // What the user does with a notification goes back to the phone that
+        // raised it. A local notification id is not enough: two phones can
+        // use the same id.
+        presenter.onReply = { [weak self] deviceId, notificationId, text in
+            guard let self,
+                  let alert = self.alert(deviceId: deviceId, notificationId: notificationId)
             else { return }
             self.reply(to: alert, text: text)
         }
-        presenter.onAction = { [weak self] id, title in
-            guard let self, let alert = self.alerts().first(where: { $0.notificationId == id })
+        presenter.onAction = { [weak self] deviceId, notificationId, title in
+            guard let self,
+                  let alert = self.alert(deviceId: deviceId, notificationId: notificationId)
             else { return }
             self.trigger(action: title, on: alert)
         }
-        presenter.onDismiss = { [weak self] id in
-            guard let self, let alert = self.alerts().first(where: { $0.notificationId == id })
+        presenter.onDismiss = { [weak self] deviceId, notificationId in
+            guard let self,
+                  let alert = self.alert(deviceId: deviceId, notificationId: notificationId)
             else { return }
             self.clear(alert)
         }
-        presenter.onOpen = { [weak self] id in
+        presenter.onOpen = { [weak self] _, _ in
             guard let self else { return }
             self.sidebar = .notifications
             self.selection = nil
         }
-        presenter.onCopyCode = { [weak self] _, code in
-            self?.copyVerificationCode(code)
+        presenter.onCopyCode = { [weak self] deviceId, _, code in
+            self?.copyVerificationCode(code, from: deviceId)
         }
-        presenter.onMuteRinger = { [weak self] in
-            _ = self?.muteRinger()
+        presenter.onMuteRinger = { [weak self] deviceId in
+            _ = self?.muteRinger(deviceId: deviceId)
         }
         // The menu bar is an AppKit status item, so it asks the model what
         // it should show and what it should do.
@@ -659,12 +842,14 @@ final class AppModel {
         MenuState.shared.sendClipboard = { [weak self] in self?.sendClipboardNow() }
         MenuState.shared.sendFiles = { [weak self] files in self?.sendFiles(files) }
         loadKnownDevices()
+        adoptLegacyOwnershipIfUnambiguous()
         // The store can hold two rows for one number, from before the app
         // knew they were the same. They are put together.
         mergeDuplicateThreads()
         refreshContactsIfNeeded()
-        // A text that was on its way when the app was closed never got an
-        // echo, so it is called failed instead of waiting forever.
+        // A text that was on its way when the app was closed may still have
+        // reached Android. It becomes unconfirmed rather than failed when
+        // the Mac clock says its confirmation window has passed.
         lookAfterTextsOnTheirWay()
         // A call cannot still be ringing after the app has restarted. The
         // phone will report the next call as a new one.
@@ -732,6 +917,10 @@ final class AppModel {
 
     /// The setting that asks for automatic verification-code copying.
     private static let copyVerificationCodesKey = "notifications.copyVerificationCodesAutomatically"
+    /// The setting that asks for automatic clipboard sharing.
+    private static let sharesClipboardAutomaticallyKey = "clipboard.sharesAutomatically"
+    /// The phone used for new work when more than one phone is paired.
+    private static let selectedDeviceKey = "devices.selectedDeviceId"
     /// The saved quiet period for phone notifications.
     private static let notificationSuppressionKey = "notifications.suppression"
 
@@ -779,6 +968,35 @@ final class AppModel {
               let suppression = try? JSONDecoder().decode(NotificationSuppression.self, from: data)
         else { return nil }
         return suppression.isActive() ? suppression : nil
+    }
+
+    /// The file that keeps each phone's newest clipboard timestamp.
+    ///
+    /// It lives beside the app's store, so a test store keeps its own
+    /// history and a real store keeps the history across app restarts.
+    private static var clipboardFreshnessURL: URL {
+        Store.url.deletingLastPathComponent()
+            .appending(path: Store.url.lastPathComponent + ".clipboard-freshness.json")
+    }
+
+    /// Reads the phone clipboard timestamps saved by an earlier app session.
+    private static func loadClipboardFreshness() -> ClipboardFreshness {
+        guard let data = try? Data(contentsOf: clipboardFreshnessURL),
+              let timestamps = try? JSONDecoder().decode([String: Date].self, from: data)
+        else { return ClipboardFreshness() }
+        return ClipboardFreshness(phoneTimestamps: timestamps)
+    }
+
+    /// Saves the phone clipboard timestamps.
+    private func persistClipboardFreshness() {
+        let timestamps = clipboardFreshness.phoneTimestamps
+        guard let data = try? JSONEncoder().encode(timestamps) else { return }
+        let url = Self.clipboardFreshnessURL
+        try? FileManager.default.createDirectory(
+            at: url.deletingLastPathComponent(),
+            withIntermediateDirectories: true
+        )
+        try? data.write(to: url, options: .atomic)
     }
 
     /// Saves the quiet period so it survives an app restart.
@@ -840,10 +1058,14 @@ final class AppModel {
     /// What the menu bar shows.
     func menuSnapshot() -> MenuSnapshot {
         var snapshot = MenuSnapshot()
-        snapshot.canSendClipboard = canSendClipboard
+        snapshot.clipboardHasContent = canSendClipboard
+        snapshot.pairedPhoneCount = pairedDevices.count
+        snapshot.discoveredPhoneCount = manager.devices.filter { $0.isPaired == false }.count
         guard let device = primaryDevice else { return snapshot }
         snapshot.hasPhone = true
-        snapshot.phoneName = device.name
+        snapshot.isTargetConnected = device.status == .connected
+        snapshot.canSendClipboard = snapshot.clipboardHasContent && snapshot.isTargetConnected
+        snapshot.phoneName = deviceDisplayName(for: device.id)
         var parts: [String] = []
         switch device.status {
         case .connected: parts.append("Connected")
@@ -902,6 +1124,10 @@ final class AppModel {
         guard clipboardTimer == nil else { return }
         lastChangeCount = pasteboard.changeCount
         clipboardNow = ClipboardNow.read(pasteboard)
+        // The pasteboard already had a value when the app started. Record it
+        // with the Mac clock. This local timestamp is kept separate from the
+        // timestamps used to judge phone clipboard updates.
+        clipboardFreshness.recordLocalUpdate()
         clipboardTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.recordClipboardChange() }
         }
@@ -936,14 +1162,62 @@ final class AppModel {
         clipboardNow = now
     }
 
-    /// The phone the dashboard shows: the paired one, or the first we know.
-    var primaryDevice: LiveDevice? {
-        devices.first(where: \.isPaired) ?? devices.first
+    /// The paired phones, in the order the dashboard shows them.
+    var pairedDevices: [LiveDevice] {
+        devices.filter(\.isPaired)
     }
 
-    /// The phone that is paired, when there is one.
-    var pairedDevice: LiveDevice? {
-        devices.first(where: \.isPaired)
+    /// The phone used for new work when more than one phone is paired.
+    ///
+    /// The choice survives a restart. An offline phone can stay selected, so
+    /// the user can see which phone is unavailable and retry when it comes
+    /// back.
+    var selectedDevice: LiveDevice? {
+        guard let selectedDeviceId else { return pairedDevices.first }
+        return pairedDevices.first { $0.id == selectedDeviceId }
+    }
+
+    /// The phone the dashboard shows. New work always uses the explicitly
+    /// selected paired phone; there is no hidden fallback to another phone.
+    var primaryDevice: LiveDevice? {
+        selectedDevice
+    }
+
+    /// Chooses the phone used for new clipboard sends, messages, and files.
+    func selectDevice(_ deviceId: String) {
+        guard pairedDevices.contains(where: { $0.id == deviceId }) else { return }
+        selectedDeviceId = deviceId
+        contactBookLoaded = false
+        invalidatePhoneFileBrowser()
+        // The Phone menu lives outside the model's observation. Keep its
+        // target in step with the phone chosen here.
+        MenuState.shared.update(paired: selectedDevice)
+        requestConversations()
+        requestContacts()
+        requestPhoneFiles()
+    }
+
+    /// The name of a phone, when CKonnekt still knows it.
+    ///
+    /// Two phones may have the same name. In that case the label carries a
+    /// short stable id suffix, so every owner shown in the interface is
+    /// exact rather than merely plausible. Removed phones still count as
+    /// peers because their old rows can remain visible.
+    func deviceName(for deviceId: String) -> String {
+        guard deviceId.isEmpty == false else { return "" }
+        let name = devices.first(where: { $0.id == deviceId })?.name ?? "Phone"
+        return DeviceRouting.ownerLabel(
+            name: name,
+            deviceId: deviceId,
+            peers: devices.filter { $0.id != deviceId }.map {
+                DeviceRouting.PhoneIdentity(name: $0.name, deviceId: $0.id)
+            }
+        )
+    }
+
+    /// The same owner label, for places that need a named target.
+    func deviceDisplayName(for deviceId: String) -> String {
+        deviceName(for: deviceId)
     }
 
     // MARK: - Finding and pairing
@@ -965,15 +1239,31 @@ final class AppModel {
 
     /// Asks a phone to pair with this Mac.
     func pair(with device: LiveDevice) {
-        pairing = PairingSheetState(deviceId: device.id, name: device.name, phase: .waiting)
+        // A phone that is already paired stays paired. Pairing another phone
+        // must never disturb it.
+        guard device.isPaired == false else { return }
+        if let pairing, pairing.deviceId != device.id {
+            manager.cancelPairing(with: pairing.deviceId)
+        }
         manager.pair(with: device.id)
+        pairing = PairingSheetState(
+            deviceId: device.id,
+            name: device.name,
+            phase: .waiting,
+            trustEpoch: manager.trustEpoch(for: device.id)
+        )
     }
 
     /// Asks the phone again after it turned the request down.
     func retryPairing() {
         guard let pairing else { return }
-        self.pairing = PairingSheetState(deviceId: pairing.deviceId, name: pairing.name, phase: .waiting)
         manager.pair(with: pairing.deviceId)
+        self.pairing = PairingSheetState(
+            deviceId: pairing.deviceId,
+            name: pairing.name,
+            phase: .waiting,
+            trustEpoch: manager.trustEpoch(for: pairing.deviceId)
+        )
     }
 
     /// Says yes to a phone that asked to pair with this Mac.
@@ -989,60 +1279,233 @@ final class AppModel {
         self.pairing = nil
     }
 
-    /// Forgets a phone, and stops trusting it.
+    /// Forgets one phone, and stops trusting it.
+    ///
+    /// The other paired phones, their pinned certificates, and their stored
+    /// conversations are left alone. The removed phone's history is kept so
+    /// old rows can still say which phone they came from, but it leaves the
+    /// paired-phone list.
     func unpair(deviceId: String) {
         manager.unpair(with: deviceId)
+        revokeLocalTrust(for: deviceId, reason: "The phone was removed.")
+    }
+
+    /// Ends the app-side state for one phone's trust relationship.
+    ///
+    /// A local Remove Phone action and a phone that takes back its trust use
+    /// this same scoped cleanup. Other phones and their rows are untouched.
+    func revokeLocalTrust(for deviceId: String, reason: String) {
+        // The removed phone's trust and clipboard history end together. Other
+        // phones keep their own timestamps.
+        clipboardFreshness.removePhone(deviceId)
+        persistClipboardFreshness()
+        lastTextFromPhoneByDevice.removeValue(forKey: deviceId)
+
+        let context = container.mainContext
+        let stored = (try? context.fetch(FetchDescriptor<Device>())) ?? []
+        for record in stored where record.deviceId == deviceId {
+            record.isReachable = false
+        }
+        // The network layer cancels the removed phone's payload sockets. The
+        // rows end here as well, so no file is left looking as if it were
+        // still running.
+        let transfers = (try? context.fetch(FetchDescriptor<Transfer>())) ?? []
+        for transfer in transfers where transfer.deviceId == deviceId {
+            guard transfer.state == "running" || transfer.state == "pending" else { continue }
+            transfer.state = "cancelled"
+            transfer.errorMessage = reason
+        }
+        try? context.save()
+
+        if var removed = known[deviceId] {
+            removed.isPaired = false
+            removed.status = .offline
+            known[deviceId] = removed
+        }
+        if fileServerDeviceId == deviceId {
+            invalidatePhoneFileBrowser()
+        }
+        let removedClipboardAttempts = pendingClipboardSends
+            .filter { $0.value.deviceId == deviceId }
+            .map(\.key)
+        for id in removedClipboardAttempts {
+            if activeClipboardSendId == id,
+               let pending = pendingClipboardSends[id] {
+                clipboardTargetDeviceId = pending.deviceId
+                clipboardDeliveryKind = pending.deliveryKind
+                clipboardDelivery = .failed(reason)
+            }
+            // The trust lifecycle has ended. A late completion from the old
+            // payload socket must not revive this attempt if the same phone
+            // is paired again later.
+            pendingClipboardSends.removeValue(forKey: id)
+        }
+        pendingNotificationIcons = pendingNotificationIcons.filter { entry in
+            !entry.key.hasPrefix(deviceId + "|")
+        }
+        if pairing?.deviceId == deviceId {
+            pairing = nil
+            isFindPhonePresented = false
+        }
+        if selectedDeviceId == deviceId {
+            selectedDeviceId = nil
+            invalidatePhoneFileBrowser()
+        }
+        sortKnownDevices()
     }
 
     /// Makes the phone ring, so it can be found in the room.
     ///
-    /// A second ring within five seconds is ignored: the phone is already
-    /// ringing, and the user is looking for it.
+    /// A second ring of the same phone within five seconds is ignored: the
+    /// phone is already ringing, and the user is looking for it. Another
+    /// phone has its own cooldown and can still be rung.
     @discardableResult
     func ring(deviceId: String) -> Bool {
-        guard ringPolicy.canRing() else { return false }
-        ringPolicy = ringPolicy.ringing()
-        manager.ring(deviceId: deviceId)
+        guard ringPolicies.canRing(deviceId: deviceId) else { return false }
+        let outcome = sendPacket(NetworkPacket(type: .findMyPhone), to: deviceId)
+        guard outcome.isSent else { return false }
+        ringPolicies.recordRing(deviceId: deviceId)
         return true
     }
 
     // MARK: - Clipboard
+
+    /// Sends one protocol packet and reports what really happened.
+    ///
+    /// The connection manager is the real sender. The self-test can replace
+    /// it with a deterministic sender without changing the application path.
+    private func sendPacket(_ packet: NetworkPacket, to deviceId: String) -> SendOutcome {
+        if let packetSender {
+            return packetSender(packet, deviceId)
+        }
+        return manager.send(packet, to: deviceId)
+    }
 
     /// What is on the Mac clipboard right now.
     ///
     /// The Clipboard page shows it, so the user can see what is waiting to
     /// be pasted on the phone before sending it.
     private(set) var clipboardNow = ClipboardNow()
-    /// What the user is told after the clipboard went to the phone.
-    var clipboardNotice: String?
+    /// What happened to the last clipboard send.
+    private(set) var clipboardDelivery: ClipboardDeliveryState = .idle
+    /// The phone the last clipboard send was aimed at.
+    private(set) var clipboardTargetDeviceId: String?
+    /// How the last clipboard value is delivered to the phone.
+    private(set) var clipboardDeliveryKind: ClipboardDeliveryKind = .text
+    /// True when the last clipboard send did not leave the Mac.
+    var clipboardDeliveryIsFailed: Bool {
+        if case .failed = clipboardDelivery { return true }
+        return false
+    }
+    /// The phone named by the last clipboard attempt.
+    var clipboardTargetName: String {
+        guard let deviceId = clipboardTargetDeviceId, deviceId.isEmpty == false else {
+            return "the selected phone"
+        }
+        return deviceName(for: deviceId)
+    }
+    /// The truthful result of the last clipboard attempt.
+    ///
+    /// The Clipboard page and the Dashboard use the same words, so they can
+    /// never disagree about what happened or which phone was targeted.
+    var clipboardDeliveryDescription: String {
+        let target = clipboardTargetName
+        switch clipboardDelivery {
+        case .idle:
+            return "No clipboard has been sent from this app session."
+        case .sending:
+            switch clipboardDeliveryKind {
+            case .text:
+                return "Sending the clipboard text to \(target)..."
+            case .imageClipboard:
+                return "Sending the image clipboard to \(target)..."
+            case .imageFile:
+                return "Sending the image as a shared file to \(target)..."
+            }
+        case .sent:
+            switch clipboardDeliveryKind {
+            case .text:
+                return "The clipboard text packet left this Mac for \(target). Android does not acknowledge clipboard packets."
+            case .imageClipboard:
+                return "The image clipboard payload left this Mac for \(target). Android does not acknowledge clipboard image packets."
+            case .imageFile:
+                return "The image file transfer left this Mac for \(target). Android receives clipboard images as a shared file, not as clipboard content."
+            }
+        case .failed(let reason):
+            if clipboardTargetDeviceId?.isEmpty == false {
+                return "Not sent to \(target): \(reason)"
+            }
+            return "Not sent: \(reason)"
+        }
+    }
+    /// Clipboard attempts that can still finish or be retried.
+    ///
+    /// The attempt id keeps overlapping image transfers apart. The phone is
+    /// part of every attempt, so changing the selected phone cannot redirect
+    /// a retry.
+    @ObservationIgnored private var pendingClipboardSends: [UUID: PendingClipboardSend] = [:]
+    /// The attempt whose result the Clipboard page is showing.
+    private(set) var activeClipboardSendId: UUID?
+
+    /// The active clipboard attempt.
+    private var pendingClipboardSend: PendingClipboardSend? {
+        guard let activeClipboardSendId else { return nil }
+        return pendingClipboardSends[activeClipboardSendId]
+    }
     /// The last text that went to the phone, so the self-test can tell what
     /// was sent and what was not.
     private(set) var lastClipboardSent: String?
-    /// The last text the phone sent, so it is not sent straight back.
-    private var lastTextFromPhone = ""
+    /// The last text each phone sent, so a value from one phone is not
+    /// mistaken for the same value from another phone.
+    @ObservationIgnored private var lastTextFromPhoneByDevice: [String: String] = [:]
+    /// The local and per-phone clipboard freshness clocks.
+    ///
+    /// The two clocks are kept apart. A phone timestamp is only compared
+    /// with timestamps from the same phone; it is never compared with the
+    /// Mac clock.
+    @ObservationIgnored private var clipboardFreshness = ClipboardFreshness()
+    /// The phone whose clipboard was last received.
+    @ObservationIgnored private var lastClipboardDeviceId: String?
 
     /// Sends what is on the Mac clipboard now, when there is text or an image.
     ///
     /// The menu bar calls this, and so does the Clipboard page. It returns
-    /// false when there is nothing to send, so the action can say why.
+    /// false when there is nothing to send or when the packet did not leave
+    /// the Mac, so the action can say why.
     @discardableResult
     func sendClipboardNow() -> Bool {
         if let text = pasteboard.string(forType: .string), text.isEmpty == false {
-            return sendClipboardText(text)
+            return sendClipboardText(text, to: selectedDeviceId)
         }
         return sendClipboardImage()
     }
 
-    /// Sends one entry of the clipboard history to the phone.
+    /// Sends one entry of the clipboard history to the selected phone.
     ///
     /// The entry does not have to be on the Mac clipboard right now: it can
     /// be something that was copied an hour ago.
     @discardableResult
     func sendClipboardEntry(_ entry: ClipboardEntry) -> Bool {
         if entry.kind == "image", let data = entry.imageData {
-            return sendImageToPhone(data, filename: entry.content)
+            return sendImageToPhone(data, filename: entry.content, to: selectedDeviceId)
         }
-        return sendClipboardText(entry.content)
+        return sendClipboardText(entry.content, to: selectedDeviceId)
+    }
+
+    /// Sends the value that did not leave the Mac.
+    ///
+    /// The retry keeps the phone named by the first attempt. It never follows
+    /// a later change of the selected phone.
+    @discardableResult
+    func retryClipboard() -> Bool {
+        guard let pending = pendingClipboardSend else { return false }
+        pendingClipboardSends.removeValue(forKey: pending.id)
+        switch pending.payload {
+        case .text(let text):
+            return sendClipboardText(text, to: pending.deviceId)
+        case .image(let data, let filename):
+            return sendImageToPhone(data, filename: filename, to: pending.deviceId)
+        }
     }
 
     /// True when the Mac clipboard has text or an image to send.
@@ -1051,17 +1514,64 @@ final class AppModel {
         return ClipboardImage.hasImage(pasteboard)
     }
 
-    /// Sends text to the phone.
+    /// True when a failed clipboard send can be tried again.
+    var clipboardCanRetry: Bool {
+        guard clipboardDeliveryIsFailed else { return false }
+        return pendingClipboardSend != nil
+    }
+
+    /// The phone a clipboard retry is aimed at.
+    var clipboardRetryTargetName: String {
+        guard let deviceId = pendingClipboardSend?.deviceId else {
+            return selectedDevice.map { deviceDisplayName(for: $0.id) } ?? "phone"
+        }
+        return deviceName(for: deviceId)
+    }
+
+    /// Sends text to one phone.
     ///
-    /// This is the one way the Mac clipboard goes to the phone, so it is
-    /// only called when the user asks for it.
+    /// The explicit `kdeconnect.clipboard` packet works on vanilla Android
+    /// and GrapheneOS without asking the phone to observe its clipboard.
     @discardableResult
-    private func sendClipboardText(_ text: String) -> Bool {
+    private func sendClipboardText(_ text: String, to deviceId: String?) -> Bool {
         guard text.isEmpty == false else { return false }
-        guard let device = pairedDevice else { return false }
-        manager.send(ClipboardPackets.text(text), to: device.id)
+        let device = pairedDevices.first { $0.id == deviceId } ?? (deviceId == nil ? selectedDevice : nil)
+        guard let device else {
+            let reason = deviceId == nil
+                ? (SendOutcome.noPhone.reason ?? "There is no phone to send it to.")
+                : "The phone this clipboard was aimed at is no longer paired."
+            return failClipboardSend(
+                payload: .text(text),
+                reason: reason,
+                deviceId: deviceId,
+                deliveryKind: .text
+            )
+        }
+
+        let attempt = PendingClipboardSend(
+            payload: .text(text),
+            deviceId: device.id,
+            deliveryKind: .text
+        )
+        pendingClipboardSends[attempt.id] = attempt
+        activeClipboardSendId = attempt.id
+        clipboardTargetDeviceId = device.id
+        clipboardDeliveryKind = .text
+        clipboardDelivery = .sending
+        let outcome = sendPacket(ClipboardPackets.text(text), to: device.id)
+        guard outcome.isSent else {
+            return failClipboardSend(
+                id: attempt.id,
+                payload: .text(text),
+                reason: outcome.reason ?? "The clipboard did not go out.",
+                deviceId: device.id,
+                deliveryKind: .text
+            )
+        }
+
+        pendingClipboardSends.removeValue(forKey: attempt.id)
         lastClipboardSent = text
-        clipboardNotice = "Sent to \(device.name). Paste it on your phone."
+        clipboardDelivery = .sent
         return true
     }
 
@@ -1074,62 +1584,216 @@ final class AppModel {
     @discardableResult
     func sendClipboardImage() -> Bool {
         guard let data = ClipboardImage.pngData(from: pasteboard) else { return false }
-        return sendImageToPhone(data, filename: ClipboardImage.filename())
+        return sendImageToPhone(data, filename: ClipboardImage.filename(), to: selectedDeviceId)
     }
 
-    /// Sends a picture to the phone.
+    /// Sends a picture to one phone.
+    ///
+    /// An image is not called sent when its transfer is merely scheduled. The
+    /// state becomes sent only when the payload transfer has finished.
     @discardableResult
-    private func sendImageToPhone(_ data: Data, filename: String) -> Bool {
-        guard let device = pairedDevice else { return false }
-        if manager.accepts(NetworkPacket.PacketType.clipboardFile.rawValue, from: device.id) {
-            manager.sendClipboardFile(data: data, filename: filename, to: device.id)
-        } else {
-            shareImageFile(data: data, filename: filename)
+    private func sendImageToPhone(
+        _ data: Data,
+        filename: String,
+        to deviceId: String?
+    ) -> Bool {
+        let payload = ClipboardPayload.image(data: data, filename: filename)
+        let device = pairedDevices.first { $0.id == deviceId } ?? (deviceId == nil ? selectedDevice : nil)
+        guard let device else {
+            let reason = deviceId == nil
+                ? (SendOutcome.noPhone.reason ?? "There is no phone to send it to.")
+                : "The phone this clipboard was aimed at is no longer paired."
+            return failClipboardSend(
+                payload: payload,
+                reason: reason,
+                deviceId: deviceId,
+                deliveryKind: .imageFile
+            )
         }
-        clipboardNotice = "Sent to \(device.name). Open it on your phone."
+
+        let transferId = UUID().uuidString
+        let deliveryKind: ClipboardDeliveryKind = manager.accepts(
+            NetworkPacket.PacketType.clipboardFile.rawValue,
+            from: device.id
+        ) ? .imageClipboard : .imageFile
+        let attemptID = registerClipboardImageAttempt(
+            payload: payload,
+            deviceId: device.id,
+            transferId: transferId,
+            deliveryKind: deliveryKind
+        )
+
+        // The picture moves in a payload transfer. Keeping its row on the
+        // Files page gives the transfer the same phone ownership and progress
+        // as every other file.
+        let transfer = Transfer(
+            transferId: transferId,
+            filename: filename,
+            direction: "toPhone",
+            deviceId: device.id
+        )
+        transfer.state = "running"
+        transfer.totalBytes = data.count
+        container.mainContext.insert(transfer)
+        try? container.mainContext.save()
+
+        let outcome: SendOutcome
+        if deliveryKind == .imageClipboard {
+            outcome = manager.sendClipboardFile(
+                data: data,
+                filename: filename,
+                transferId: transferId,
+                to: device.id
+            )
+        } else {
+            outcome = shareImageFile(
+                data: data,
+                filename: filename,
+                transferId: transferId,
+                to: device.id
+            )
+        }
+        guard outcome.isSent else {
+            let reason = outcome.reason ?? "The image did not go out."
+            transfer.state = "failed"
+            transfer.errorMessage = reason
+            try? container.mainContext.save()
+            return failClipboardSend(
+                id: attemptID,
+                payload: payload,
+                reason: reason,
+                deviceId: device.id,
+                deliveryKind: deliveryKind
+            )
+        }
+
         return true
+    }
+
+    /// Records one image clipboard attempt and its exact transfer.
+    ///
+    /// The attempt id keeps overlapping image transfers apart. The phone is
+    /// part of every attempt, so changing the selected phone cannot redirect
+    /// a retry.
+    @discardableResult
+    func registerClipboardImageAttempt(
+        payload: ClipboardPayload,
+        deviceId: String,
+        transferId: String,
+        deliveryKind: ClipboardDeliveryKind
+    ) -> UUID {
+        let attempt = PendingClipboardSend(
+            payload: payload,
+            deviceId: deviceId,
+            transferId: transferId,
+            deliveryKind: deliveryKind
+        )
+        pendingClipboardSends[attempt.id] = attempt
+        activeClipboardSendId = attempt.id
+        clipboardTargetDeviceId = deviceId
+        clipboardDeliveryKind = deliveryKind
+        clipboardDelivery = .sending
+        return attempt.id
     }
 
     /// Sends an image to the phone as a shared file.
     ///
     /// The file is written to the app's own temporary folder first, because
     /// the bytes go over the wire from there.
-    private func shareImageFile(data: Data, filename: String) {
+    private func shareImageFile(
+        data: Data,
+        filename: String,
+        transferId: String,
+        to deviceId: String
+    ) -> SendOutcome {
         let folder = FileManager.default.temporaryDirectory
             .appending(path: "CKonnekt", directoryHint: .isDirectory)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let file = folder.appending(path: filename)
-        guard (try? data.write(to: file)) != nil else { return }
-        sendFile(at: file)
+        guard (try? data.write(to: file)) != nil else {
+            return .linkNotReady
+        }
+        return manager.sendFile(at: file, transferId: transferId, to: deviceId)
+    }
+
+    /// Records a clipboard send that did not happen and keeps it for retry.
+    @discardableResult
+    private func failClipboardSend(
+        id: UUID? = nil,
+        payload: ClipboardPayload,
+        reason: String,
+        deviceId: String?,
+        deliveryKind: ClipboardDeliveryKind
+    ) -> Bool {
+        let attempt = PendingClipboardSend(
+            id: id ?? UUID(),
+            payload: payload,
+            deviceId: deviceId,
+            deliveryKind: deliveryKind
+        )
+        pendingClipboardSends[attempt.id] = attempt
+        activeClipboardSendId = attempt.id
+        clipboardTargetDeviceId = deviceId
+        clipboardDeliveryKind = deliveryKind
+        clipboardDelivery = .failed(reason)
+        DebugLog.write("[CKonnekt] the clipboard did not go out: \(reason)")
+        return false
     }
 
     /// Puts an image from the phone on the Mac clipboard.
-    func applyClipboardImage(_ data: Data, name: String) {
+    func applyClipboardImage(_ data: Data, name: String, from deviceId: String = "") {
         guard data.isEmpty == false else { return }
         pasteboard.clearContents()
         pasteboard.setData(data, forType: .png)
         clipboardSync.rememberWrite(changeCount: pasteboard.changeCount)
         lastChangeCount = pasteboard.changeCount
+        clipboardFreshness.recordLocalUpdate()
+        lastClipboardDeviceId = deviceId
         clipboardNow = ClipboardNow(text: "", image: data)
-        keepClipboard(ClipboardEntry(kind: "image", content: name, source: "phone", imageData: data))
+        keepClipboard(ClipboardEntry(
+            kind: "image",
+            content: name,
+            source: "phone",
+            imageData: data,
+            deviceId: deviceId
+        ))
     }
 
     /// Puts text from the phone on the Mac clipboard.
     ///
-    /// The text is not sent back to the phone, and it is remembered so the
-    /// phone is not sent its own words when it asks for the Mac clipboard.
+    /// A connect packet can carry the time the phone copied the value. That
+    /// timestamp is compared only with earlier timestamps from the same
+    /// phone. The explicit stock Android "Send clipboard" packet has no
+    /// timestamp, so it is always applied.
     ///
-    /// This is not private, because the self-test feeds it the phone's
-    /// clipboard packet.
-    func applyClipboard(from phone: String) {
+    /// The text is not sent back to the phone. The app's own write is
+    /// remembered, so automatic sharing cannot echo it straight back.
+    func applyClipboard(
+        from phone: String,
+        from deviceId: String = "",
+        updatedAt: Date? = nil
+    ) {
         guard phone.isEmpty == false else { return }
+        if let updatedAt,
+           clipboardFreshness.accepts(phoneUpdatedAt: updatedAt, from: deviceId) == false {
+            DebugLog.write("[CKonnekt] ignored a stale clipboard from the phone")
+            return
+        }
         pasteboard.clearContents()
         pasteboard.setString(phone, forType: .string)
         clipboardSync.rememberWrite(changeCount: pasteboard.changeCount)
         lastChangeCount = pasteboard.changeCount
-        lastTextFromPhone = phone
+        lastTextFromPhoneByDevice[deviceId] = phone
+        if let updatedAt {
+            clipboardFreshness.recordPhoneUpdate(updatedAt, from: deviceId)
+            persistClipboardFreshness()
+        }
+        // The value kept for this Mac always has a Mac clock timestamp. A
+        // phone's clock never becomes the Mac's local clipboard time.
+        clipboardFreshness.recordLocalUpdate()
+        lastClipboardDeviceId = deviceId
         clipboardNow = ClipboardNow(text: phone, image: nil)
-        keepClipboard(ClipboardEntry(kind: "text", content: phone, source: "phone"))
+        keepClipboard(ClipboardEntry(kind: "text", content: phone, source: "phone", deviceId: deviceId))
     }
 
     /// Puts a phone number on the Mac clipboard.
@@ -1169,6 +1833,9 @@ final class AppModel {
         }
         clipboardSync.rememberWrite(changeCount: pasteboard.changeCount)
         lastChangeCount = pasteboard.changeCount
+        // A local write gets its own Mac-clock freshness time. It is never
+        // compared with a phone's clipboard timestamp.
+        clipboardFreshness.recordLocalUpdate()
     }
 
     /// Puts an entry at the top of the clipboard list, keeping the newest
@@ -1187,9 +1854,11 @@ final class AppModel {
 
     /// Notices a change on the Mac clipboard and keeps it in the history.
     ///
-    /// The change is only remembered here. It does not go to the phone: the
-    /// clipboard goes to the phone when the user asks for it, so nothing on
-    /// this Mac leaves it by accident.
+    /// Automatic sharing is off by default. When the user turns it on, newly
+    /// copied text goes to the selected phone. Manual Send stays available
+    /// either way. Pictures are kept in the history but are never sent
+    /// automatically, because the stock Android clipboard plugin accepts
+    /// text rather than pictures.
     ///
     /// A change the app made itself, because the phone sent it, is not a new
     /// copy here: the phone's text is already in the history.
@@ -1200,9 +1869,14 @@ final class AppModel {
         clipboardSync.forgetIfStale(changeCount: count)
         guard clipboardSync.shouldSend(changeCount: count) else { return }
         clipboardNow = ClipboardNow.read(pasteboard)
-        clipboardNotice = nil
+        clipboardFreshness.recordLocalUpdate()
         if clipboardNow.hasText {
             keepClipboard(ClipboardEntry(kind: "text", content: clipboardNow.text, source: "mac"))
+            if sharesClipboardAutomatically,
+               let device = selectedDevice,
+               device.status == .connected {
+                sendClipboardText(clipboardNow.text, to: device.id)
+            }
             return
         }
         // A picture with no text on it is an image to keep.
@@ -1210,39 +1884,38 @@ final class AppModel {
         keepClipboard(ClipboardEntry(kind: "image", content: ClipboardImage.filename(), source: "mac", imageData: data))
     }
 
-    /// The phone asked for the Mac clipboard.
+    /// Answers a desktop-style request for the Mac clipboard.
     ///
-    /// The request is the connect packet with `send` turned on, and the
-    /// answer is the same text the user would send by hand. The phone's own
-    /// words are not sent back: the phone knows them.
-    ///
-    /// This is not private, because the self-test asks for the clipboard the
-    /// way the phone does.
-    func answerClipboardRequest() {
+    /// Stock Android does not use this request path. Its explicit "Send
+    /// clipboard" action sends the phone's value to the Mac, which is handled
+    /// by `applyClipboard`. This method remains for KDE Connect desktop peers
+    /// that ask for the Mac value.
+    func answerClipboardRequest(from deviceId: String? = nil) {
+        let target = deviceId ?? selectedDeviceId
         guard let text = pasteboard.string(forType: .string), text.isEmpty == false else {
             sendClipboardImage()
             return
         }
-        guard text != lastTextFromPhone else { return }
-        sendClipboardText(text)
+        guard text != lastTextFromPhoneByDevice[target ?? ""] else { return }
+        sendClipboardText(text, to: target)
     }
 
     // MARK: - Texts
 
     /// The thread the user has open, so a new message there is not unread.
-    var openThreadId: String?
+    var openThreadUid: UUID?
 
     /// Asks the phone for its conversations.
     func requestConversations() {
-        guard let device = pairedDevice else { return }
+        guard let device = selectedDevice else { return }
         manager.send(SmsRequests.conversations(), to: device.id)
     }
 
     /// Asks the phone for the messages in one conversation.
     func openConversation(_ thread: MessageThread) {
-        openThreadId = thread.threadId
+        openThreadUid = thread.uid
         markRead(thread)
-        guard let device = pairedDevice else { return }
+        guard let device = device(for: thread) else { return }
         // A conversation the Mac started has no id on the phone yet, so there
         // is nothing to ask for yet. A conversation the phone knows by two
         // ids is asked for by both, so no message is left out.
@@ -1251,22 +1924,32 @@ final class AppModel {
         }
     }
 
+    /// The phone a conversation belongs to.
+    ///
+    /// A reply always goes back to the phone that supplied the conversation,
+    /// even when another phone is selected for new work.
+    private func device(for thread: MessageThread) -> LiveDevice? {
+        guard thread.deviceId.isEmpty == false else { return nil }
+        return devices.first(where: { $0.id == thread.deviceId })
+    }
+
     /// Sends a text to the number the thread is with.
     ///
     /// The bubble is in the store before the packet goes out, so the message
     /// shows at once with a sending state. The phone's echo turns it into a
     /// sent message.
     ///
-    /// A packet that never went out is called failed at once, and a text the
-    /// phone never echoes is called failed after a while, so no bubble waits
-    /// for an answer that will never come.
+    /// A packet that never went out is called failed at once. A text the
+    /// phone never echoes becomes unconfirmed after a short wait, because
+    /// the missing confirmation does not prove that Android failed to send it.
     @discardableResult
     func sendText(_ text: String, to thread: MessageThread) -> Bool {
         guard SmsCompose.canSend(text) else { return false }
         guard thread.address.isEmpty == false else { return false }
         let body = SmsCompose.body(text)
         let message = Message(messageId: UUID().uuidString, body: body, isOutgoing: true)
-        message.deliveryState = SmsDelivery.sending.rawValue
+        message.attemptedAt = Date.now
+        message.deliveryState = SmsDelivery.queued.rawValue
         message.thread = thread
         message.isRead = true
         thread.snippet = body
@@ -1280,15 +1963,40 @@ final class AppModel {
         return true
     }
 
-    /// Sends a text again that did not go out.
+    /// Sends a text again from its existing bubble.
+    ///
+    /// The same `Message` row is reused. Its uid, place in the conversation,
+    /// and attachments stay the same, so a retry never makes a duplicate
+    /// bubble.
     @discardableResult
     func retry(_ message: Message) -> Bool {
         guard message.isOutgoing else { return false }
+        guard SmsDelivery.isRetryable(message.deliveryState) else { return false }
         guard let thread = message.thread else { return false }
         guard thread.address.isEmpty == false else { return false }
-        message.deliveryState = SmsDelivery.sending.rawValue
+        let previousState = message.deliveryState
+        let previousProviderID = message.phoneId
+        message.deliveryState = SmsDelivery.queued.rawValue
+        message.deliveryError = ""
+        // The old provider record belongs to the old attempt. Keep its id so
+        // a late echo can be recognized, but never let it change the new
+        // attempt's status.
+        message.retirePhoneID(previousProviderID)
         message.phoneId = ""
-        message.date = Date.now
+        if previousProviderID.isEmpty,
+           previousState == SmsDelivery.unconfirmed.rawValue
+            || previousState == SmsDelivery.androidSending.rawValue {
+            // Android's echo has no request id. When the earlier attempt had
+            // no provider id either, a matching record cannot be attributed
+            // to one of the two attempts. Keep that uncertainty explicit so
+            // a late echo cannot confirm the retry by accident.
+            message.hasUnattributedProviderAttempt = true
+        }
+        message.providerDate = nil
+        message.deliveryStartedAt = Date.now
+        message.attemptedAt = Date.now
+        // `date` stays where it was. The bubble keeps its uid, row, and
+        // place in the conversation when it is sent again.
         try? container.mainContext.save()
         putOnTheWire(message, to: thread)
         return true
@@ -1296,18 +2004,25 @@ final class AppModel {
 
     /// Puts a text on the wire and watches it until the phone answers.
     private func putOnTheWire(_ message: Message, to thread: MessageThread) {
-        guard let device = pairedDevice else {
-            callFailed(message, reason: SendOutcome.noPhone.reason)
+        guard let device = device(for: thread) else {
+            let reason = thread.deviceId.isEmpty
+                ? "This conversation does not belong to a paired phone yet."
+                : SendOutcome.noPhone.reason
+            callFailed(message, reason: reason)
             return
         }
-        let outcome = manager.send(
+        let outcome = sendPacket(
             SmsRequests.send(address: thread.address, body: message.body),
             to: device.id
         )
         switch outcome {
         case .sent:
+            message.deliveryState = SmsDelivery.sending.rawValue
+            message.deliveryError = ""
+            message.deliveryStartedAt = Date.now
+            try? container.mainContext.save()
             watch(message, after: SmsDelivery.timeout)
-        case .noPhone, .linkNotReady:
+        case .noPhone, .linkNotReady, .notPaired:
             callFailed(message, reason: outcome.reason)
         }
     }
@@ -1315,14 +2030,17 @@ final class AppModel {
     /// Calls a text failed, so the user sees that it did not go out.
     private func callFailed(_ message: Message, reason: String?) {
         message.deliveryState = SmsDelivery.failed.rawValue
+        message.deliveryError = reason ?? "The text did not go out."
+        message.deliveryStartedAt = nil
         try? container.mainContext.save()
         DebugLog.write("[CKonnekt] the text did not go out: \(reason ?? "unknown reason")")
     }
 
     /// Waits for the phone's echo of a text.
     ///
-    /// The phone does not say that a text did not go out, so a text that is
-    /// not echoed in time is called failed, and the user can send it again.
+    /// The phone does not say that a text did not go out. A text that is not
+    /// echoed in time is therefore called unconfirmed, and the user can send
+    /// it again with the warning that it may still deliver.
     private func watch(_ message: Message, after seconds: TimeInterval) {
         let id = message.uid
         Task { [weak self] in
@@ -1332,40 +2050,68 @@ final class AppModel {
         }
     }
 
-    /// Calls a text failed when the phone has not echoed it in time.
+    /// Stops waiting when Android has not reported a matching status in time.
+    ///
+    /// A missing Android status does not prove that the text failed. The
+    /// state becomes `unconfirmed`, and the wording tells the user that
+    /// sending it again can deliver it twice.
     private func expire(_ id: UUID) {
         let context = container.mainContext
         let stored = (try? context.fetch(FetchDescriptor<Message>())) ?? []
         guard let message = stored.first(where: { $0.uid == id }) else { return }
+        guard let startedAt = message.deliveryStartedAt else {
+            // Older rows have no local start time. Give them a full timeout
+            // from now instead of mixing in Android's clock.
+            message.deliveryStartedAt = Date.now
+            try? context.save()
+            watch(message, after: SmsDelivery.timeout)
+            return
+        }
         let state = SmsDelivery.state(
             now: message.deliveryState,
-            waited: Date.now.timeIntervalSince(message.date),
-            confirmed: message.phoneId.isEmpty == false
+            waited: Date.now.timeIntervalSince(startedAt)
         )
         guard state != message.deliveryState else { return }
         message.deliveryState = state
+        if state == SmsDelivery.unconfirmed.rawValue {
+            message.deliveryError = SmsDelivery.unconfirmedReason
+        }
         try? context.save()
-        DebugLog.write("[CKonnekt] the phone did not echo the text: \(message.body)")
+        DebugLog.write("[CKonnekt] Android did not confirm the text in time")
     }
 
     /// Looks after the texts that were on their way.
     ///
-    /// A text the phone never echoes is called failed, so no bubble waits
-    /// forever. Texts that were on their way when the app was closed are
-    /// looked at too, with the time they have already waited.
+    /// A queued text found after a restart never reached the transport and
+    /// is known to have failed. A text that was on the wire is called
+    /// unconfirmed, not failed, when Android has not reported a matching
+    /// provider status in time.
     func lookAfterTextsOnTheirWay() {
         let context = container.mainContext
         let stored = (try? context.fetch(FetchDescriptor<Message>())) ?? []
         var changed = false
-        for message in stored where SmsDelivery.isWaiting(message.deliveryState) {
-            let waited = Date.now.timeIntervalSince(message.date)
-            let state = SmsDelivery.state(
-                now: message.deliveryState,
-                waited: waited,
-                confirmed: message.phoneId.isEmpty == false
-            )
+        for message in stored {
+            if message.deliveryState == SmsDelivery.queued.rawValue {
+                message.deliveryState = SmsDelivery.failed.rawValue
+                message.deliveryError = SmsDelivery.queuedInterruptedReason
+                message.deliveryStartedAt = nil
+                changed = true
+                continue
+            }
+            guard SmsDelivery.isWaiting(message.deliveryState) else { continue }
+            if message.deliveryStartedAt == nil {
+                // A row from an older app version has no local timer. Start
+                // one now rather than using Android's wall clock.
+                message.deliveryStartedAt = Date.now
+                changed = true
+            }
+            let waited = Date.now.timeIntervalSince(message.deliveryStartedAt ?? Date.now)
+            let state = SmsDelivery.state(now: message.deliveryState, waited: waited)
             if state != message.deliveryState {
                 message.deliveryState = state
+                if state == SmsDelivery.unconfirmed.rawValue {
+                    message.deliveryError = SmsDelivery.unconfirmedReason
+                }
                 changed = true
             }
             guard SmsDelivery.isWaiting(message.deliveryState) else { continue }
@@ -1385,20 +2131,26 @@ final class AppModel {
         try? container.mainContext.save()
     }
 
-    /// The conversation with a number, made when there is none yet.
+    /// The conversation with a number on one phone, made when there is none
+    /// yet.
     ///
     /// The compose sheet starts a conversation with a number the phone has
-    /// never listed, so the thread has to exist before the first text.
-    func conversation(with address: String) -> MessageThread {
+    /// never listed, so the thread has to exist before the first text. The
+    /// phone id is part of the lookup, because two phones may know the same
+    /// conversation under the same local id.
+    func conversation(with address: String, deviceId: String) -> MessageThread {
         let number = address.trimmingCharacters(in: .whitespacesAndNewlines)
         let context = container.mainContext
         let stored = (try? context.fetch(FetchDescriptor<MessageThread>())) ?? []
-        if let found = stored.first(where: {
-            $0.address == number || $0.threadId == number || PhoneNumber.same($0.address, number)
+        if let found = stored.first(where: { thread in
+            thread.deviceId == deviceId
+                && (thread.address == number
+                    || thread.threadId == number
+                    || PhoneNumber.same(thread.address, number))
         }) {
             return found
         }
-        let thread = MessageThread(threadId: number, address: number)
+        let thread = MessageThread(threadId: number, address: number, deviceId: deviceId)
         context.insert(thread)
         try? context.save()
         return thread
@@ -1418,6 +2170,45 @@ final class AppModel {
         conversations().reduce(0) { $0 + $1.unreadCount }
     }
 
+    /// Marks every conversation as read.
+    ///
+    /// Opening the Messages page is the user's acknowledgement of the
+    /// message list. Individual conversations are still marked when they are
+    /// opened directly.
+    func markAllMessagesRead() {
+        let context = container.mainContext
+        let stored = (try? context.fetch(FetchDescriptor<MessageThread>())) ?? []
+        var changed = false
+        for thread in stored {
+            let unreadMessages = thread.messages.filter { $0.isRead == false }
+            guard thread.unreadCount != 0 || unreadMessages.isEmpty == false else { continue }
+            thread.unreadCount = 0
+            for message in unreadMessages { message.isRead = true }
+            changed = true
+        }
+        if changed { try? context.save() }
+    }
+
+    /// Marks every reported call as read.
+    func markCallsRead() {
+        let context = container.mainContext
+        let stored = (try? context.fetch(FetchDescriptor<CallRecord>())) ?? []
+        let unread = stored.filter { $0.isRead == false }
+        guard unread.isEmpty == false else { return }
+        for call in unread { call.isRead = true }
+        try? context.save()
+    }
+
+    /// Marks every mirrored notification as read.
+    func markNotificationsRead() {
+        let context = container.mainContext
+        let stored = (try? context.fetch(FetchDescriptor<PhoneNotification>())) ?? []
+        let unread = stored.filter { $0.isRead == false }
+        guard unread.isEmpty == false else { return }
+        for alert in unread { alert.isRead = true }
+        try? context.save()
+    }
+
     /// Takes the messages the phone sent and puts them in the store.
     ///
     /// The phone sends the newest message of every conversation when the app
@@ -1429,7 +2220,11 @@ final class AppModel {
     /// conversation can have two ids, when the number is written in two
     /// ways. The conversation is found by the number as well, so one number
     /// is one row in the list.
-    func merge(_ messages: [SmsMessage], threadId fallbackThreadId: String = "") {
+    func merge(
+        _ messages: [SmsMessage],
+        threadId fallbackThreadId: String = "",
+        deviceId: String = ""
+    ) {
         guard messages.isEmpty == false else { return }
         let context = container.mainContext
         var stored = (try? context.fetch(FetchDescriptor<MessageThread>())) ?? []
@@ -1442,37 +2237,109 @@ final class AppModel {
             // already there, waiting to be confirmed. The phone may know the
             // conversation by an id the Mac does not have yet, so the bubble
             // finds its conversation first.
-            if incoming.isOutgoing,
-               let pending = pendingMessage(body: incoming.body, address: incoming.address, in: stored) {
-                // The phone's own account of the text: sent, on its way out,
-                // or failed. A text the phone could not send is called failed
-                // here too, instead of waiting for an echo that never comes.
-                pending.deliveryState = incoming.deliveryState ?? SmsDelivery.sent.rawValue
-                pending.phoneId = incoming.id
-                if let date = incoming.date { pending.date = date }
-                if let thread = pending.thread {
-                    thread.remember(phoneThreadId: remoteId)
-                    if incoming.address.isEmpty == false {
-                        thread.address = PhoneNumber.preferred(thread.address, incoming.address)
+            if incoming.isOutgoing {
+                switch pendingMessage(
+                    body: incoming.body,
+                    address: incoming.address,
+                    deviceId: deviceId,
+                    incomingId: incoming.id,
+                    in: stored
+                ) {
+                case .none:
+                    // This provider record does not belong to a local
+                    // attempt. It can still be a message the phone sent on
+                    // its own, so it is stored on its own below.
+                    break
+                case .ambiguous:
+                    // Two identical texts from this phone are in their way at
+                    // once, and Android did not give us an id that names one
+                    // of them. Guessing would put one phone's provider status
+                    // on the other text.
+                    DebugLog.write(
+                        "[CKonnekt] ignored an ambiguous SMS provider echo from \(deviceId)"
+                    )
+                    continue
+                case .retired:
+                    // This id belongs to an older attempt of a bubble that was
+                    // sent again. It must not overwrite the new attempt.
+                    continue
+                case .unattributed(let pending):
+                    // The earlier attempt never had a provider id, and
+                    // Android's echo does not carry a request id. The record
+                    // therefore cannot be assigned to the old attempt or the
+                    // repeated one. Keep one bubble, but do not turn an
+                    // uncertain record into a sent confirmation.
+                    pending.deliveryState = SmsDelivery.unconfirmed.rawValue
+                    pending.deliveryError = SmsDelivery.unattributedProviderReason
+                    pending.deliveryStartedAt = nil
+                    pending.retirePhoneID(incoming.id)
+                    if let thread = pending.thread {
+                        thread.remember(phoneThreadId: remoteId)
+                        if incoming.address.isEmpty == false {
+                            thread.address = PhoneNumber.preferred(thread.address, incoming.address)
+                        }
                     }
+                    continue
+                case .current(let pending):
+                    // The phone's own account of the text: sent, still going,
+                    // queued, or failed. Only Android type 2 is a sent
+                    // confirmation.
+                    let echoedState = incoming.deliveryState
+                    pending.deliveryState = echoedState ?? SmsDelivery.sending.rawValue
+                    pending.retirePhoneID(pending.phoneId)
+                    pending.phoneId = incoming.id
+                    pending.providerDate = incoming.date ?? pending.providerDate
+                    // Android's date is provider metadata. The local attempt
+                    // clock and the bubble's place never move.
+                    pending.deliveryStartedAt = pending.deliveryState == SmsDelivery.sending.rawValue
+                        ? Date.now
+                        : nil
+                    if echoedState == SmsDelivery.androidFailed.rawValue {
+                        pending.deliveryError = "Android reported that this text failed."
+                    } else if echoedState != SmsDelivery.sending.rawValue {
+                        pending.deliveryError = ""
+                    }
+                    if let thread = pending.thread {
+                        thread.remember(phoneThreadId: remoteId)
+                        if incoming.address.isEmpty == false {
+                            thread.address = PhoneNumber.preferred(thread.address, incoming.address)
+                        }
+                    }
+                    if pending.deliveryState == SmsDelivery.sending.rawValue {
+                        watch(pending, after: SmsDelivery.timeout)
+                    }
+                    continue
                 }
-                continue
             }
 
             let thread: MessageThread
-            if let found = stored.first(where: {
-                $0.phoneThreadIds.contains(remoteId) || $0.threadId == remoteId
+            if let found = stored.first(where: { thread in
+                guard threadBelongsTo(thread, deviceId: deviceId) else { return false }
+                guard thread.phoneThreadIds.contains(remoteId) || thread.threadId == remoteId else {
+                    return false
+                }
+                // A provider record names a number too. When both numbers
+                // are known and disagree, the record is not about this
+                // conversation, even if the phone reused its thread id.
+                return incoming.address.isEmpty
+                    || thread.address.isEmpty
+                    || PhoneNumber.same(thread.address, incoming.address)
             }) {
                 thread = found
             } else if incoming.address.isEmpty == false,
-                      let found = stored.first(where: {
-                          PhoneNumber.same($0.address, incoming.address)
+                      let found = stored.first(where: { thread in
+                          threadBelongsTo(thread, deviceId: deviceId)
+                              && PhoneNumber.same(thread.address, incoming.address)
                       }) {
                 // The phone knows the conversation by another number, written
                 // in another way. It is the same conversation.
                 thread = found
             } else {
-                thread = MessageThread(threadId: remoteId, address: incoming.address)
+                thread = MessageThread(
+                    threadId: remoteId,
+                    address: incoming.address,
+                    deviceId: deviceId
+                )
                 // The conversation is as old as its newest message, not as
                 // old as the moment the app made the row.
                 thread.lastMessageDate = incoming.date ?? Date.now
@@ -1484,7 +2351,7 @@ final class AppModel {
                 thread.address = PhoneNumber.preferred(thread.address, incoming.address)
             }
             if thread.contactName.isEmpty, incoming.address.isEmpty == false {
-                thread.contactName = contactName(for: incoming.address)
+                thread.contactName = contactName(for: incoming.address, deviceId: thread.deviceId)
             }
 
             let messageDate = incoming.date ?? Date.now
@@ -1502,8 +2369,14 @@ final class AppModel {
             }
             if let existing {
                 existing.body = incoming.body
-                existing.date = messageDate
-                existing.deliveryState = incoming.deliveryState ?? SmsDelivery.sent.rawValue
+                if existing.isOutgoing {
+                    // Android's wall clock is provider metadata. It never
+                    // moves the Mac's bubble or its local attempt order.
+                    existing.providerDate = incoming.date ?? existing.providerDate
+                } else {
+                    existing.date = messageDate
+                }
+                existing.deliveryState = storedDeliveryState(for: incoming)
                 existing.phoneId = incoming.id
                 if incoming.isRead { existing.isRead = true }
                 mergeAttachments(incoming.attachments, into: existing)
@@ -1516,7 +2389,11 @@ final class AppModel {
                 date: messageDate,
                 isOutgoing: incoming.isOutgoing
             )
-            message.deliveryState = incoming.deliveryState ?? SmsDelivery.sent.rawValue
+            // Android's wall clock is kept for display, but it is never used
+            // to order local attempts. A message received now is ordered by
+            // the Mac's own receipt clock.
+            message.attemptedAt = Date.now
+            message.deliveryState = storedDeliveryState(for: incoming)
             message.isRead = incoming.isRead
             message.subscriptionId = incoming.subscriptionId
             message.phoneId = incoming.id
@@ -1525,7 +2402,7 @@ final class AppModel {
             mergeAttachments(incoming.attachments, into: message)
 
             if incoming.isOutgoing == false, incoming.isRead == false,
-               openThreadId != thread.threadId {
+               openThreadUid != thread.uid {
                 thread.unreadCount += 1
             }
         }
@@ -1533,6 +2410,16 @@ final class AppModel {
         // One number is one row in the list, even when the phone knows it
         // by two ids.
         mergeDuplicateThreads()
+    }
+
+    /// The state stored for a message that came from Android.
+    ///
+    /// Android's sent type is the only proof that a text was sent. A draft
+    /// stays a draft. A received message has no outgoing delivery to report,
+    /// so it is stored without one.
+    private func storedDeliveryState(for incoming: SmsMessage) -> String {
+        guard incoming.isOutgoing else { return "" }
+        return incoming.deliveryState ?? SmsDelivery.draft.rawValue
     }
 
     /// What the conversation list shows for a message.
@@ -1597,57 +2484,128 @@ final class AppModel {
         guard attachment.data == nil else { return }
         guard attachment.partId >= 0 else { return }
         guard requestedAttachmentIds.contains(attachment.uid) == false else { return }
-        guard let device = pairedDevice else { return }
+        let thread = attachment.message?.thread
+        // The attachment id belongs to one phone. An ownerless legacy row
+        // must not borrow the currently selected phone's id.
+        guard let device = thread.flatMap({ device(for: $0) }) else { return }
 
         let packet = SmsRequests.attachment(
             partId: attachment.partId,
             uniqueIdentifier: attachment.uniqueIdentifier
         )
-        let outcome = manager.send(packet, to: device.id)
+        let outcome = sendPacket(packet, to: device.id)
         if outcome.isSent {
             requestedAttachmentIds.insert(attachment.uid)
         }
     }
 
     /// Puts the full picture the phone sent into its attachment.
-    func applySmsAttachment(uniqueIdentifier: String, data: Data) {
+    func applySmsAttachment(
+        uniqueIdentifier: String,
+        data: Data,
+        deviceId: String = ""
+    ) {
         guard uniqueIdentifier.isEmpty == false, data.isEmpty == false else { return }
         let context = container.mainContext
         let stored = (try? context.fetch(FetchDescriptor<MessageAttachment>())) ?? []
-        guard let attachment = stored.first(where: {
-            $0.data == nil
-                && ($0.uniqueIdentifier == uniqueIdentifier || $0.filename == uniqueIdentifier)
+        guard let attachment = stored.first(where: { attachment in
+            guard attachment.data == nil else { return false }
+            guard attachment.uniqueIdentifier == uniqueIdentifier
+                || attachment.filename == uniqueIdentifier else { return false }
+            guard deviceId.isEmpty == false else { return true }
+            guard let thread = attachment.message?.thread else { return false }
+            return threadBelongsTo(thread, deviceId: deviceId)
         }) else { return }
         attachment.data = data
         try? context.save()
         requestedAttachmentIds.remove(attachment.uid)
     }
 
+    /// True when a conversation may belong to the phone that sent a message.
+    ///
+    /// A conversation from an older CKonnekt has no phone id. The first
+    /// phone that names that conversation adopts it.
+    private func threadBelongsTo(_ thread: MessageThread, deviceId: String) -> Bool {
+        DeviceRouting.recordBelongs(
+            storedDeviceID: thread.deviceId,
+            incomingDeviceID: deviceId
+        )
+    }
+
+    /// How a phone's provider echo matches a bubble made on the Mac.
+    private enum PendingMessageMatch {
+        /// No local bubble owns this echo.
+        case none
+        /// The echo names the current attempt of this bubble.
+        case current(Message)
+        /// The echo names an older attempt that was sent again.
+        case retired
+        /// The echo matches a retry whose earlier attempt had no provider id.
+        ///
+        /// Android's echo cannot say which of the two attempts it belongs to.
+        case unattributed(Message)
+        /// More than one identical bubble could own the echo.
+        case ambiguous
+    }
+
     /// The bubble the Mac drew for a message that is on its way to the phone.
     ///
-    /// The conversation with the same number is the right one, because the
-    /// same words can be on their way to two people at once.
-    ///
-    /// A bubble the phone has not confirmed yet is found, whether it is still
-    /// waiting or was called failed for waiting too long. A late echo still
-    /// belongs to that bubble, instead of making a second one.
-    private func pendingMessage(body: String, address: String, in threads: [MessageThread]) -> Message? {
-        let waiting = threads.flatMap { thread in
-            thread.messages
-                .filter {
-                    $0.isOutgoing
-                    && $0.phoneId.isEmpty
-                    && $0.body == body
-                    && ($0.deliveryState == SmsDelivery.sending.rawValue
-                        || $0.deliveryState == SmsDelivery.failed.rawValue)
-                }
-                .map { (thread: thread, message: $0) }
+    /// The pure matching rule lives in CKonnektKit, where it is covered by
+    /// unit tests. This adapter keeps the app's message rows and maps the
+    /// matched row back to the bubble the user sees.
+    private func pendingMessage(
+        body: String,
+        address: String,
+        deviceId: String,
+        incomingId: String,
+        in threads: [MessageThread]
+    ) -> PendingMessageMatch {
+        let attempts = threads.flatMap { thread -> [SmsProviderAttempt] in
+            guard threadBelongsTo(thread, deviceId: deviceId) else { return [] }
+            return thread.messages.compactMap { message -> SmsProviderAttempt? in
+                guard message.isOutgoing else { return nil }
+                return SmsProviderAttempt(
+                    id: message.uid,
+                    body: message.body,
+                    address: thread.address,
+                    deliveryState: message.deliveryState,
+                    providerId: message.phoneId,
+                    retiredProviderIds: message.retiredPhoneIds,
+                    hasUnattributedProviderAttempt: message.hasUnattributedProviderAttempt
+                )
+            }
         }
-        if address.isEmpty == false,
-           let found = waiting.first(where: { PhoneNumber.same($0.thread.address, address) }) {
-            return found.message
+
+        let match = SmsProviderEchoMatcher.match(
+            echoBody: body,
+            echoAddress: address,
+            providerId: incomingId,
+            attempts: attempts
+        )
+        switch match {
+        case .none:
+            return .none
+        case .retired:
+            return .retired
+        case .ambiguous:
+            return .ambiguous
+        case .current(let id):
+            guard let message = message(with: id, in: threads) else { return .none }
+            return .current(message)
+        case .unattributed(let id):
+            guard let message = message(with: id, in: threads) else { return .none }
+            return .unattributed(message)
         }
-        return waiting.first?.message
+    }
+
+    /// The local message row with one stable id.
+    private func message(with id: UUID, in threads: [MessageThread]) -> Message? {
+        for thread in threads {
+            if let message = thread.messages.first(where: { $0.uid == id }) {
+                return message
+            }
+        }
+        return nil
     }
 
     /// The name of the contact with this number, when the phone's contacts
@@ -1655,16 +2613,25 @@ final class AppModel {
     ///
     /// The phone writes the number one way and the conversation another, so
     /// every number of every contact is looked at.
-    private func contactName(for address: String) -> String {
+    private func contactName(for address: String, deviceId: String = "") -> String {
         guard address.isEmpty == false else { return "" }
         let stored = (try? container.mainContext.fetch(FetchDescriptor<Contact>())) ?? []
         for contact in stored {
+            guard contactBelongsTo(contact, deviceId: deviceId) else { continue }
             let numbers = contact.numbers.isEmpty ? [contact.number] : contact.numbers
             for number in numbers where PhoneNumber.same(number, address) {
                 return contact.name
             }
         }
         return ""
+    }
+
+    /// True when a contact may belong to the phone that supplied it.
+    private func contactBelongsTo(_ contact: Contact, deviceId: String) -> Bool {
+        DeviceRouting.recordBelongs(
+            storedDeviceID: contact.deviceId,
+            incomingDeviceID: deviceId
+        )
     }
 
     /// The contacts that fit what the user is typing.
@@ -1675,15 +2642,28 @@ final class AppModel {
     func contactRecipients(
         for query: String,
         limit: Int = 6,
-        preferredName: String = NSFullUserName()
+        preferredName: String = NSFullUserName(),
+        deviceId: String? = nil
     ) -> [SmsRecipient] {
-        if contactBookLoaded == false { reloadContacts() }
         return ContactSearch.suggestions(
             query: query,
-            in: contactBook,
+            in: contactEntries(for: deviceId),
             limit: limit,
             preferredName: preferredName
         ).map(\.recipient)
+    }
+
+    /// The contacts of one phone.
+    ///
+    /// The compose sheet may stay open after the selected phone changes. It
+    /// keeps using the phone captured when it opened, so this lookup is
+    /// always made for one exact owner.
+    private func contactEntries(for deviceId: String?) -> [ContactEntry] {
+        let owner = deviceId ?? selectedDeviceId ?? ""
+        let stored = (try? container.mainContext.fetch(FetchDescriptor<Contact>())) ?? []
+        return stored
+            .filter { $0.deviceId == owner }
+            .map(\.entry)
     }
 
     /// Reads the contacts of the phone into memory.
@@ -1694,7 +2674,15 @@ final class AppModel {
     /// phone sends new ones.
     func reloadContacts() {
         let stored = (try? container.mainContext.fetch(FetchDescriptor<Contact>())) ?? []
-        contactBook = stored.map(\.entry)
+        let selectedId = selectedDeviceId ?? ""
+
+        contactBook = stored
+            .filter { contact in
+                selectedId.isEmpty
+                    ? contact.deviceId.isEmpty
+                    : contact.deviceId == selectedId
+            }
+            .map(\.entry)
         contactBookLoaded = true
     }
 
@@ -1702,13 +2690,19 @@ final class AppModel {
     ///
     /// The phone sends its contacts in batches, and the whole book is not
     /// read again for every batch. The new cards are put in the book that
-    /// is already in memory.
-    private func remember(_ contacts: [PhoneContact]) {
+    /// is already in memory. Only the selected phone changes the book used
+    /// by the recipient field.
+    private func remember(_ contacts: [PhoneContact], from deviceId: String) {
         guard contactBookLoaded else { return }
+        guard deviceId == selectedDeviceId else { return }
         for contact in contacts {
             let numbers = contact.numbers.filter { $0.isEmpty == false }
-            let entry = ContactEntry(id: contact.uid, name: contact.name, numbers: numbers)
-            if let index = contactBook.firstIndex(where: { $0.id == contact.uid }) {
+            let entry = ContactEntry(
+                id: deviceId + "|" + contact.uid,
+                name: contact.name,
+                numbers: numbers
+            )
+            if let index = contactBook.firstIndex(where: { $0.id == entry.id }) {
                 contactBook[index] = entry
             } else {
                 contactBook.append(entry)
@@ -1720,15 +2714,23 @@ final class AppModel {
     ///
     /// These are the people a text is usually for, so the recipient field
     /// offers them before anything else.
-    func recentRecipients(limit: Int = 4) -> [SmsRecipient] {
+    func recentRecipients(limit: Int = 4, deviceId: String? = nil) -> [SmsRecipient] {
         let context = container.mainContext
         let stored = (try? context.fetch(FetchDescriptor<MessageThread>(
             sortBy: [SortDescriptor(\MessageThread.lastMessageDate, order: .reverse)]
         ))) ?? []
-        return stored.prefix(limit).compactMap { thread in
-            guard thread.address.isEmpty == false else { return nil }
-            return SmsRecipient(id: thread.threadId, name: thread.title, number: thread.address)
-        }
+        let owner = deviceId ?? selectedDeviceId ?? ""
+        return stored
+            .filter { $0.deviceId == owner }
+            .prefix(limit)
+            .compactMap { thread in
+                guard thread.address.isEmpty == false else { return nil }
+                return SmsRecipient(
+                    id: thread.deviceId + "|" + thread.threadId,
+                    name: thread.title,
+                    number: thread.address
+                )
+            }
     }
 
     /// The number of the contact with this name, when the phone's contacts
@@ -1736,12 +2738,11 @@ final class AppModel {
     ///
     /// The name is written the way a person writes it, so the case and the
     /// accents are put aside before the names are compared.
-    func contactNumber(named name: String) -> String {
+    func contactNumber(named name: String, deviceId: String? = nil) -> String {
         let wanted = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard wanted.isEmpty == false else { return "" }
-        if contactBookLoaded == false { reloadContacts() }
         let folded = wanted.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
-        for contact in contactBook {
+        for contact in contactEntries(for: deviceId) {
             let contactName = contact.name.folding(
                 options: [.caseInsensitive, .diacriticInsensitive],
                 locale: .current
@@ -1757,10 +2758,9 @@ final class AppModel {
     ///
     /// The sheet for a new text shows it under the recipient field, so the
     /// person can see who the text is going to.
-    func nameOfContact(with number: String) -> String {
+    func nameOfContact(with number: String, deviceId: String? = nil) -> String {
         guard number.isEmpty == false else { return "" }
-        if contactBookLoaded == false { reloadContacts() }
-        for contact in contactBook {
+        for contact in contactEntries(for: deviceId) {
             for candidate in contact.numbers where PhoneNumber.same(candidate, number) {
                 return contact.name
             }
@@ -1780,7 +2780,10 @@ final class AppModel {
         var changed = false
 
         for thread in stored {
-            guard let twin = kept.first(where: { PhoneNumber.same($0.address, thread.address) }) else {
+            guard let twin = kept.first(where: { candidate in
+                threadBelongsTo(candidate, deviceId: thread.deviceId)
+                    && PhoneNumber.same(candidate.address, thread.address)
+            }) else {
                 kept.append(thread)
                 continue
             }
@@ -1792,6 +2795,8 @@ final class AppModel {
 
     /// Puts one conversation into another.
     private func merge(_ thread: MessageThread, into target: MessageThread) {
+        if target.deviceId.isEmpty { target.deviceId = thread.deviceId }
+
         // The messages move to the row that stays.
         let messages = Array(thread.messages)
         for message in messages {
@@ -1825,37 +2830,122 @@ final class AppModel {
         switch event {
         case .devicesChanged(let live):
             updateDevices(live)
-        case .pairRequested(let deviceId, let name):
+        case .pairRequested(
+            let deviceId,
+            let name,
+            let replacesExistingTrust,
+            let trustEpoch
+        ):
+            guard manager.trustEpoch(for: deviceId) == trustEpoch else { return }
+            if replacesExistingTrust {
+                // The old relationship ended before the phone asked to pair
+                // again. Its rows and pending work are finalized here too.
+                revokeLocalTrust(
+                    for: deviceId,
+                    reason: "The phone started a new pairing."
+                )
+            }
             // The phone asked to pair with this Mac. The user has to answer.
             guard pairing == nil else { return }
-            pairing = PairingSheetState(deviceId: deviceId, name: name, phase: .approvalRequired)
+            pairing = PairingSheetState(
+                deviceId: deviceId,
+                name: name,
+                phase: .approvalRequired,
+                trustEpoch: trustEpoch
+            )
             isFindPhonePresented = true
-        case .pairingFinished(let deviceId, let result):
-            finishPairing(deviceId: deviceId, result: result)
-        case .packet(let deviceId, let packet, let receivedAt):
-            handle(packet, from: deviceId, receivedAt: receivedAt)
-        case .notificationRefreshRequested(let deviceId, let requestedAt):
+        case .trustRevoked(let deviceId, let trustEpoch):
+            guard manager.trustEpoch(for: deviceId) == trustEpoch else { return }
+            revokeLocalTrust(
+                for: deviceId,
+                reason: "The phone's trust relationship ended."
+            )
+        case .pairingFinished(let deviceId, let result, let trustEpoch):
+            guard manager.trustEpoch(for: deviceId) == trustEpoch else { return }
+            finishPairing(
+                deviceId: deviceId,
+                result: result,
+                trustEpoch: trustEpoch
+            )
+        case .packet(let deviceId, let packet, let receivedAt, let trustEpoch):
+            guard acceptsEvents(from: deviceId, trustEpoch: trustEpoch) else { return }
+            handle(
+                packet,
+                from: deviceId,
+                receivedAt: receivedAt,
+                trustEpoch: trustEpoch
+            )
+        case .notificationRefreshRequested(let deviceId, let requestedAt, let trustEpoch):
+            guard acceptsEvents(from: deviceId, trustEpoch: trustEpoch) else { return }
             beginNotificationRefresh(deviceId: deviceId, requestedAt: requestedAt)
         case .discoveryFailed(let error):
             discoveryError = error.errorDescription
         case .failure(let error):
             discoveryError = error.errorDescription
-        case .transferProgress(_, let transferId, let sent, let total):
-            updateTransfer(transferId: transferId, sent: sent, total: total)
-        case .transferFinished(_, let transferId, let ok, let message):
-            finishTransfer(transferId: transferId, ok: ok, message: message)
-        case .clipboardImage(_, let filename, let data):
-            applyClipboardImage(data, name: filename)
-        case .smsAttachment(_, let uniqueIdentifier, let data):
-            applySmsAttachment(uniqueIdentifier: uniqueIdentifier, data: data)
-        case .notificationIcon(let deviceId, let notificationId, let hash, let data):
+        case .transferProgress(
+            let deviceId,
+            let transferId,
+            let sent,
+            let total,
+            let trustEpoch
+        ):
+            guard acceptsEvents(from: deviceId, trustEpoch: trustEpoch) else { return }
+            updateTransfer(
+                transferId: transferId,
+                deviceId: deviceId,
+                sent: sent,
+                total: total
+            )
+        case .transferFinished(
+            let deviceId,
+            let transferId,
+            let ok,
+            let message,
+            let trustEpoch
+        ):
+            guard acceptsEvents(from: deviceId, trustEpoch: trustEpoch) else { return }
+            finishTransfer(
+                transferId: transferId,
+                deviceId: deviceId,
+                ok: ok,
+                message: message
+            )
+        case .clipboardImage(let deviceId, let filename, let data, let trustEpoch):
+            guard acceptsEvents(from: deviceId, trustEpoch: trustEpoch) else { return }
+            applyClipboardImage(data, name: filename, from: deviceId)
+        case .smsAttachment(
+            let deviceId,
+            let uniqueIdentifier,
+            let data,
+            let trustEpoch
+        ):
+            guard acceptsEvents(from: deviceId, trustEpoch: trustEpoch) else { return }
+            applySmsAttachment(
+                uniqueIdentifier: uniqueIdentifier,
+                data: data,
+                deviceId: deviceId
+            )
+        case .notificationIcon(
+            let deviceId,
+            let notificationId,
+            let hash,
+            let data,
+            let trustEpoch
+        ):
+            guard acceptsEvents(from: deviceId, trustEpoch: trustEpoch) else { return }
             receiveNotificationIcon(
                 deviceId: deviceId,
                 notificationId: notificationId,
                 hash: hash,
                 data: data
             )
-        case .notificationIconUnavailable(let deviceId, let notificationId, let hash):
+        case .notificationIconUnavailable(
+            let deviceId,
+            let notificationId,
+            let hash,
+            let trustEpoch
+        ):
+            guard acceptsEvents(from: deviceId, trustEpoch: trustEpoch) else { return }
             notificationIconUnavailable(
                 deviceId: deviceId,
                 notificationId: notificationId,
@@ -1864,10 +2954,27 @@ final class AppModel {
         }
     }
 
+    /// True when work from one phone may still change the app.
+    ///
+    /// The connection manager checks both live trust and the exact trust
+    /// epoch. An event queued before an unpair or a new pairing is therefore
+    /// ignored instead of entering the new relationship.
+    private func acceptsEvents(from deviceId: String, trustEpoch: UUID) -> Bool {
+        manager.acceptsEvent(from: deviceId, trustEpoch: trustEpoch)
+    }
+
     // MARK: - The phone's files
 
     /// The phone's file server, when it is sharing its files.
     private(set) var fileServer: SftpServer?
+    /// The phone that owns the file server and the browser contents.
+    private(set) var fileServerDeviceId: String?
+    /// Changes whenever the selected phone changes or a phone is removed.
+    ///
+    /// Detached SFTP work carries the value it had when it began. A late
+    /// answer from the old phone is ignored instead of replacing the files
+    /// shown for the newly selected phone.
+    @ObservationIgnored private var fileBrowserGeneration = 0
     /// The places the browser offers: the phone's own folders and the well
     /// known ones inside them.
     private(set) var filePlaces: [PhoneFilePlace] = []
@@ -1884,8 +2991,23 @@ final class AppModel {
 
     /// Asks the phone to share its files.
     func requestPhoneFiles() {
-        guard let device = pairedDevice else { return }
+        guard let device = selectedDevice else { return }
+        invalidatePhoneFileBrowser()
+        fileServerDeviceId = device.id
         manager.send(SftpPackets.startBrowsing(), to: device.id)
+    }
+
+    /// Clears the phone file browser and makes old detached work harmless.
+    func invalidatePhoneFileBrowser() {
+        fileBrowserGeneration += 1
+        fileServer = nil
+        fileServerDeviceId = nil
+        filePlaces = []
+        fileBrowserPath = ""
+        fileBrowserEntries = []
+        fileBrowserError = nil
+        isReadingPhoneFiles = false
+        pulledFileName = nil
     }
 
     /// The folders the browser can show.
@@ -1905,9 +3027,13 @@ final class AppModel {
     /// The reading happens away from the main thread, because the phone is
     /// another computer and the answer takes a moment.
     func openPhoneFolder(_ path: String) {
-        guard let server = fileServer else { return }
+        guard let server = fileServer,
+              let deviceId = fileServerDeviceId,
+              deviceId == selectedDeviceId
+        else { return }
         isReadingPhoneFiles = true
         fileBrowserError = nil
+        let generation = fileBrowserGeneration
         let client = SftpClient(
             host: server.host,
             port: server.port,
@@ -1918,11 +3044,25 @@ final class AppModel {
             do {
                 let entries = try client.list(path)
                 DebugLog.write("[CKonnekt] the phone has \(entries.count) things in \(path)")
-                await MainActor.run { self.finishReading(entries: entries, path: path, error: nil) }
+                await MainActor.run {
+                    self.finishReading(
+                        entries: entries,
+                        path: path,
+                        error: nil,
+                        deviceId: deviceId,
+                        generation: generation
+                    )
+                }
             } catch {
                 DebugLog.write("[CKonnekt] the folder \(path) could not be read: \(error.localizedDescription)")
                 await MainActor.run {
-                    self.finishReading(entries: [], path: path, error: error.localizedDescription)
+                    self.finishReading(
+                        entries: [],
+                        path: path,
+                        error: error.localizedDescription,
+                        deviceId: deviceId,
+                        generation: generation
+                    )
                 }
             }
         }
@@ -1945,7 +3085,12 @@ final class AppModel {
     /// The file lands in the Mac's Downloads folder, the same place a file
     /// the phone shares lands.
     func pullFileFromPhone(_ entry: SftpEntry) {
-        guard let server = fileServer, entry.isDirectory == false else { return }
+        guard let server = fileServer,
+              let deviceId = fileServerDeviceId,
+              deviceId == selectedDeviceId,
+              entry.isDirectory == false
+        else { return }
+        let generation = fileBrowserGeneration
         let client = SftpClient(
             host: server.host,
             port: server.port,
@@ -1960,16 +3105,40 @@ final class AppModel {
             do {
                 try client.download(entry.path, to: destination)
                 DebugLog.write("[CKonnekt] took \(entry.path) from the phone")
-                await MainActor.run { self.finishPulling(name: name, error: nil) }
+                await MainActor.run {
+                    self.finishPulling(
+                        name: name,
+                        error: nil,
+                        deviceId: deviceId,
+                        generation: generation
+                    )
+                }
             } catch {
                 DebugLog.write("[CKonnekt] could not take \(entry.path) from the phone: \(error.localizedDescription)")
-                await MainActor.run { self.finishPulling(name: name, error: error.localizedDescription) }
+                await MainActor.run {
+                    self.finishPulling(
+                        name: name,
+                        error: error.localizedDescription,
+                        deviceId: deviceId,
+                        generation: generation
+                    )
+                }
             }
         }
     }
 
     /// The browser has read a folder.
-    private func finishReading(entries: [SftpEntry], path: String, error: String?) {
+    private func finishReading(
+        entries: [SftpEntry],
+        path: String,
+        error: String?,
+        deviceId: String,
+        generation: Int
+    ) {
+        guard generation == fileBrowserGeneration,
+              deviceId == selectedDeviceId,
+              deviceId == fileServerDeviceId
+        else { return }
         isReadingPhoneFiles = false
         fileBrowserPath = path
         fileBrowserEntries = entries.sorted {
@@ -1999,7 +3168,16 @@ final class AppModel {
     }
 
     /// A file came from the phone, or it did not.
-    private func finishPulling(name: String, error: String?) {
+    private func finishPulling(
+        name: String,
+        error: String?,
+        deviceId: String,
+        generation: Int
+    ) {
+        guard generation == fileBrowserGeneration,
+              deviceId == selectedDeviceId,
+              deviceId == fileServerDeviceId
+        else { return }
         pulledFileName = error == nil ? name : nil
         if let error {
             fileBrowserError = error
@@ -2012,11 +3190,11 @@ final class AppModel {
     ///
     /// The phone says this with the list of contacts, and the cards of the
     /// contacts come after it.
-    @ObservationIgnored private var contactTimestamps: [String: Int] = [:]
+    @ObservationIgnored private var contactTimestamps: [String: [String: Int]] = [:]
 
     /// Asks the phone for its contacts.
     func requestContacts() {
-        guard let device = pairedDevice else { return }
+        guard let device = selectedDevice else { return }
         manager.send(ContactPackets.allUIDsAndTimestamps(), to: device.id)
     }
 
@@ -2025,9 +3203,18 @@ final class AppModel {
     /// A contact is asked for when the Mac does not have it, or has an
     /// older copy of it. A phone can have thousands of contacts, and asking
     /// for all of them every time is slow on both sides.
-    func contactsToAsk(uids: [String], timestamps: [String: Int]) -> [String] {
+    func contactsToAsk(
+        uids: [String],
+        timestamps: [String: Int],
+        deviceId: String
+    ) -> [String] {
         let stored = (try? container.mainContext.fetch(FetchDescriptor<Contact>())) ?? []
-        let known = Dictionary(stored.map { ($0.uid, $0) }, uniquingKeysWith: { first, _ in first })
+        let known = Dictionary(
+            stored
+                .filter { $0.deviceId == deviceId }
+                .map { ($0.uid, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
         return uids.filter { uid in
             guard let record = known[uid] else { return true }
             guard let stamp = timestamps[uid] else { return false }
@@ -2038,8 +3225,14 @@ final class AppModel {
     /// Takes the contacts the phone sent and puts them in the store.
     ///
     /// Every number of a contact is kept, because a conversation can be with
-    /// any of them, and the phone writes a number in more than one way.
-    func merge(contacts: [PhoneContact], timestamps: [String: Int] = [:]) {
+    /// any of them, and the phone writes a number in more than one way. The
+    /// phone id is part of the row, because two phones may use the same
+    /// contact id.
+    func merge(
+        contacts: [PhoneContact],
+        timestamps: [String: Int] = [:],
+        deviceId: String
+    ) {
         guard contacts.isEmpty == false else { return }
         let context = container.mainContext
         let stored = (try? context.fetch(FetchDescriptor<Contact>())) ?? []
@@ -2048,7 +3241,9 @@ final class AppModel {
             // The list of contacts and the card itself carry the same time,
             // so the card knows when it was written even on its own.
             let stamp = timestamps[contact.uid] ?? contact.timestamp
-            if let record = stored.first(where: { $0.uid == contact.uid }) {
+            if let record = stored.first(where: {
+                $0.uid == contact.uid && $0.deviceId == deviceId
+            }) {
                 record.name = contact.name
                 record.numbers = numbers
                 record.number = numbers.first ?? ""
@@ -2059,7 +3254,8 @@ final class AppModel {
                     name: contact.name,
                     number: numbers.first ?? "",
                     numbers: numbers,
-                    timestamp: stamp
+                    timestamp: stamp,
+                    deviceId: deviceId
                 ))
             }
         }
@@ -2068,7 +3264,7 @@ final class AppModel {
         // has told us who the number belongs to.
         nameConversations()
         // The search for a recipient looks at the contacts in memory.
-        remember(contacts)
+        remember(contacts, from: deviceId)
     }
 
     /// Puts the name of the contact on the conversations with that number.
@@ -2077,7 +3273,7 @@ final class AppModel {
         let stored = (try? context.fetch(FetchDescriptor<MessageThread>())) ?? []
         var changed = false
         for thread in stored {
-            let name = contactName(for: thread.address)
+            let name = contactName(for: thread.address, deviceId: thread.deviceId)
             guard name.isEmpty == false, name != thread.contactName else { continue }
             thread.contactName = name
             changed = true
@@ -2091,7 +3287,7 @@ final class AppModel {
     ///
     /// The protocol has no packet for the phone's call log. The phone reports
     /// calls as they happen, so this is what the Mac has seen.
-    func record(call: PhoneCall) {
+    func record(call: PhoneCall, from deviceId: String = "") {
         // The saved history survives a restart. This timestamp does not, so
         // the Calls page can say whether it has heard from the phone in this
         // session.
@@ -2099,13 +3295,19 @@ final class AppModel {
         let context = container.mainContext
         let stored = (try? context.fetch(FetchDescriptor<CallRecord>())) ?? []
         let number = call.phoneNumber
-        let name = call.contactName.isEmpty ? contactName(for: number) : call.contactName
+        let name = call.contactName.isEmpty
+            ? contactName(for: number, deviceId: deviceId)
+            : call.contactName
 
         // The call that is going on with this number, if there is one. The
         // phone can write the same number with and without a country code,
         // so the rows are found by the number itself and not by its text.
         let active = stored
-            .filter { $0.isActive && PhoneNumber.same($0.number, number) }
+            .filter {
+                $0.isActive
+                    && $0.deviceId == deviceId
+                    && PhoneNumber.same($0.number, number)
+            }
             .sorted { $0.date > $1.date }
             .first
 
@@ -2129,9 +3331,9 @@ final class AppModel {
             // A new ring is always a new call. If the end of an older call
             // was lost, the old row is retired here instead of being reused.
             if let active { active.isActive = false }
-            record = makeCall(number: number, name: name, kind: "ringing")
+            record = makeCall(number: number, name: name, kind: "ringing", deviceId: deviceId)
         case .talking:
-            record = active ?? makeCall(number: number, name: name, kind: "answered")
+            record = active ?? makeCall(number: number, name: name, kind: "answered", deviceId: deviceId)
             record.kind = "answered"
         case .missedCall:
             // The phone sends the end of a ringing call first, and then the
@@ -2140,12 +3342,13 @@ final class AppModel {
             let ended = stored
                 .filter {
                     $0.kind == "ended"
+                        && $0.deviceId == deviceId
                         && recentlyEndedCallIds.contains($0.uid)
                         && PhoneNumber.same($0.number, number)
                 }
                 .sorted { $0.date > $1.date }
                 .first
-            record = active ?? ended ?? makeCall(number: number, name: name, kind: "missed")
+            record = active ?? ended ?? makeCall(number: number, name: name, kind: "missed", deviceId: deviceId)
             if let ended { recentlyEndedCallIds.remove(ended.uid) }
             record.kind = "missed"
         case nil:
@@ -2174,8 +3377,18 @@ final class AppModel {
     }
 
     /// A call in the store.
-    private func makeCall(number: String, name: String, kind: String) -> CallRecord {
-        let record = CallRecord(number: number, contactName: name, kind: kind)
+    private func makeCall(
+        number: String,
+        name: String,
+        kind: String,
+        deviceId: String
+    ) -> CallRecord {
+        let record = CallRecord(
+            number: number,
+            contactName: name,
+            kind: kind,
+            deviceId: deviceId
+        )
         container.mainContext.insert(record)
         return record
     }
@@ -2197,34 +3410,63 @@ final class AppModel {
     /// file gets a row on the Files page, so the user sees what is on its
     /// way.
     func sendFiles(_ urls: [URL]) {
-        guard pairedDevice != nil else { return }
+        guard let deviceId = selectedDevice?.id else { return }
         for url in urls {
-            sendFile(at: url)
+            sendFile(at: url, to: deviceId)
         }
     }
 
-    /// Sends a file to the phone.
+    /// Sends a file to one phone.
     ///
     /// The row is in the store before the bytes move, so the Files page shows
-    /// the transfer at once.
+    /// the transfer at once. An explicit phone id is kept by callers that
+    /// start loading a dropped file before the user changes the selection.
     @discardableResult
-    func sendFile(at url: URL) -> Bool {
-        guard let device = pairedDevice else { return false }
+    func sendFile(at url: URL, to deviceId: String? = nil) -> Bool {
+        let device: LiveDevice?
+        if let deviceId {
+            device = pairedDevices.first { $0.id == deviceId }
+        } else {
+            device = selectedDevice
+        }
+        guard let device else { return false }
+
         let transferId = UUID().uuidString
-        let transfer = Transfer(transferId: transferId, filename: url.lastPathComponent, direction: "toPhone")
+        let transfer = Transfer(
+            transferId: transferId,
+            filename: url.lastPathComponent,
+            direction: "toPhone",
+            deviceId: device.id
+        )
         transfer.state = "running"
         let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
         transfer.totalBytes = size
         container.mainContext.insert(transfer)
         try? container.mainContext.save()
-        manager.sendFile(at: url, transferId: transferId, to: device.id)
+
+        let outcome = manager.sendFile(at: url, transferId: transferId, to: device.id)
+        guard outcome.isSent else {
+            transfer.state = "failed"
+            transfer.errorMessage = outcome.reason ?? "The file did not leave this Mac."
+            try? container.mainContext.save()
+            return false
+        }
         return true
     }
 
     /// Takes a file the phone is sending.
-    func receiveFile(_ request: ShareRequest, from deviceId: String) {
+    func receiveFile(
+        _ request: ShareRequest,
+        from deviceId: String,
+        trustEpoch: UUID
+    ) {
         let transferId = UUID().uuidString
-        let transfer = Transfer(transferId: transferId, filename: request.filename, direction: "fromPhone")
+        let transfer = Transfer(
+            transferId: transferId,
+            filename: request.filename,
+            direction: "fromPhone",
+            deviceId: deviceId
+        )
         transfer.state = "running"
         transfer.totalBytes = request.size ?? 0
         container.mainContext.insert(transfer)
@@ -2233,7 +3475,8 @@ final class AppModel {
             request: request,
             transferId: transferId,
             from: deviceId,
-            to: downloadsFolder
+            to: downloadsFolder,
+            trustEpoch: trustEpoch
         )
     }
 
@@ -2244,9 +3487,22 @@ final class AppModel {
     }
 
     /// Moves a transfer along.
-    func updateTransfer(transferId: String, sent: Int, total: Int) {
+    ///
+    /// Transfer ids are local to a phone, so the phone id is part of the
+    /// match. Progress from one phone cannot move another phone's row.
+    func updateTransfer(
+        transferId: String,
+        deviceId: String = "",
+        sent: Int,
+        total: Int
+    ) {
         let stored = (try? container.mainContext.fetch(FetchDescriptor<Transfer>())) ?? []
-        guard let transfer = stored.first(where: { $0.transferId == transferId }) else { return }
+        guard let transfer = stored.first(where: {
+            $0.transferId == transferId && $0.deviceId == deviceId
+        }) else { return }
+        // A cancelled row is final. A late event from an old trust lifecycle
+        // must not make it look active again.
+        guard transfer.state == "running" || transfer.state == "pending" else { return }
         if transfer.direction == "toPhone" {
             transfer.bytesSent = sent
         } else {
@@ -2257,9 +3513,52 @@ final class AppModel {
     }
 
     /// Ends a transfer, one way or the other.
-    func finishTransfer(transferId: String, ok: Bool, message: String) {
+    func finishTransfer(
+        transferId: String,
+        deviceId: String = "",
+        ok: Bool,
+        message: String
+    ) {
         let stored = (try? container.mainContext.fetch(FetchDescriptor<Transfer>())) ?? []
-        guard let transfer = stored.first(where: { $0.transferId == transferId }) else { return }
+        guard let transfer = stored.first(where: {
+            $0.transferId == transferId && $0.deviceId == deviceId
+        }) else { return }
+        // A cancelled row is final. Check it before touching any pending
+        // clipboard state, so a late completion cannot turn a cancelled
+        // image into a successful send.
+        guard transfer.state == "running" || transfer.state == "pending" else { return }
+
+        if let pending = pendingClipboardSends.values.first(where: {
+            $0.transferId == transferId && $0.deviceId == deviceId
+        }) {
+            if ok {
+                pendingClipboardSends.removeValue(forKey: pending.id)
+                if activeClipboardSendId == pending.id {
+                    clipboardTargetDeviceId = pending.deviceId
+                    clipboardDeliveryKind = pending.deliveryKind
+                    clipboardDelivery = .sent
+                }
+            } else {
+                let failed = PendingClipboardSend(
+                    id: pending.id,
+                    payload: pending.payload,
+                    deviceId: pending.deviceId,
+                    transferId: pending.transferId,
+                    deliveryKind: pending.deliveryKind
+                )
+                pendingClipboardSends[pending.id] = failed
+                // A late failure from an older transfer stays with that
+                // attempt. It must not replace the state of the newer attempt
+                // the user is looking at.
+                if activeClipboardSendId == pending.id {
+                    clipboardTargetDeviceId = pending.deviceId
+                    clipboardDeliveryKind = pending.deliveryKind
+                    let reason = message.isEmpty ? "The image did not get to the phone." : message
+                    clipboardDelivery = .failed(reason)
+                }
+            }
+        }
+
         transfer.state = ok ? "done" : "failed"
         transfer.errorMessage = ok ? "" : message
         if ok, transfer.totalBytes > 0 {
@@ -2272,22 +3571,53 @@ final class AppModel {
         try? container.mainContext.save()
     }
 
-    /// Stops a transfer, as far as the app can.
+    /// Stops one transfer.
     ///
-    /// The socket closes when the phone stops asking for it. The row says
-    /// the transfer was cancelled, so it is not left running for ever.
+    /// The row becomes final first, then the exact payload operation is
+    /// canceled. A late completion therefore cannot change the row or claim
+    /// that a canceled clipboard image was sent.
     func cancelTransfer(_ transfer: Transfer) {
         guard transfer.state == "running" || transfer.state == "pending" else { return }
+        let transferId = transfer.transferId
+        let deviceId = transfer.deviceId
         transfer.state = "cancelled"
+        transfer.errorMessage = "The transfer was cancelled."
         try? container.mainContext.save()
+
+        if let pending = pendingClipboardSends.values.first(where: {
+            $0.transferId == transferId && $0.deviceId == deviceId
+        }) {
+            let failed = PendingClipboardSend(
+                id: pending.id,
+                payload: pending.payload,
+                deviceId: pending.deviceId,
+                transferId: pending.transferId,
+                deliveryKind: pending.deliveryKind
+            )
+            pendingClipboardSends[pending.id] = failed
+            if activeClipboardSendId == pending.id {
+                clipboardTargetDeviceId = pending.deviceId
+                clipboardDeliveryKind = pending.deliveryKind
+                clipboardDelivery = .failed("The transfer was cancelled.")
+            }
+        }
+
+        if deviceId.isEmpty == false {
+            manager.cancelTransfer(transferId: transferId, deviceId: deviceId)
+        }
     }
 
     /// A packet arrived from a phone.
-    private func handle(_ packet: NetworkPacket, from deviceId: String, receivedAt: Date) {
+    private func handle(
+        _ packet: NetworkPacket,
+        from deviceId: String,
+        receivedAt: Date,
+        trustEpoch: UUID
+    ) {
         switch packet.type {
         case NetworkPacket.PacketType.notification.rawValue:
             guard let alert = PhoneAlert.parse(packet) else { return }
-            let decision = alertDecision(for: alert)
+            let decision = alertDecision(for: alert, from: deviceId)
             let iconKey = notificationIconKey(deviceId: deviceId, notificationId: alert.id)
             switch decision {
             case .drop:
@@ -2301,31 +3631,49 @@ final class AppModel {
             case .remove:
                 pendingNotificationIcons.removeValue(forKey: iconKey)
                 record(alert, from: deviceId, receivedAt: receivedAt)
-                Task { await presenter.remove(alert.id) }
+                Task { await presenter.remove(alert.id, from: deviceId) }
             case .show:
                 record(alert, from: deviceId, receivedAt: receivedAt)
-                presentNotification(alert, packet: packet, from: deviceId)
+                presentNotification(
+                    alert,
+                    packet: packet,
+                    from: deviceId,
+                    trustEpoch: trustEpoch
+                )
             }
         case NetworkPacket.PacketType.contactsResponseUIDsTimestamps.rawValue:
             let uids = ContactPackets.parseUIDs(packet)
             let timestamps = ContactPackets.parseTimestamps(packet)
-            contactTimestamps = timestamps
+            contactTimestamps[deviceId] = timestamps
             // Only the contacts the Mac does not have, or has an older copy
             // of, are asked for. A phone can have thousands of contacts.
-            let wanted = contactsToAsk(uids: uids, timestamps: timestamps)
-            if wanted.isEmpty == false, let device = pairedDevice {
+            let wanted = contactsToAsk(
+                uids: uids,
+                timestamps: timestamps,
+                deviceId: deviceId
+            )
+            if wanted.isEmpty == false {
                 // The cards come in one packet for every batch, so the
                 // packets stay small enough for the phone to answer.
                 for batch in ContactPackets.batches(of: wanted) {
-                    manager.send(ContactPackets.vCards(uids: batch), to: device.id)
+                    manager.send(ContactPackets.vCards(uids: batch), to: deviceId)
                 }
             }
         case NetworkPacket.PacketType.contactsResponseVCards.rawValue:
-            merge(contacts: ContactPackets.parseVCards(packet), timestamps: contactTimestamps)
+            merge(
+                contacts: ContactPackets.parseVCards(packet),
+                timestamps: contactTimestamps[deviceId] ?? [:],
+                deviceId: deviceId
+            )
         case NetworkPacket.PacketType.sftp.rawValue:
+            // The file browser belongs to the selected phone. Another paired
+            // phone may share its files too, but its answer must not replace
+            // the folders the user is looking at.
+            guard deviceId == selectedDeviceId else { break }
             if let server = SftpPackets.parse(packet) {
                 DebugLog.write("[CKonnekt] the phone shares its files at \(server.host):\(server.port)")
                 fileServer = server
+                fileServerDeviceId = deviceId
                 filePlaces = server.places.map { PhoneFilePlace(name: $0.name, path: $0.path) }
                 fileBrowserError = nil
                 if let first = server.places.first {
@@ -2337,40 +3685,55 @@ final class AppModel {
             }
         case NetworkPacket.PacketType.shareRequest.rawValue:
             if let request = ShareRequest.parse(packet), request.text == nil {
-                receiveFile(request, from: deviceId)
+                receiveFile(request, from: deviceId, trustEpoch: trustEpoch)
             }
         case NetworkPacket.PacketType.shareRequestUpdate.rawValue:
             if let progress = ShareProgress.parse(packet) {
-                updateTransfer(transferId: progress.transferId, sent: progress.bytes, total: progress.total ?? 0)
+                updateTransfer(
+                    transferId: progress.transferId,
+                    deviceId: deviceId,
+                    sent: progress.bytes,
+                    total: progress.total ?? 0
+                )
             }
         case NetworkPacket.PacketType.telephony.rawValue:
             if let call = PhoneCall.parse(packet) {
                 // The call goes in the history, so the Calls page has it.
-                record(call: call)
+                record(call: call, from: deviceId)
                 if let notice = call.notice {
-                    Task { await presenter.present(call: notice, identifier: call.identifier) }
+                    Task {
+                        await presenter.present(
+                            call: notice,
+                            from: deviceId,
+                            identifier: call.identifier
+                        )
+                    }
                 } else if call.isCancelled {
-                    Task { await presenter.remove(call.identifier) }
+                    Task { await presenter.remove(call.identifier, from: deviceId) }
                 }
             }
         case NetworkPacket.PacketType.clipboard.rawValue:
             // The phone sent its clipboard: it lands on the Mac pasteboard.
             if let text = ClipboardPackets.text(in: packet) {
-                applyClipboard(from: text)
+                applyClipboard(from: text, from: deviceId)
             }
         case NetworkPacket.PacketType.clipboardConnect.rawValue:
-            // The connect packet carries the phone's clipboard, if it has one.
-            if let text = ClipboardPackets.text(in: packet) {
-                applyClipboard(from: text)
-            }
-            // The phone asked for the Mac clipboard. That is the one request
-            // that is answered with the Mac clipboard: the user asked for it
-            // on the phone.
-            if ClipboardPackets.asksForClipboard(in: packet) {
-                answerClipboardRequest()
-            }
+            // The stock Android app sends this packet with its current
+            // clipboard and the time it changed. A connect packet without
+            // content does not ask for the Mac clipboard. A zero timestamp
+            // means that the time is unknown, so it cannot safely replace a
+            // newer Mac clipboard.
+            let connect = ClipboardPackets.connect(in: packet)
+            guard let text = connect.content, text.isEmpty == false else { break }
+            guard let milliseconds = connect.timestamp, milliseconds > 0 else { break }
+            let updatedAt = Date(timeIntervalSince1970: Double(milliseconds) / 1000)
+            applyClipboard(from: text, from: deviceId, updatedAt: updatedAt)
         case NetworkPacket.PacketType.clipboardFile.rawValue:
-            manager.receiveClipboardFile(packet: packet, from: deviceId)
+            manager.receiveClipboardFile(
+                packet: packet,
+                from: deviceId,
+                trustEpoch: trustEpoch
+            )
         case NetworkPacket.PacketType.mousepadRequest.rawValue:
             guard acceptsRemoteControl(from: deviceId) else { return }
             // Permission may have been granted since the link came up. Tell
@@ -2397,10 +3760,15 @@ final class AppModel {
             // The phone answers every request about texts with messages.
             merge(
                 SmsMessage.parse(packet),
-                threadId: packet.string("thread_id") ?? packet.string("threadId") ?? ""
+                threadId: packet.string("thread_id") ?? packet.string("threadId") ?? "",
+                deviceId: deviceId
             )
         case NetworkPacket.PacketType.smsAttachmentFile.rawValue:
-            manager.receiveSmsAttachment(packet: packet, from: deviceId)
+            manager.receiveSmsAttachment(
+                packet: packet,
+                from: deviceId,
+                trustEpoch: trustEpoch
+            )
         default:
             // The other plugins pick their packets up in their own story.
             break
@@ -2445,10 +3813,10 @@ final class AppModel {
     }
 
     /// Decides whether a phone alert is shown, recorded quietly, or dropped.
-    func alertDecision(for alert: PhoneAlert) -> AlertPolicy.Decision {
+    func alertDecision(for alert: PhoneAlert, from deviceId: String = "") -> AlertPolicy.Decision {
         AlertPolicy.decision(
             for: alert,
-            blockedApps: blockedApps(),
+            blockedApps: blockedApps(for: deviceId.isEmpty ? nil : deviceId),
             isSuppressed: notificationsAreSuppressed()
         )
     }
@@ -2457,7 +3825,8 @@ final class AppModel {
     private func presentNotification(
         _ alert: PhoneAlert,
         packet: NetworkPacket,
-        from deviceId: String
+        from deviceId: String,
+        trustEpoch: UUID
     ) {
         let key = notificationIconKey(deviceId: deviceId, notificationId: alert.id)
         let hasPayload = packet.payloadTransferInfo != nil && packet.payloadSize != nil
@@ -2472,7 +3841,11 @@ final class AppModel {
                 return
             }
             pendingNotificationIcons[key] = alert
-            manager.receiveNotificationIcon(packet: packet, from: deviceId)
+            manager.receiveNotificationIcon(
+                packet: packet,
+                from: deviceId,
+                trustEpoch: trustEpoch
+            )
             return
         }
 
@@ -2482,19 +3855,19 @@ final class AppModel {
                pending.payloadHash.flatMap(NotificationIconPayload.normalizedHash) == requestedHash {
                 if let iconData = notificationIconCache.data(for: requestedHash) {
                     pendingNotificationIcons.removeValue(forKey: key)
-                    Task { await presenter.present(alert, iconData: iconData) }
+                    Task { await presenter.present(alert, from: deviceId, iconData: iconData) }
                 }
                 return
             }
             // The phone named a different icon but did not send its bytes.
             // The notification is still shown, without an icon.
             pendingNotificationIcons.removeValue(forKey: key)
-            Task { await presenter.present(alert) }
+            Task { await presenter.present(alert, from: deviceId) }
             return
         }
 
         let iconData = requestedHash.flatMap { notificationIconCache.data(for: $0) }
-        Task { await presenter.present(alert, iconData: iconData) }
+        Task { await presenter.present(alert, from: deviceId, iconData: iconData) }
     }
 
     /// Puts a phone notification's app icon in the macOS notification.
@@ -2516,7 +3889,7 @@ final class AppModel {
         } else {
             iconData = notificationIconCache.data(for: hash)
         }
-        Task { await presenter.present(alert, iconData: iconData) }
+        Task { await presenter.present(alert, from: deviceId, iconData: iconData) }
     }
 
     /// Shows a notification whose app icon did not arrive.
@@ -2531,11 +3904,19 @@ final class AppModel {
         else { return }
         pendingNotificationIcons.removeValue(forKey: key)
         let iconData = notificationIconCache.data(for: hash)
-        Task { await presenter.present(alert, iconData: iconData) }
+        Task { await presenter.present(alert, from: deviceId, iconData: iconData) }
     }
 
     /// The key used while one notification is waiting for its app icon.
     private func notificationIconKey(deviceId: String, notificationId: String) -> String {
+        notificationRecordKey(deviceId: deviceId, notificationId: notificationId)
+    }
+
+    /// The key for one phone's notification.
+    ///
+    /// Notification ids are local to a phone. Two paired phones may use the
+    /// same id, so the phone id is part of every cache key.
+    private func notificationRecordKey(deviceId: String, notificationId: String) -> String {
         deviceId + "|" + notificationId
     }
 
@@ -2551,28 +3932,40 @@ final class AppModel {
     /// Copies the likely verification code from a stored phone notification.
     func copyVerificationCode(from alert: PhoneNotification) {
         guard let code = verificationCode(for: alert) else { return }
-        copyVerificationCode(code)
+        copyVerificationCode(code, from: alert.deviceId)
     }
 
     /// Copies a verification code to the Mac clipboard.
-    func copyVerificationCode(_ code: String) {
+    func copyVerificationCode(_ code: String, from deviceId: String = "") {
         guard code.isEmpty == false else { return }
         pasteboard.clearContents()
         pasteboard.setString(code, forType: .string)
         clipboardSync.rememberWrite(changeCount: pasteboard.changeCount)
         lastChangeCount = pasteboard.changeCount
+        clipboardFreshness.recordLocalUpdate()
         clipboardNow = ClipboardNow(text: code, image: nil)
-        keepClipboard(ClipboardEntry(kind: "text", content: code, source: "phone"))
+        keepClipboard(ClipboardEntry(
+            kind: "text",
+            content: code,
+            source: "phone",
+            deviceId: deviceId
+        ))
         lastCopiedVerificationCode = code
     }
 
-    /// Asks the paired phone to mute its ringer.
+    /// Asks a paired phone to mute its ringer.
+    ///
+    /// A call row knows which phone reported the call, so its Mute action
+    /// goes to that phone even when another phone is selected.
     @discardableResult
-    func muteRinger() -> SendOutcome {
-        guard let device = pairedDevice else { return .noPhone }
+    func muteRinger(deviceId: String? = nil) -> SendOutcome {
+        let targetId = deviceId ?? selectedDeviceId
+        guard let targetId,
+              let device = pairedDevices.first(where: { $0.id == targetId })
+        else { return .noPhone }
         let outcome = manager.muteRinger(deviceId: device.id)
         if outcome.isSent {
-            DebugLog.write("[CKonnekt] asked \(device.name) to mute its ringer")
+            DebugLog.write("[CKonnekt] asked \(deviceDisplayName(for: device.id)) to mute its ringer")
         } else {
             DebugLog.write("[CKonnekt] could not mute the phone ringer: \(outcome.reason ?? "unknown error")")
         }
@@ -2593,24 +3986,27 @@ final class AppModel {
     ) {
         let context = container.mainContext
         let stored = (try? context.fetch(FetchDescriptor<PhoneNotification>())) ?? []
-        let existing = stored.first { $0.notificationId == alert.id }
+        let existing = stored.first {
+            $0.notificationId == alert.id && $0.deviceId == deviceId
+        }
+        let cacheKey = notificationRecordKey(deviceId: deviceId, notificationId: alert.id)
 
         if alert.isCancelled {
-            notificationMirroredAt.removeValue(forKey: alert.id)
-            automaticallyCopiedNotificationCodes.removeValue(forKey: alert.id)
+            notificationMirroredAt.removeValue(forKey: cacheKey)
+            automaticallyCopiedNotificationCodes.removeValue(forKey: cacheKey)
             guard let existing else { return }
             context.delete(existing)
             try? context.save()
             return
         }
 
-        notificationMirroredAt[alert.id] = receivedAt
+        notificationMirroredAt[cacheKey] = receivedAt
 
         // The app is remembered, so the settings screen can list the apps
         // that have sent alerts.
-        remember(appNamed: alert.appName)
+        remember(appNamed: alert.appName, from: deviceId)
 
-        let record = existing ?? PhoneNotification(notificationId: alert.id)
+        let record = existing ?? PhoneNotification(notificationId: alert.id, deviceId: deviceId)
         if existing == nil {
             context.insert(record)
         }
@@ -2627,9 +4023,9 @@ final class AppModel {
 
         if copiesVerificationCodesAutomatically,
            let code = VerificationCode.find(in: alert),
-           automaticallyCopiedNotificationCodes[alert.id] != code {
-            automaticallyCopiedNotificationCodes[alert.id] = code
-            copyVerificationCode(code)
+           automaticallyCopiedNotificationCodes[cacheKey] != code {
+            automaticallyCopiedNotificationCodes[cacheKey] = code
+            copyVerificationCode(code, from: deviceId)
         }
     }
 
@@ -2642,23 +4038,28 @@ final class AppModel {
     func beginNotificationRefresh(deviceId: String, requestedAt: Date) {
         let context = container.mainContext
         let stored = (try? context.fetch(FetchDescriptor<PhoneNotification>())) ?? []
-        let phoneIsPaired = manager.device(id: deviceId)?.isPaired == true
 
         let stale = stored.filter { row in
-            let belongsToPhone = row.deviceId == deviceId
-                || (row.deviceId.isEmpty && phoneIsPaired)
-            guard belongsToPhone else { return false }
-            let mirroredAt = notificationMirroredAt[row.notificationId] ?? .distantPast
+            guard row.deviceId == deviceId else { return false }
+            let cacheKey = notificationRecordKey(
+                deviceId: row.deviceId,
+                notificationId: row.notificationId
+            )
+            let mirroredAt = notificationMirroredAt[cacheKey] ?? .distantPast
             return mirroredAt < requestedAt
         }
         DebugLog.write("[CKonnekt] notification refresh sees \(stored.count) alerts and retires \(stale.count)")
 
         for row in stale {
             let notificationId = row.notificationId
+            let cacheKey = notificationRecordKey(
+                deviceId: row.deviceId,
+                notificationId: notificationId
+            )
             context.delete(row)
-            notificationMirroredAt.removeValue(forKey: notificationId)
-            automaticallyCopiedNotificationCodes.removeValue(forKey: notificationId)
-            Task { await presenter.remove(notificationId) }
+            notificationMirroredAt.removeValue(forKey: cacheKey)
+            automaticallyCopiedNotificationCodes.removeValue(forKey: cacheKey)
+            Task { await presenter.remove(notificationId, from: row.deviceId) }
         }
         if stale.isEmpty == false {
             DebugLog.write("[CKonnekt] notification refresh retires \(stale.count) stale alerts")
@@ -2672,7 +4073,7 @@ final class AppModel {
 
     /// Asks the phone for the alerts it is showing right now.
     func refreshNotifications() {
-        guard let device = pairedDevice, device.status == .connected else { return }
+        guard let device = selectedDevice, device.status == .connected else { return }
         manager.requestNotifications(from: device.id)
     }
 
@@ -2688,8 +4089,15 @@ final class AppModel {
     }
 
     /// The apps the user has stopped.
-    func blockedApps() -> Set<String> {
-        Set(notificationApps().filter(\.isBlocked).map(\.appName))
+    ///
+    /// With a phone id, only that phone's choices are returned. Without one,
+    /// every blocked app name is returned for tests and global summaries.
+    func blockedApps(for deviceId: String? = nil) -> Set<String> {
+        let apps = notificationApps().filter { app in
+            guard let deviceId else { return true }
+            return app.deviceId == deviceId
+        }
+        return Set(apps.filter(\.isBlocked).map(\.appName))
     }
 
     /// True when an app's alerts are allowed through.
@@ -2710,20 +4118,23 @@ final class AppModel {
 
     /// Remembers an app that has sent an alert.
     ///
-    /// An app that is already known is only marked as seen again, so the
-    /// list keeps one row per app.
-    private func remember(appNamed appName: String) {
+    /// An app that is already known on the same phone is only marked as seen
+    /// again. The same app on another phone gets its own row and its own
+    /// block choice.
+    private func remember(appNamed appName: String, from deviceId: String) {
         let name = appName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard name.isEmpty == false else { return }
 
         let context = container.mainContext
         let stored = (try? context.fetch(FetchDescriptor<NotificationApp>())) ?? []
-        if let known = stored.first(where: { $0.appName == name }) {
+        if let known = stored.first(where: {
+            $0.appName == name && $0.deviceId == deviceId
+        }) {
             known.lastSeen = Date.now
             try? context.save()
             return
         }
-        let app = NotificationApp(appName: name)
+        let app = NotificationApp(appName: name, deviceId: deviceId)
         context.insert(app)
         try? context.save()
     }
@@ -2736,6 +4147,13 @@ final class AppModel {
             )
         )) ?? []
         return stored
+    }
+
+    /// One alert, found by the phone that raised it and the phone's local id.
+    private func alert(deviceId: String, notificationId: String) -> PhoneNotification? {
+        alerts().first {
+            $0.deviceId == deviceId && $0.notificationId == notificationId
+        }
     }
 
     /// Sends a reply to an alert on the phone.
@@ -2758,21 +4176,34 @@ final class AppModel {
         }
         let context = container.mainContext
         context.delete(alert)
-        notificationMirroredAt.removeValue(forKey: alert.notificationId)
-        automaticallyCopiedNotificationCodes.removeValue(forKey: alert.notificationId)
+        let cacheKey = notificationRecordKey(
+            deviceId: alert.deviceId,
+            notificationId: alert.notificationId
+        )
+        notificationMirroredAt.removeValue(forKey: cacheKey)
+        automaticallyCopiedNotificationCodes.removeValue(forKey: cacheKey)
         try? context.save()
-        Task { await presenter.remove(alert.notificationId) }
+        Task { await presenter.remove(alert.notificationId, from: alert.deviceId) }
     }
 
     /// The phone an alert came from.
     private func deviceId(for alert: PhoneNotification) -> String? {
-        if alert.deviceId.isEmpty == false { return alert.deviceId }
-        return pairedDevice?.id
+        guard alert.deviceId.isEmpty == false else { return nil }
+        return alert.deviceId
     }
 
     /// A pairing attempt ended.
-    private func finishPairing(deviceId: String, result: ConnectionManager.PairingResult) {
+    private func finishPairing(
+        deviceId: String,
+        result: ConnectionManager.PairingResult,
+        trustEpoch: UUID
+    ) {
         guard pairing?.deviceId == deviceId else { return }
+        if let attemptEpoch = pairing?.trustEpoch, attemptEpoch != trustEpoch {
+            // A late answer from an earlier attempt must not change the
+            // pairing sheet that is open now.
+            return
+        }
         switch result {
         case .accepted:
             pairing = nil
@@ -2788,8 +4219,12 @@ final class AppModel {
 
     /// The device list changed.
     func updateDevices(_ live: [LiveDevice]) {
+        // Device-list events can be delivered out of order. The manager
+        // rejects a snapshot from an older trust lifecycle, so it cannot put
+        // a removed phone back into the paired list.
+        let current = live.filter { manager.acceptsDeviceSnapshot($0) }
         var merged: [LiveDevice] = []
-        for device in live {
+        for device in current {
             let wasConnected = known[device.id]?.status == .connected
             let device = keepBattery(of: device)
             known[device.id] = device
@@ -2798,7 +4233,6 @@ final class AppModel {
             // are not empty after a restart.
             if device.isPaired, device.status == .connected, wasConnected == false {
                 manager.send(SmsRequests.conversations(), to: device.id)
-                manager.send(ClipboardPackets.connect(send: true), to: device.id)
                 manager.send(ContactPackets.allUIDsAndTimestamps(), to: device.id)
                 // The phone's file server is asked for, so the Files page can
                 // show the phone's folders.
@@ -2825,15 +4259,24 @@ final class AppModel {
         return kept
     }
 
-    /// Puts the known phones in order: the paired one first, then by name.
+    /// Puts the known phones in order: paired phones first, then by name.
     private func sortKnownDevices() {
         devices = known.values.sorted { lhs, rhs in
             if lhs.isPaired != rhs.isPaired { return lhs.isPaired }
             return lhs.name.localizedCaseInsensitiveCompare(rhs.name) == .orderedAscending
         }
+
+        // Keep a usable target. A selected phone that was removed gives way
+        // to another paired phone, while an offline phone stays selected.
+        let paired = pairedDevices
+        selectedDeviceId = DeviceRouting.selectedDeviceID(
+            selected: selectedDeviceId,
+            pairedDeviceIDs: paired.map(\.id)
+        )
+
         // The menus are built outside the observation of the model, so they
         // get their own copy of what they need.
-        MenuState.shared.update(paired: pairedDevice)
+        MenuState.shared.update(paired: selectedDevice)
     }
 
     /// Reads the phones we knew about the last time the app ran.
@@ -2853,6 +4296,62 @@ final class AppModel {
             )
         }
         sortKnownDevices()
+    }
+
+    /// Gives old unowned rows to the only paired phone.
+    ///
+    /// Rows made before CKonnekt knew about more than one phone have no
+    /// device id. If exactly one phone is paired, the old rows can safely
+    /// belong to it. With two or more paired phones the ownership is
+    /// ambiguous, so the rows stay unowned and are never claimed by a
+    /// packet merely because it arrived first.
+    private func adoptLegacyOwnershipIfUnambiguous() {
+        let pairedIds = pairedDevices.map(\.id)
+        guard pairedIds.count == 1 else { return }
+        let deviceId = pairedIds[0]
+        let context = container.mainContext
+        var changed = false
+
+        for thread in (try? context.fetch(FetchDescriptor<MessageThread>())) ?? []
+        where thread.deviceId.isEmpty {
+            thread.deviceId = deviceId
+            changed = true
+        }
+        for contact in (try? context.fetch(FetchDescriptor<Contact>())) ?? []
+        where contact.deviceId.isEmpty {
+            contact.deviceId = deviceId
+            changed = true
+        }
+        for call in (try? context.fetch(FetchDescriptor<CallRecord>())) ?? []
+        where call.deviceId.isEmpty {
+            call.deviceId = deviceId
+            changed = true
+        }
+        for notification in (try? context.fetch(FetchDescriptor<PhoneNotification>())) ?? []
+        where notification.deviceId.isEmpty {
+            notification.deviceId = deviceId
+            changed = true
+        }
+        for app in (try? context.fetch(FetchDescriptor<NotificationApp>())) ?? []
+        where app.deviceId.isEmpty {
+            app.deviceId = deviceId
+            changed = true
+        }
+        for entry in (try? context.fetch(FetchDescriptor<ClipboardEntry>())) ?? []
+        where entry.deviceId.isEmpty && entry.source == "phone" {
+            entry.deviceId = deviceId
+            changed = true
+        }
+        for transfer in (try? context.fetch(FetchDescriptor<Transfer>())) ?? []
+        where transfer.deviceId.isEmpty {
+            transfer.deviceId = deviceId
+            changed = true
+        }
+
+        if changed {
+            try? context.save()
+            reloadContacts()
+        }
     }
 
     /// Tells the connection manager where the phones were last seen.

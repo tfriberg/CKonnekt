@@ -39,6 +39,10 @@ struct CallsView: View {
             }
         }
         .navigationTitle("Calls")
+        .onAppear {
+            // Opening the call history acknowledges the calls in it.
+            model.markCallsRead()
+        }
     }
 
     /// What the page knows about call events in this app session.
@@ -46,10 +50,10 @@ struct CallsView: View {
         if let lastEvent = model.lastCallEventReceivedAt {
             return "Last call event received this session: \(RelativeTime.describe(lastEvent))"
         }
-        if model.primaryDevice?.status == .connected {
+        if model.pairedDevices.contains(where: { $0.status == .connected }) {
             return "No call events received in this session"
         }
-        return "Phone not connected — no call events can arrive"
+        return "No paired phone is connected — no call events can arrive"
     }
 
     /// The symbol that goes with the status.
@@ -57,7 +61,7 @@ struct CallsView: View {
         if model.lastCallEventReceivedAt != nil {
             return "antenna.radiowaves.left.and.right"
         }
-        if model.primaryDevice?.status == .connected {
+        if model.pairedDevices.contains(where: { $0.status == .connected }) {
             return "clock"
         }
         return "wifi.slash"
@@ -81,15 +85,22 @@ private struct CallRow: View {
                 Text(label)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
+                if call.deviceId.isEmpty == false {
+                    Text(model.deviceName(for: call.deviceId))
+                        .font(.caption2)
+                        .foregroundStyle(.tertiary)
+                }
             }
             Spacer(minLength: Space.md)
             Text(RelativeTime.describe(call.date))
                 .font(.caption)
                 .foregroundStyle(.tertiary)
             if call.kind == "ringing", call.isActive {
-                Button("Mute Ringer") { model.muteRinger() }
-                    .disabled(model.pairedDevice?.status != .connected)
-                    .help("Ask the phone to mute its ringer")
+                Button("Mute Ringer") { model.muteRinger(deviceId: call.deviceId) }
+                    .disabled(!phoneIsConnected)
+                    .help(phoneIsConnected
+                          ? "Ask the phone to mute its ringer"
+                          : "The phone that reported this call is not connected")
             }
             if call.number.isEmpty == false {
                 Button("Call") { model.call(call.number) }
@@ -97,6 +108,11 @@ private struct CallRow: View {
             }
         }
         .padding(.vertical, Space.xs)
+    }
+
+    /// Whether the phone that reported this call can receive the mute request.
+    private var phoneIsConnected: Bool {
+        model.pairedDevices.first { $0.id == call.deviceId }?.status == .connected
     }
 
     /// The symbol that says how the call went.

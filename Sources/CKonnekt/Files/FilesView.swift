@@ -59,11 +59,14 @@ struct FilesView: View {
     /// Sends the files that were dropped on the page.
     private func send(_ providers: [NSItemProvider]) -> Bool {
         var sent = false
+        // Capture the target when the drop starts. Loading the dropped URL
+        // can finish after the user selects another phone.
+        let deviceId = model.selectedDevice?.id
         for provider in providers {
             guard provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) else { continue }
             _ = provider.loadObject(ofClass: URL.self) { url, _ in
                 guard let url else { return }
-                Task { @MainActor in model.sendFile(at: url) }
+                Task { @MainActor in model.sendFile(at: url, to: deviceId) }
             }
             sent = true
         }
@@ -93,9 +96,16 @@ private struct TransferRow: View {
                         .font(.caption)
                         .foregroundStyle(transfer.state == "failed" ? .secondary : .secondary)
                 }
-                Text(size)
-                    .font(.caption2)
-                    .foregroundStyle(.tertiary)
+                HStack(spacing: Space.xs) {
+                    Text(size)
+                        .font(.caption2)
+                        .foregroundStyle(.tertiary)
+                    if transfer.deviceId.isEmpty == false {
+                        Text("· \(model.deviceName(for: transfer.deviceId))")
+                            .font(.caption2)
+                            .foregroundStyle(.tertiary)
+                    }
+                }
             }
             Spacer(minLength: Space.md)
             if transfer.state == "running" || transfer.state == "pending" {

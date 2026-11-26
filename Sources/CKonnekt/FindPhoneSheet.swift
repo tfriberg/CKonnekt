@@ -46,7 +46,11 @@ private struct PhoneListView: View {
         List(model.devices, selection: $selection) { device in
             PhoneRow(device: device)
                 .tag(device.id)
-                .onTapGesture { model.pair(with: device) }
+                .disabled(device.isPaired)
+                .onTapGesture {
+                    guard device.isPaired == false else { return }
+                    model.pair(with: device)
+                }
         }
         .listStyle(.inset)
         .focused($listHasFocus)
@@ -82,6 +86,7 @@ private struct PhoneListView: View {
 
 /// One phone in the list.
 private struct PhoneRow: View {
+    @Environment(AppModel.self) private var model
     let device: LiveDevice
 
     var body: some View {
@@ -90,7 +95,7 @@ private struct PhoneRow: View {
                 .foregroundStyle(Palette.accent)
                 .frame(width: 20)
             VStack(alignment: .leading, spacing: Space.xs) {
-                Text(device.name)
+                Text(model.deviceDisplayName(for: device.id))
                 HStack(spacing: Space.sm) {
                     if device.isPaired {
                         Text("Paired")
@@ -198,10 +203,15 @@ private struct PairingView: View {
         }
     }
 
+    private var displayName: String {
+        model.devices.first(where: { $0.id == state.deviceId })
+            .map { model.deviceDisplayName(for: $0.id) } ?? state.name
+    }
+
     private var title: String {
         switch state.phase {
         case .waiting: "Waiting for approval on your phone"
-        case .approvalRequired: "Allow \(state.name) to connect?"
+        case .approvalRequired: "Allow \(displayName) to connect?"
         case .rejected: "Pairing was rejected on your phone"
         case .failed: "Unable to pair with this phone."
         }
@@ -209,9 +219,9 @@ private struct PairingView: View {
 
     private var detail: String {
         switch state.phase {
-        case .waiting: "\(state.name) has to say yes on its screen."
+        case .waiting: "\(displayName) has to say yes on its screen."
         case .approvalRequired: "The phone is asking to pair with this Mac."
-        case .rejected: "\(state.name) turned the request down."
+        case .rejected: "\(displayName) turned the request down."
         case .failed(let message): message
         }
     }

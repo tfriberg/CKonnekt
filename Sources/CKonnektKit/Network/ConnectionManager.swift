@@ -53,6 +53,11 @@ public final class ConnectionManager: @unchecked Sendable {
         /// images on the clipboard says so here, and one that does not, does
         /// not.
         public var incomingCapabilities: Set<String> = []
+        /// The trust lifecycle this device snapshot belongs to.
+        ///
+        /// Device-list events can be delivered out of order. The epoch lets
+        /// the app ignore a snapshot from an older trust relationship.
+        public var trustEpoch: UUID = UUID()
 
         public init(
             id: String,
@@ -66,7 +71,8 @@ public final class ConnectionManager: @unchecked Sendable {
             lastSeen: Date? = nil,
             batteryPercent: Int? = nil,
             isCharging: Bool? = nil,
-            incomingCapabilities: Set<String> = []
+            incomingCapabilities: Set<String> = [],
+            trustEpoch: UUID = UUID()
         ) {
             self.id = id
             self.name = name
@@ -80,6 +86,7 @@ public final class ConnectionManager: @unchecked Sendable {
             self.batteryPercent = batteryPercent
             self.isCharging = isCharging
             self.incomingCapabilities = incomingCapabilities
+            self.trustEpoch = trustEpoch
         }
     }
 
@@ -100,29 +107,86 @@ public final class ConnectionManager: @unchecked Sendable {
         /// The list of known phones changed.
         case devicesChanged([Device])
         /// A phone asked to pair with this Mac.
-        case pairRequested(deviceId: String, name: String)
+        ///
+        /// `replacesExistingTrust` is true when the phone was already trusted
+        /// and its request starts a new trust relationship. The app must end
+        /// the old relationship before it shows the approval.
+        case pairRequested(
+            deviceId: String,
+            name: String,
+            replacesExistingTrust: Bool,
+            trustEpoch: UUID
+        )
+        /// The phone's trust relationship ended.
+        case trustRevoked(deviceId: String, trustEpoch: UUID)
         /// A pairing attempt ended.
-        case pairingFinished(deviceId: String, result: PairingResult)
+        case pairingFinished(
+            deviceId: String,
+            result: PairingResult,
+            trustEpoch: UUID
+        )
         /// A packet arrived from a phone.
-        case packet(deviceId: String, packet: NetworkPacket, receivedAt: Date)
+        case packet(
+            deviceId: String,
+            packet: NetworkPacket,
+            receivedAt: Date,
+            trustEpoch: UUID
+        )
         /// The Mac asked the phone for the alerts it is showing right now.
-        case notificationRefreshRequested(deviceId: String, requestedAt: Date)
+        case notificationRefreshRequested(
+            deviceId: String,
+            requestedAt: Date,
+            trustEpoch: UUID
+        )
         /// The search for phones on the network failed.
         case discoveryFailed(LinkError)
         /// Something went wrong.
         case failure(LinkError)
         /// A file is on its way.
-        case transferProgress(deviceId: String, transferId: String, sent: Int, total: Int)
+        case transferProgress(
+            deviceId: String,
+            transferId: String,
+            sent: Int,
+            total: Int,
+            trustEpoch: UUID
+        )
         /// A file arrived, or did not.
-        case transferFinished(deviceId: String, transferId: String, ok: Bool, message: String)
+        case transferFinished(
+            deviceId: String,
+            transferId: String,
+            ok: Bool,
+            message: String,
+            trustEpoch: UUID
+        )
         /// An image came from the phone's clipboard.
-        case clipboardImage(deviceId: String, filename: String, data: Data)
+        case clipboardImage(
+            deviceId: String,
+            filename: String,
+            data: Data,
+            trustEpoch: UUID
+        )
         /// A full file attached to a message came from the phone.
-        case smsAttachment(deviceId: String, uniqueIdentifier: String, data: Data)
+        case smsAttachment(
+            deviceId: String,
+            uniqueIdentifier: String,
+            data: Data,
+            trustEpoch: UUID
+        )
         /// The app icon for a phone notification came from the phone.
-        case notificationIcon(deviceId: String, notificationId: String, hash: String, data: Data)
+        case notificationIcon(
+            deviceId: String,
+            notificationId: String,
+            hash: String,
+            data: Data,
+            trustEpoch: UUID
+        )
         /// The app icon for a phone notification did not arrive.
-        case notificationIconUnavailable(deviceId: String, notificationId: String, hash: String)
+        case notificationIconUnavailable(
+            deviceId: String,
+            notificationId: String,
+            hash: String,
+            trustEpoch: UUID
+        )
     }
 
     /// One phone, and the work around it.
@@ -136,9 +200,32 @@ public final class ConnectionManager: @unchecked Sendable {
         /// this Mac opens one to the phone. The link waits here until the
         /// phone has said who it is, so the two can be told apart.
         var pendingLink: PeerLink?
-        var pairing = Pairing()
+        var pairing: Pairing
+        /// A token that changes whenever this phone's connection lifecycle
+        /// restarts.
+        ///
+        /// It rejects an outbound connection that finishes after the phone was
+        /// removed or its trust was replaced.
+        var generation = UUID()
+        /// The trust epoch for the current relationship.
+        ///
+        /// Every packet, payload operation, link, and event carries the epoch
+        /// it was admitted under. Work from an earlier relationship is
+        /// rejected after a revoke or a new pairing.
+        var trustEpoch: UUID
+        /// The lifecycle boundary at which this trust relationship began.
+        ///
+        /// Links carry the boundary at which they were accepted. A link that
+        /// was accepted before the current trust relationship is stale.
+        var trustSerial: UInt64
         /// A pairing request that is waiting for the link to come up.
         var pendingPairPacket: NetworkPacket?
+        /// True when this phone had trust that ended earlier in this session.
+        ///
+        /// A phone can unpair the Mac and ask to pair again before the app
+        /// has handled the revocation event. The new request still has to
+        /// finish the old relationship's local work.
+        var hasRevokedTrust = false
         /// True when the phone has been asked for the alerts it is showing.
         var didAskForNotifications = false
         /// How many times the link has been retried.
@@ -148,9 +235,41 @@ public final class ConnectionManager: @unchecked Sendable {
         /// The task that gives up on a pairing that got no answer.
         var pairingTimeout: Task<Void, Never>?
 
-        init(device: Device) {
+        init(
+            device: Device,
+            trustEpoch: UUID = UUID(),
+            trustSerial: UInt64 = 0
+        ) {
             self.device = device
+            self.pairing = Pairing(isTrusted: device.isPaired)
+            self.trustEpoch = trustEpoch
+            self.trustSerial = trustSerial
         }
+    }
+
+    /// What happened when the phone's certificate was saved.
+    private enum TrustPinResult {
+        case pinned
+        case failed(String)
+    }
+
+    /// Why a phone's trust is being revoked.
+    private enum TrustRevocationMode {
+        /// The trust relationship is over. Old links are closed.
+        case unpair
+        /// A trusted phone asked to pair again. The old trust ends, but the
+        /// current link stays open for the new request.
+        case replace
+    }
+
+    /// The task and cancellation state for one payload operation.
+    struct PayloadOperationState {
+        var task: Task<Void, Never>?
+        var cancelled = false
+        /// The visible transfer this operation belongs to, when it has one.
+        var transferId: String?
+        /// The trust relationship that admitted the operation.
+        var trustEpoch: UUID
     }
 
     /// The delays between retries, in seconds.
@@ -179,6 +298,35 @@ public final class ConnectionManager: @unchecked Sendable {
 
     private let lock = NSLock()
     private var peers: [String: Peer] = [:]
+    /// The payload tasks that are running for each phone.
+    ///
+    /// Removing a phone cancels these tasks. That closes the second TLS
+    /// socket used by a file, clipboard image, or attachment transfer.
+    private var payloadOperations: [String: [UUID: PayloadOperationState]] = [:]
+    /// The boundary at which each accepted link entered the manager.
+    ///
+    /// The boundary is compared with the phone's current trust boundary when
+    /// the link identifies itself. A link left over from an earlier trust
+    /// relationship is closed instead of becoming the phone's live link.
+    private var linkAdmissions: [ObjectIdentifier: UInt64] = [:]
+    /// Inbound links that have not completed the encrypted identity exchange.
+    ///
+    /// The plaintext identity may already name the phone. A scoped trust
+    /// revocation closes such a link before it can become live.
+    private var unidentifiedLinks: [ObjectIdentifier: PeerLink] = [:]
+    /// The trust epoch carried by each accepted link.
+    ///
+    /// A link from an old trust relationship keeps its old epoch. Packets on
+    /// that link are ignored after the phone is paired again.
+    private var linkTrustEpochs: [ObjectIdentifier: UUID] = [:]
+    /// The current trust epoch for every phone the manager has seen.
+    ///
+    /// The epoch stays after a phone is unpaired. That lets the app recognize
+    /// the revocation itself while still rejecting every event from the old
+    /// relationship.
+    private var trustEpochs: [String: UUID] = [:]
+    /// The next lifecycle boundary.
+    private var nextLifecycleSerial: UInt64 = 0
     private var identity: DeviceIdentity?
     private var tlsContext: TLSContext?
     private var linkProvider: LinkProvider?
@@ -301,7 +449,11 @@ public final class ConnectionManager: @unchecked Sendable {
             return (self.linkProvider, self.advertiser, self.discovery, self.udpDiscovery, peers)
         }
 
-        for peer in peers { peer.retry?.cancel(); peer.pairingTimeout?.cancel() }
+        for peer in peers {
+            peer.retry?.cancel()
+            peer.pairingTimeout?.cancel()
+            cancelPayloadOperations(for: peer.device.id)
+        }
         provider?.stopListening()
         advertiser?.stop()
         discovery?.stop()
@@ -314,14 +466,24 @@ public final class ConnectionManager: @unchecked Sendable {
     public var devices: [Device] {
         lock.withLock {
             peers.values
-                .map(\.device)
+                .map { Self.snapshot(of: $0) }
                 .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
         }
     }
 
     /// The phone with that device id.
     public func device(id: String) -> Device? {
-        lock.withLock { peers[id]?.device }
+        lock.withLock { peers[id].map { Self.snapshot(of: $0) } }
+    }
+
+    /// One phone as the app sees it.
+    ///
+    /// The trust epoch belongs to the snapshot. It lets the app ignore a
+    /// device-list event from an older trust relationship.
+    private static func snapshot(of peer: Peer) -> Device {
+        var snapshot = peer.device
+        snapshot.trustEpoch = peer.trustEpoch
+        return snapshot
     }
 
     /// True when the phone says it takes packets of that type.
@@ -333,6 +495,40 @@ public final class ConnectionManager: @unchecked Sendable {
         lock.withLock { peers[deviceId]?.device.incomingCapabilities.contains(packetType) ?? false }
     }
 
+    /// The current trust epoch for one phone.
+    ///
+    /// The epoch changes when trust is revoked, reset for a new pairing, or
+    /// established. Asynchronous events carry the epoch they were admitted
+    /// under, so the app can reject work from an earlier relationship.
+    public func trustEpoch(for deviceId: String) -> UUID? {
+        lock.withLock { trustEpochs[deviceId] }
+    }
+
+    /// True when an event belongs to the phone's current trusted lifecycle.
+    ///
+    /// The connection manager is the authority for trust. The app's cached
+    /// device list is not used as a fallback, because the two event queues can
+    /// arrive in a different order.
+    public func acceptsEvent(from deviceId: String, trustEpoch: UUID) -> Bool {
+        lock.withLock {
+            guard let peer = peers[deviceId] else { return false }
+            return peer.device.isPaired && peer.trustEpoch == trustEpoch
+        }
+    }
+
+    /// True when a device-list snapshot belongs to the phone's current trust
+    /// lifecycle.
+    ///
+    /// The snapshot itself is allowed to describe an unpaired phone. Only its
+    /// epoch has to be current, so an old paired snapshot cannot overwrite a
+    /// newer revoked state in the app.
+    public func acceptsDeviceSnapshot(_ device: Device) -> Bool {
+        lock.withLock {
+            guard let peer = peers[device.id] else { return true }
+            return peer.trustEpoch == device.trustEpoch
+        }
+    }
+
     /// Remembers where a phone was last seen.
     ///
     /// The address of a phone changes when it takes another network, so the
@@ -342,6 +538,9 @@ public final class ConnectionManager: @unchecked Sendable {
         guard host.isEmpty == false else { return }
 
         let shouldConnect = lock.withLock { () -> Bool in
+            let isPaired = certificateStore.pinnedCertificate(for: deviceId) != nil
+            let trustEpoch = trustEpochs[deviceId] ?? UUID()
+            trustEpochs[deviceId] = trustEpoch
             let peer = peers[deviceId] ?? Peer(device: Device(
                 id: deviceId,
                 name: name,
@@ -349,9 +548,9 @@ public final class ConnectionManager: @unchecked Sendable {
                 host: host,
                 port: port,
                 status: .discovered,
-                isPaired: certificateStore.pinnedCertificate(for: deviceId) != nil,
+                isPaired: isPaired,
                 lastSeen: Date()
-            ))
+            ), trustEpoch: trustEpoch)
             peer.device.host = host
             peer.device.port = port
             if peer.device.name.isEmpty { peer.device.name = name }
@@ -377,45 +576,79 @@ public final class ConnectionManager: @unchecked Sendable {
     ///
     /// The phone shows a prompt. The answer comes back as a pairing packet.
     public func pair(with deviceId: String) {
-        let peer = lock.withLock { peers[deviceId] }
-        guard let peer else {
-            onEvent(.pairingFinished(deviceId: deviceId, result: .failed(
-                "The phone is not connected."
-            )))
+        let result = lock.withLock { () -> (NetworkPacket, UUID)? in
+            guard let peer = peers[deviceId], peer.device.isPaired == false else {
+                return nil
+            }
+            let packet = peer.pairing.startRequesting()
+            let epoch = rotateTrustEpochLocked(for: peer)
+            return (packet, epoch)
+        }
+        guard let (packet, epoch) = result else {
+            let epoch = lock.withLock { () -> UUID in
+                let epoch = trustEpochs[deviceId] ?? UUID()
+                trustEpochs[deviceId] = epoch
+                return epoch
+            }
+            onEvent(.pairingFinished(
+                deviceId: deviceId,
+                result: .failed("The phone is not connected."),
+                trustEpoch: epoch
+            ))
             return
         }
-
-        let packet = lock.withLock { peer.pairing.startRequesting() }
+        let peer = lock.withLock { peers[deviceId] }
 
         // The phone may still be connecting. The request goes out as soon as
         // the link is ready to carry it.
-        if peer.link?.state == .ready {
-            peer.link?.send(packet)
+        if peer?.link?.state == .ready {
+            peer?.link?.send(packet)
         } else {
-            lock.withLock { peer.pendingPairPacket = packet }
+            lock.withLock { peers[deviceId]?.pendingPairPacket = packet }
         }
 
         // The phone does not answer forever.
         let timeout = Task { [weak self] in
             try? await Task.sleep(for: .seconds(Self.pairingTimeout))
             guard !Task.isCancelled else { return }
-            self?.pairingTimedOut(deviceId: deviceId)
+            self?.pairingTimedOut(deviceId: deviceId, trustEpoch: epoch)
         }
-        lock.withLock { peer.pairingTimeout?.cancel(); peer.pairingTimeout = timeout }
+        lock.withLock {
+            peers[deviceId]?.pairingTimeout?.cancel()
+            peers[deviceId]?.pairingTimeout = timeout
+        }
     }
 
     /// Accepts a pairing request the phone sent.
     public func acceptPairing(with deviceId: String) {
         let peer = lock.withLock { peers[deviceId] }
         guard let peer, let link = peer.link else { return }
+        guard lock.withLock({ peer.pairing.state == .requestedByPeer }) else { return }
 
         // The phone checks the clock when it asks. The answer it expects is
         // the same message, so the timestamp is left out of it.
         let packet = lock.withLock { peer.pairing.approve() }
         link.send(packet)
 
-        pinCertificate(of: peer)
-        onEvent(.pairingFinished(deviceId: deviceId, result: .accepted))
+        switch pinCertificate(of: peer) {
+        case .pinned:
+            let epoch = lock.withLock { peer.trustEpoch }
+            onEvent(.pairingFinished(
+                deviceId: deviceId,
+                result: .accepted,
+                trustEpoch: epoch
+            ))
+        case .failed(let reason):
+            // The protocol answer alone is not a successful pairing. The Mac
+            // must also keep the phone's certificate as its trust anchor.
+            link.send(NetworkPacket(type: .pair, body: ["pair": .bool(false)]))
+            let epoch = revokeTrust(for: deviceId, mode: .unpair)
+            onEvent(.pairingFinished(
+                deviceId: deviceId,
+                result: .failed("The phone could not be trusted: \(reason)"),
+                trustEpoch: epoch
+            ))
+        }
         publishDevices()
     }
 
@@ -424,26 +657,154 @@ public final class ConnectionManager: @unchecked Sendable {
         let peer = lock.withLock { peers[deviceId] }
         guard let peer, let link = peer.link else { return }
 
+        let isTrusted = lock.withLock {
+            peer.device.isPaired || peer.pairing.isTrusted
+        }
+        if isTrusted {
+            // Turning down a request from a phone that is already trusted
+            // also ends that trust. The phone and the certificate store must
+            // agree that the relationship is over.
+            link.send(Pairing.reject())
+            let epoch = revokeTrust(for: deviceId, mode: .unpair)
+            onEvent(.pairingFinished(
+                deviceId: deviceId,
+                result: .rejected,
+                trustEpoch: epoch
+            ))
+            return
+        }
+
         let packet = lock.withLock { peer.pairing.cancel() }
         link.send(packet)
 
-        onEvent(.pairingFinished(deviceId: deviceId, result: .rejected))
+        let epoch = lock.withLock { peer.trustEpoch }
+        onEvent(.pairingFinished(
+            deviceId: deviceId,
+            result: .rejected,
+            trustEpoch: epoch
+        ))
         publishDevices()
     }
 
-    /// Forgets a phone, and stops trusting it.
+    /// Forgets one phone, and stops trusting it.
+    ///
+    /// The other phones and their pinned certificates are left alone.
     public func unpair(with deviceId: String) {
         let peer = lock.withLock { peers[deviceId] }
-        if let peer, let link = peer.link {
+        if let link = peer?.link {
             let packet = NetworkPacket(type: .pair, body: ["pair": .bool(false)])
             link.send(packet)
         }
-        certificateStore.removePinnedCertificate(for: deviceId)
-        lock.withLock {
-            peers[deviceId]?.pairing.reset()
-            peers[deviceId]?.device.isPaired = false
+        revokeTrust(for: deviceId, mode: .unpair)
+    }
+
+    /// Ends one phone's trust relationship.
+    ///
+    /// This is the shared path for a local removal, a phone that takes back
+    /// its trust, and a trusted phone that asks to pair again. The old payload
+    /// work is cancelled, the phone's certificate is removed, and the trust
+    /// epoch changes before the app is told that the relationship ended.
+    @discardableResult
+    private func revokeTrust(
+        for deviceId: String,
+        mode: TrustRevocationMode
+    ) -> UUID {
+        // Persisted trust is removed before the in-memory lifecycle changes.
+        // A link that identifies itself in this window must not be able to
+        // read the old certificate and restore the relationship by itself.
+        let trustRemoved = certificateStore.removePinnedCertificate(for: deviceId)
+        if trustRemoved == false {
+            DebugLog.write("[CKonnekt] could not durably revoke the trust for \(deviceId)")
+        }
+
+        let (links, epoch) = lock.withLock { () -> ([PeerLink], UUID) in
+            guard let peer = peers[deviceId] else {
+                let epoch = trustEpochs[deviceId] ?? UUID()
+                trustEpochs[deviceId] = epoch
+                return ([], epoch)
+            }
+
+            peer.generation = UUID()
+            peer.device.isPaired = false
+            peer.hasRevokedTrust = true
+            peer.didAskForNotifications = false
+            peer.retry?.cancel()
+            peer.pairingTimeout?.cancel()
+            peer.retry = nil
+            peer.pairingTimeout = nil
+            peer.pendingPairPacket = nil
+
+            let epoch = rotateTrustEpochLocked(for: peer)
+            peer.pairing.markUntrusted(
+                preservingNegotiation: mode == .replace
+            )
+
+            var links: [PeerLink] = []
+            if let pending = peer.pendingLink {
+                links.append(pending)
+                peer.pendingLink = nil
+            }
+            if mode == .unpair {
+                if let link = peer.link {
+                    links.append(link)
+                    peer.link = nil
+                }
+                peer.device.status = .offline
+            }
+
+            // A phone can have opened a link and sent its plaintext identity
+            // without finishing the secure handshake. Close that link too,
+            // when it already names this phone.
+            let unidentifiedKeys = unidentifiedLinks
+                .filter { $0.value.deviceId == deviceId }
+                .map(\.key)
+            for key in unidentifiedKeys {
+                guard let unidentified = unidentifiedLinks.removeValue(forKey: key) else {
+                    continue
+                }
+                links.append(unidentified)
+            }
+
+            for link in links {
+                let key = ObjectIdentifier(link)
+                linkAdmissions.removeValue(forKey: key)
+                linkTrustEpochs.removeValue(forKey: key)
+            }
+            return (links, epoch)
+        }
+
+        // Trust is already invalid when the old tasks are canceled. A task
+        // that was between its cancellation check and its metadata send can
+        // therefore no longer pass the epoch check.
+        cancelPayloadOperations(for: deviceId)
+        for link in links { link.close() }
+        if mode != .replace {
+            // A replacement request reports the old relationship's cleanup in
+            // the pair-requested event itself. A separate revocation event
+            // could arrive after that request and clear the new approval.
+            onEvent(.trustRevoked(deviceId: deviceId, trustEpoch: epoch))
         }
         publishDevices()
+        return epoch
+    }
+
+    /// Starts a new trust lifecycle for one phone.
+    ///
+    /// The caller holds the manager lock. The current link is moved to the
+    /// new boundary so it can carry the new pairing request. Other links
+    /// stay on their old boundary and become stale.
+    private func rotateTrustEpochLocked(for peer: Peer) -> UUID {
+        nextLifecycleSerial &+= 1
+        let epoch = UUID()
+        peer.trustEpoch = epoch
+        peer.trustSerial = nextLifecycleSerial
+        trustEpochs[peer.device.id] = epoch
+        if let link = peer.link {
+            let key = ObjectIdentifier(link)
+            linkAdmissions[key] = peer.trustSerial
+            linkTrustEpochs[key] = epoch
+        }
+        return epoch
     }
 
     /// Sends a packet to a phone.
@@ -455,9 +816,32 @@ public final class ConnectionManager: @unchecked Sendable {
     /// user when a text never left the Mac.
     @discardableResult
     public func send(_ packet: NetworkPacket, to deviceId: String) -> SendOutcome {
+        send(packet, to: deviceId, trustEpoch: nil)
+    }
+
+    /// Sends a packet that belongs to one trust lifecycle.
+    ///
+    /// A payload operation keeps the epoch it started with. If the phone is
+    /// unpaired and paired again while the operation is still winding down,
+    /// the old operation cannot send anything into the new relationship.
+    private func send(
+        _ packet: NetworkPacket,
+        to deviceId: String,
+        trustEpoch expectedEpoch: UUID?
+    ) -> SendOutcome {
         guard let peer = lock.withLock({ peers[deviceId] }) else {
             DebugLog.write("[CKonnekt] dropped \(packet.type): the phone \(deviceId) is not known")
             return .noPhone
+        }
+        // The connection manager owns trust. A discovered or unknown phone
+        // may ask to pair, but it never receives app data.
+        guard peer.device.isPaired else {
+            DebugLog.write("[CKonnekt] dropped \(packet.type): the phone \(deviceId) is not paired")
+            return .notPaired
+        }
+        if let expectedEpoch, peer.trustEpoch != expectedEpoch {
+            DebugLog.write("[CKonnekt] dropped \(packet.type): the phone \(deviceId) has a new trust epoch")
+            return .notPaired
         }
         guard let link = peer.link, link.state == .ready else {
             DebugLog.write("[CKonnekt] dropped \(packet.type): the link to \(deviceId) is not ready")
@@ -511,16 +895,27 @@ public final class ConnectionManager: @unchecked Sendable {
     @discardableResult
     public func requestNotifications(from deviceId: String) -> SendOutcome {
         guard let peer = lock.withLock({ peers[deviceId] }) else { return .noPhone }
+        guard peer.device.isPaired else { return .notPaired }
         guard let link = peer.link, link.state == .ready else { return .linkNotReady }
 
         // The time is taken before the request goes out. An answer can arrive
         // before the app handles this event, so the time lets the app tell
         // which rows belong to the new snapshot.
         let requestedAt = Date()
-        guard link.send(NotificationRequests.currentAlerts()) else { return .linkNotReady }
+        let trustEpoch = peer.trustEpoch
+        let outcome = send(
+            NotificationRequests.currentAlerts(),
+            to: deviceId,
+            trustEpoch: trustEpoch
+        )
+        guard outcome.isSent else { return outcome }
 
         lock.withLock { peer.didAskForNotifications = true }
-        onEvent(.notificationRefreshRequested(deviceId: deviceId, requestedAt: requestedAt))
+        onEvent(.notificationRefreshRequested(
+            deviceId: deviceId,
+            requestedAt: requestedAt,
+            trustEpoch: trustEpoch
+        ))
         return .sent
     }
 
@@ -530,11 +925,28 @@ public final class ConnectionManager: @unchecked Sendable {
     ///
     /// The bytes travel over a second TLS socket on a port of their own. The
     /// packet tells the phone which port to come to.
-    public func sendFile(at url: URL, transferId: String, to deviceId: String) {
-        Task { [weak self] in
+    public func sendFile(at url: URL, transferId: String, to deviceId: String) -> SendOutcome {
+        guard let peer = lock.withLock({ peers[deviceId] }) else { return .noPhone }
+        guard peer.device.isPaired else { return .notPaired }
+        guard lock.withLock({ peers[deviceId]?.link?.state == .ready }) else {
+            return .linkNotReady
+        }
+
+        guard let admission = beginPayloadOperation(
+            for: deviceId,
+            transferId: transferId
+        ) else {
+            return .notPaired
+        }
+        let operationId = admission.operationId
+        let trustEpoch = admission.trustEpoch
+        let task = Task { [weak self] in
             guard let self else { return }
+            defer { self.finishPayloadOperation(operationId: operationId, for: deviceId) }
             do {
+                try Task.checkCancellation()
                 let data = try Data(contentsOf: url)
+                try Task.checkCancellation()
                 guard let tls = self.lock.withLock({ self.tlsContext }) else {
                     throw LinkError.transport("The link is not ready.")
                 }
@@ -550,39 +962,86 @@ public final class ConnectionManager: @unchecked Sendable {
                         deviceId: deviceId,
                         transferId: transferId,
                         sent: sent,
-                        total: data.count
+                        total: data.count,
+                        trustEpoch: trustEpoch
                     ))
                 }
-                self.send(
-                    ShareRequest.file(filename: url.lastPathComponent, size: data.count, port: payload.port),
-                    to: deviceId
+                if Task.isCancelled {
+                    payload.cancel()
+                    throw CancellationError()
+                }
+                let metadata = ShareRequest.file(
+                    filename: url.lastPathComponent,
+                    size: data.count,
+                    port: payload.port
                 )
-                try await payload.finished.get()
+                try Task.checkCancellation()
+                let outcome = self.send(
+                    metadata,
+                    to: deviceId,
+                    trustEpoch: trustEpoch
+                )
+                guard outcome.isSent else {
+                    payload.cancel()
+                    throw LinkError.transport(
+                        outcome.reason ?? "The phone did not accept the file request."
+                    )
+                }
+                try await withTaskCancellationHandler {
+                    try await payload.finished.get()
+                } onCancel: {
+                    payload.cancel()
+                }
                 self.onEvent(.transferFinished(
                     deviceId: deviceId,
                     transferId: transferId,
                     ok: true,
-                    message: ""
+                    message: "",
+                    trustEpoch: trustEpoch
                 ))
             } catch {
                 self.onEvent(.transferFinished(
                     deviceId: deviceId,
                     transferId: transferId,
                     ok: false,
-                    message: error.localizedDescription
+                    message: error.localizedDescription,
+                    trustEpoch: trustEpoch
                 ))
             }
         }
+        attachPayloadTask(task, operationId: operationId, for: deviceId)
+        return .sent
     }
 
     /// Sends an image from the Mac clipboard to a phone.
     ///
     /// The bytes travel over a second TLS socket, the same way a shared
     /// file does. The packet names the file and the port to come to.
-    public func sendClipboardFile(data: Data, filename: String, to deviceId: String) {
-        Task { [weak self] in
+    public func sendClipboardFile(
+        data: Data,
+        filename: String,
+        transferId: String,
+        to deviceId: String
+    ) -> SendOutcome {
+        guard let peer = lock.withLock({ peers[deviceId] }) else { return .noPhone }
+        guard peer.device.isPaired else { return .notPaired }
+        guard lock.withLock({ peers[deviceId]?.link?.state == .ready }) else {
+            return .linkNotReady
+        }
+
+        guard let admission = beginPayloadOperation(
+            for: deviceId,
+            transferId: transferId
+        ) else {
+            return .notPaired
+        }
+        let operationId = admission.operationId
+        let trustEpoch = admission.trustEpoch
+        let task = Task { [weak self] in
             guard let self else { return }
+            defer { self.finishPayloadOperation(operationId: operationId, for: deviceId) }
             do {
+                try Task.checkCancellation()
                 guard let tls = self.lock.withLock({ self.tlsContext }) else {
                     throw LinkError.transport("The link is not ready.")
                 }
@@ -593,17 +1052,84 @@ public final class ConnectionManager: @unchecked Sendable {
                     tls: tls,
                     pinnedCertificate: pinned,
                     group: self.group
-                ) { _ in }
-                self.send(
-                    ClipboardPackets.file(filename: filename, size: data.count, port: payload.port),
-                    to: deviceId
+                ) { sent in
+                    self.onEvent(.transferProgress(
+                        deviceId: deviceId,
+                        transferId: transferId,
+                        sent: sent,
+                        total: data.count,
+                        trustEpoch: trustEpoch
+                    ))
+                }
+                if Task.isCancelled {
+                    payload.cancel()
+                    throw CancellationError()
+                }
+                let metadata = ClipboardPackets.file(
+                    filename: filename,
+                    size: data.count,
+                    port: payload.port
                 )
-                try await payload.finished.get()
+                try Task.checkCancellation()
+                let outcome = self.send(
+                    metadata,
+                    to: deviceId,
+                    trustEpoch: trustEpoch
+                )
+                guard outcome.isSent else {
+                    payload.cancel()
+                    throw LinkError.transport(
+                        outcome.reason ?? "The phone did not accept the clipboard image."
+                    )
+                }
+                try await withTaskCancellationHandler {
+                    try await payload.finished.get()
+                } onCancel: {
+                    payload.cancel()
+                }
                 DebugLog.write("[CKonnekt] the clipboard image is away")
+                self.onEvent(.transferFinished(
+                    deviceId: deviceId,
+                    transferId: transferId,
+                    ok: true,
+                    message: "",
+                    trustEpoch: trustEpoch
+                ))
             } catch {
                 DebugLog.write("[CKonnekt] the clipboard image did not get there: \(error)")
+                self.onEvent(.transferFinished(
+                    deviceId: deviceId,
+                    transferId: transferId,
+                    ok: false,
+                    message: error.localizedDescription,
+                    trustEpoch: trustEpoch
+                ))
             }
         }
+        attachPayloadTask(task, operationId: operationId, for: deviceId)
+        return .sent
+    }
+
+    /// Runs one payload operation that can be canceled with its phone.
+    private func startPayloadTask(
+        for deviceId: String,
+        transferId: String? = nil,
+        expectedTrustEpoch: UUID? = nil,
+        operation: @escaping @Sendable (UUID) async -> Void
+    ) {
+        guard let admission = beginPayloadOperation(
+            for: deviceId,
+            transferId: transferId,
+            expectedTrustEpoch: expectedTrustEpoch
+        ) else { return }
+        let operationId = admission.operationId
+        let trustEpoch = admission.trustEpoch
+        let task = Task { [weak self] in
+            guard let self else { return }
+            defer { self.finishPayloadOperation(operationId: operationId, for: deviceId) }
+            await operation(trustEpoch)
+        }
+        attachPayloadTask(task, operationId: operationId, for: deviceId)
     }
 
     /// Takes the app icon that came with a phone notification.
@@ -611,10 +1137,17 @@ public final class ConnectionManager: @unchecked Sendable {
     /// The PNG travels over the payload socket named by the notification
     /// packet. The phone keeps the socket open for a short time, waiting for
     /// this connection.
-    public func receiveNotificationIcon(packet: NetworkPacket, from deviceId: String) {
+    public func receiveNotificationIcon(
+        packet: NetworkPacket,
+        from deviceId: String,
+        trustEpoch expectedEpoch: UUID
+    ) {
         let notificationId = packet.string("id") ?? ""
         let hash = packet.string("payloadHash") ?? ""
-        Task { [weak self] in
+        startPayloadTask(
+            for: deviceId,
+            expectedTrustEpoch: expectedEpoch
+        ) { [weak self] trustEpoch in
             guard let self else { return }
             do {
                 guard NotificationIconPayload.normalizedHash(hash) != nil else {
@@ -656,14 +1189,16 @@ public final class ConnectionManager: @unchecked Sendable {
                     deviceId: deviceId,
                     notificationId: notificationId,
                     hash: hash,
-                    data: data
+                    data: data,
+                    trustEpoch: trustEpoch
                 ))
             } catch {
                 DebugLog.write("[CKonnekt] the notification icon did not arrive: \(error)")
                 self.onEvent(.notificationIconUnavailable(
                     deviceId: deviceId,
                     notificationId: notificationId,
-                    hash: hash
+                    hash: hash,
+                    trustEpoch: trustEpoch
                 ))
             }
         }
@@ -673,8 +1208,15 @@ public final class ConnectionManager: @unchecked Sendable {
     ///
     /// The bytes travel over a second TLS socket, the same way a shared
     /// file does. The image lands on the Mac clipboard when it is whole.
-    public func receiveClipboardFile(packet: NetworkPacket, from deviceId: String) {
-        Task { [weak self] in
+    public func receiveClipboardFile(
+        packet: NetworkPacket,
+        from deviceId: String,
+        trustEpoch expectedEpoch: UUID
+    ) {
+        startPayloadTask(
+            for: deviceId,
+            expectedTrustEpoch: expectedEpoch
+        ) { [weak self] trustEpoch in
             guard let self else { return }
             do {
                 guard let port = packet.payloadTransferInfo?["port"]?.numberValue.map({ UInt16($0) }),
@@ -693,7 +1235,11 @@ public final class ConnectionManager: @unchecked Sendable {
                 let folder = FileManager.default.temporaryDirectory
                     .appending(path: "CKonnekt", directoryHint: .isDirectory)
                 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-                let file = folder.appending(path: TransferFilename.safe(packet.string("filename") ?? "clipboard.png"))
+                let filename = TransferFilename.safe(packet.string("filename") ?? "clipboard.png")
+                // The clipboard payload is temporary. Give every receive its
+                // own path so two phones sending "image.png" cannot read or
+                // remove each other's bytes.
+                let file = folder.appending(path: ".\(UUID().uuidString)-\(filename)")
                 try await PayloadTransfer.receive(
                     from: host,
                     port: port,
@@ -708,8 +1254,9 @@ public final class ConnectionManager: @unchecked Sendable {
                 try? FileManager.default.removeItem(at: file)
                 self.onEvent(.clipboardImage(
                     deviceId: deviceId,
-                    filename: file.lastPathComponent,
-                    data: data
+                    filename: filename,
+                    data: data,
+                    trustEpoch: trustEpoch
                 ))
             } catch {
                 DebugLog.write("[CKonnekt] the clipboard image did not arrive: \(error)")
@@ -721,8 +1268,15 @@ public final class ConnectionManager: @unchecked Sendable {
     ///
     /// The phone sends the routing information in the packet. The bytes
     /// travel over a second TLS socket, the same way a shared file does.
-    public func receiveSmsAttachment(packet: NetworkPacket, from deviceId: String) {
-        Task { [weak self] in
+    public func receiveSmsAttachment(
+        packet: NetworkPacket,
+        from deviceId: String,
+        trustEpoch expectedEpoch: UUID
+    ) {
+        startPayloadTask(
+            for: deviceId,
+            expectedTrustEpoch: expectedEpoch
+        ) { [weak self] trustEpoch in
             guard let self else { return }
             do {
                 guard let port = packet.payloadTransferInfo?["port"]?.numberValue.map({ UInt16($0) }),
@@ -758,7 +1312,8 @@ public final class ConnectionManager: @unchecked Sendable {
                 self.onEvent(.smsAttachment(
                     deviceId: deviceId,
                     uniqueIdentifier: identifier,
-                    data: data
+                    data: data,
+                    trustEpoch: trustEpoch
                 ))
             } catch {
                 DebugLog.write("[CKonnekt] the message attachment did not arrive: \(error)")
@@ -774,9 +1329,14 @@ public final class ConnectionManager: @unchecked Sendable {
         request: ShareRequest,
         transferId: String,
         from deviceId: String,
-        to folder: URL
+        to folder: URL,
+        trustEpoch expectedEpoch: UUID
     ) {
-        Task { [weak self] in
+        startPayloadTask(
+            for: deviceId,
+            transferId: transferId,
+            expectedTrustEpoch: expectedEpoch
+        ) { [weak self] trustEpoch in
             guard let self else { return }
             do {
                 guard let port = request.port, let size = request.size else {
@@ -806,21 +1366,24 @@ public final class ConnectionManager: @unchecked Sendable {
                         deviceId: deviceId,
                         transferId: transferId,
                         sent: received,
-                        total: size
+                        total: size,
+                        trustEpoch: trustEpoch
                     ))
                 }
                 self.onEvent(.transferFinished(
                     deviceId: deviceId,
                     transferId: transferId,
                     ok: true,
-                    message: file.path
+                    message: file.path,
+                    trustEpoch: trustEpoch
                 ))
             } catch {
                 self.onEvent(.transferFinished(
                     deviceId: deviceId,
                     transferId: transferId,
                     ok: false,
-                    message: error.localizedDescription
+                    message: error.localizedDescription,
+                    trustEpoch: trustEpoch
                 ))
             }
         }
@@ -828,18 +1391,33 @@ public final class ConnectionManager: @unchecked Sendable {
 
     // MARK: - Events from the network
 
-    private func handle(providerEvent event: LinkProvider.Event) {
+    func handle(providerEvent event: LinkProvider.Event) {
         switch event {
         case .listening:
             break
         case .link(let link, let deviceId):
+            // Every link gets a boundary when it enters the manager. If the
+            // phone identifies itself after its trust relationship has been
+            // replaced, the old boundary is older than the current trust and
+            // the link is closed instead of becoming live.
+            lock.withLock {
+                nextLifecycleSerial &+= 1
+                let key = ObjectIdentifier(link)
+                linkAdmissions[key] = nextLifecycleSerial
+                linkTrustEpochs.removeValue(forKey: key)
+            }
             // The phone opened the connection to us. We learn its id from
             // the identity packet it sends. When we opened the connection,
             // the id is already known, but the link is not the one we talk
             // over until the phone has said who it is. It waits as the
             // pending link, because the phone may open a connection to us at
             // the same time.
-            guard let deviceId else { return }
+            guard let deviceId else {
+                lock.withLock {
+                    unidentifiedLinks[ObjectIdentifier(link)] = link
+                }
+                return
+            }
             lock.withLock { peers[deviceId]?.pendingLink = link }
         case .linkEvent(let link, let linkEvent):
             handle(linkEvent: linkEvent, on: link)
@@ -884,7 +1462,7 @@ public final class ConnectionManager: @unchecked Sendable {
     // MARK: - Devices
 
     /// A phone was found on the network.
-    private func deviceFound(_ found: DiscoveredDevice) {
+    func deviceFound(_ found: DiscoveredDevice) {
         let needsConnect = lock.withLock { () -> Bool in
             if let peer = peers[found.id] {
                 // We already know it. The address may have changed.
@@ -909,6 +1487,9 @@ public final class ConnectionManager: @unchecked Sendable {
                     && peer.device.host.isEmpty == false
             }
 
+            let isPaired = certificateStore.pinnedCertificate(for: found.id) != nil
+            let trustEpoch = trustEpochs[found.id] ?? UUID()
+            trustEpochs[found.id] = trustEpoch
             let device = Device(
                 id: found.id,
                 name: found.name,
@@ -917,10 +1498,10 @@ public final class ConnectionManager: @unchecked Sendable {
                 port: found.port,
                 protocolVersion: found.protocolVersion,
                 status: .discovered,
-                isPaired: certificateStore.pinnedCertificate(for: found.id) != nil,
+                isPaired: isPaired,
                 lastSeen: Date()
             )
-            peers[found.id] = Peer(device: device)
+            peers[found.id] = Peer(device: device, trustEpoch: trustEpoch)
             // A phone without an address is still worth listing. The
             // address arrives later, or the phone opens a connection to this
             // Mac, which carries the address with it.
@@ -948,9 +1529,12 @@ public final class ConnectionManager: @unchecked Sendable {
     private func connect(to found: DiscoveredDevice) {
         guard let provider = lock.withLock({ linkProvider }) else { return }
 
-        lock.withLock {
-            peers[found.id]?.device.status = .connecting
+        let generation = lock.withLock { () -> UUID? in
+            guard let peer = peers[found.id] else { return nil }
+            peer.device.status = .connecting
+            return peer.generation
         }
+        guard let generation else { return }
         publishDevices()
 
         Task { [weak self] in
@@ -964,14 +1548,33 @@ public final class ConnectionManager: @unchecked Sendable {
                 // The link is not the one we talk to until the phone has
                 // told us who it is. Until then it waits, because the phone
                 // may open a connection to us at the same time.
-                self.lock.withLock {
-                    self.peers[found.id]?.pendingLink = link
+                //
+                // If the phone was removed while the connection was being
+                // made, this link must not stay alive. The generation token
+                // also rejects a link that belongs to an older lifecycle of
+                // a phone that was removed and found again.
+                let accepted = self.lock.withLock { () -> Bool in
+                    guard let peer = self.peers[found.id],
+                          peer.generation == generation
+                    else { return false }
+                    peer.pendingLink = link
+                    return true
+                }
+                if accepted == false {
+                    DebugLog.write(
+                        "[CKonnekt] closed a link for the removed phone \(found.id)"
+                    )
+                    link.close()
                 }
             } catch {
-                self.lock.withLock {
-                    guard let peer = self.peers[found.id] else { return }
+                let stillCurrent = self.lock.withLock { () -> Bool in
+                    guard let peer = self.peers[found.id],
+                          peer.generation == generation
+                    else { return false }
                     peer.device.status = .offline
+                    return true
                 }
+                guard stillCurrent else { return }
                 self.publishDevices()
                 self.scheduleRetry(for: found.id)
             }
@@ -979,17 +1582,40 @@ public final class ConnectionManager: @unchecked Sendable {
     }
 
     /// The phone told us who it is.
-    private func identityArrived(_ identity: DeviceIdentity, on link: PeerLink) {
-        // The phone may have opened a connection to us while we were opening
-        // one to it. The phone keeps the connection whose identity arrived
-        // last, and our identity goes out right after our handshake is done.
-        // The connection whose handshake finished last is therefore the one
-        // the phone keeps, and it is the one this side keeps too. Both sides
-        // end up on the same connection, and the other one is closed.
-        var stale: PeerLink?
-        var kept: PeerLink?
-        var linkChanged = false
-        lock.withLock {
+    func identityArrived(_ identity: DeviceIdentity, on link: PeerLink) {
+        _ = lock.withLock {
+            unidentifiedLinks.removeValue(forKey: ObjectIdentifier(link))
+        }
+
+        // The stale-link check and the link adoption happen under one lock.
+        // Otherwise a trust rotation could land between the two decisions and
+        // an old link could be adopted into the new relationship.
+        let result = lock.withLock { () -> (isStale: Bool, stale: PeerLink?, kept: PeerLink?) in
+            let key = ObjectIdentifier(link)
+            let admissionSerial = linkAdmissions[key] ?? 0
+
+            if let peer = peers[identity.id],
+               peer.trustSerial > 0,
+               admissionSerial < peer.trustSerial
+            {
+                if peer.pendingLink === link {
+                    peer.pendingLink = nil
+                }
+                linkAdmissions.removeValue(forKey: key)
+                linkTrustEpochs.removeValue(forKey: key)
+                return (true, nil, nil)
+            }
+
+            // The phone may have opened a connection to us while we were
+            // opening one to it. The phone keeps the connection whose identity
+            // arrived last, and our identity goes out right after our
+            // handshake is done. The connection whose handshake finished last
+            // is therefore the one the phone keeps, and it is the one this
+            // side keeps too. Both sides end up on the same connection, and
+            // the other one is closed.
+            var stale: PeerLink?
+            var kept: PeerLink?
+            var linkChanged = false
             if let peer = peers[identity.id] {
                 if peer.pendingLink === link {
                     peer.pendingLink = nil
@@ -1023,36 +1649,81 @@ public final class ConnectionManager: @unchecked Sendable {
                 peer.device.type = identity.type.rawValue
                 peer.device.status = .connected
                 peer.device.lastSeen = Date()
-                peer.device.isPaired = certificateStore.pinnedCertificate(for: identity.id) != nil
+                let wasPaired = peer.device.isPaired
+                // A revoked lifecycle never restores itself from an old
+                // certificate. Only a newly approved pairing may do that.
+                peer.device.isPaired = peer.hasRevokedTrust == false
+                    && certificateStore.pinnedCertificate(for: identity.id) != nil
+                if wasPaired == false, peer.device.isPaired {
+                    peer.pairing.markTrusted()
+                }
                 peer.device.incomingCapabilities = identity.incomingCapabilities
+
+                if peer.device.isPaired {
+                    linkTrustEpochs[key] = peer.trustEpoch
+                    if peer.trustSerial == 0 {
+                        peer.trustSerial = admissionSerial
+                    } else if kept === link, admissionSerial > peer.trustSerial {
+                        peer.trustSerial = admissionSerial
+                    }
+                } else {
+                    linkTrustEpochs.removeValue(forKey: key)
+                }
             } else {
                 // A phone we did not find yet, for example one that connected
                 // to us on its own.
+                let isPaired = certificateStore.pinnedCertificate(for: identity.id) != nil
+                let trustEpoch = trustEpochs[identity.id] ?? UUID()
+                trustEpochs[identity.id] = trustEpoch
                 let device = Device(
                     id: identity.id,
                     name: identity.name,
                     type: identity.type.rawValue,
                     host: link.remoteHost ?? "",
                     status: .connected,
-                    isPaired: certificateStore.pinnedCertificate(for: identity.id) != nil,
+                    isPaired: isPaired,
                     lastSeen: Date(),
                     incomingCapabilities: identity.incomingCapabilities
                 )
-                let peer = Peer(device: device)
+                // A certificate restored at launch belongs to the link that is
+                // identifying itself now. Its boundary is this link's
+                // admission, so an older link cannot claim that trust later.
+                let peer = Peer(
+                    device: device,
+                    trustEpoch: trustEpoch,
+                    trustSerial: isPaired ? admissionSerial : 0
+                )
                 peer.link = link
                 kept = link
                 peers[identity.id] = peer
+                if isPaired {
+                    linkTrustEpochs[key] = trustEpoch
+                }
             }
             peers[identity.id]?.attempt = 0
+            return (false, stale, kept)
+        }
+
+        if result.isStale {
+            DebugLog.write("[CKonnekt] closed a stale link from \(identity.id)")
+            link.close()
+            return
         }
         publishDevices()
 
         // The connection that was not kept is closed now that the one that
         // is kept is in place. The phone does the same on its side.
         DebugLog.write(
-            "[CKonnekt] identity for \(identity.id): kept \(Self.describe(kept)) closing \(Self.describe(stale))"
+            "[CKonnekt] identity for \(identity.id): kept \(Self.describe(result.kept)) closing \(Self.describe(result.stale))"
         )
-        stale?.close()
+        if let stale = result.stale {
+            lock.withLock {
+                let key = ObjectIdentifier(stale)
+                linkAdmissions.removeValue(forKey: key)
+                linkTrustEpochs.removeValue(forKey: key)
+            }
+            stale.close()
+        }
     }
 
     /// A short description of a link, for the debug log.
@@ -1085,6 +1756,12 @@ public final class ConnectionManager: @unchecked Sendable {
                 to: id
             )
         case .failed(let error):
+            lock.withLock {
+                let key = ObjectIdentifier(link)
+                linkAdmissions.removeValue(forKey: key)
+                linkTrustEpochs.removeValue(forKey: key)
+                unidentifiedLinks.removeValue(forKey: key)
+            }
             guard let id = owner(of: link) else { return }
             // A link that never became the one we talk to does not change
             // anything. The phone may have opened a connection to us while
@@ -1106,6 +1783,12 @@ public final class ConnectionManager: @unchecked Sendable {
             if error != .closed { onEvent(.failure(error)) }
             scheduleRetry(for: id)
         case .closed:
+            lock.withLock {
+                let key = ObjectIdentifier(link)
+                linkAdmissions.removeValue(forKey: key)
+                linkTrustEpochs.removeValue(forKey: key)
+                unidentifiedLinks.removeValue(forKey: key)
+            }
             guard let id = owner(of: link) else { return }
             let isEstablished = lock.withLock { () -> Bool in
                 guard let peer = peers[id] else { return false }
@@ -1137,6 +1820,29 @@ public final class ConnectionManager: @unchecked Sendable {
             return
         }
 
+        // Only a phone whose certificate this Mac has pinned may send app
+        // data. A discovered or unknown phone can still ask to pair, but it
+        // cannot add messages, notifications, clipboard values, or files.
+        // The link's epoch must also match the phone's current trust epoch.
+        // That keeps a late packet from an old link out of a new pairing.
+        let trustEpoch = lock.withLock { () -> UUID? in
+            guard let peer = peers[id] else { return nil }
+            let key = ObjectIdentifier(link)
+            let linkEpoch = linkTrustEpochs[key]
+            let admission = linkAdmissions[key] ?? 0
+            guard peer.device.isPaired,
+                  peer.trustEpoch == linkEpoch,
+                  peer.trustSerial == 0 || admission >= peer.trustSerial
+            else {
+                return nil
+            }
+            return peer.trustEpoch
+        }
+        guard let trustEpoch else {
+            DebugLog.write("[CKonnekt] ignored a packet from the untrusted phone \(id)")
+            return
+        }
+
         if packet.type == NetworkPacket.PacketType.battery.rawValue {
             lock.withLock {
                 guard let peer = peers[id] else { return }
@@ -1147,14 +1853,22 @@ public final class ConnectionManager: @unchecked Sendable {
             publishDevices()
         }
 
-        onEvent(.packet(deviceId: id, packet: packet, receivedAt: receivedAt))
+        onEvent(.packet(
+            deviceId: id,
+            packet: packet,
+            receivedAt: receivedAt,
+            trustEpoch: trustEpoch
+        ))
     }
 
     /// A pairing packet arrived.
-    private func handle(pairPacket packet: NetworkPacket, from id: String) {
+    func handle(pairPacket packet: NetworkPacket, from id: String) {
         let peer = lock.withLock { peers[id] }
         guard let peer else { return }
 
+        let hadTrust = lock.withLock {
+            peer.device.isPaired || peer.pairing.isTrusted
+        }
         let outcome = lock.withLock { peer.pairing.receive(packet) }
 
         switch outcome {
@@ -1165,13 +1879,37 @@ public final class ConnectionManager: @unchecked Sendable {
         case .rejected:
             finishPairing(deviceId: id, result: .rejected)
         case .unpaired:
-            certificateStore.removePinnedCertificate(for: id)
-            lock.withLock { peer.device.isPaired = false }
-            finishPairing(deviceId: id, result: .accepted)
-        case .needsApproval:
+            // The phone took back the trust. This uses the same scoped
+            // revocation path as a local Remove Phone action.
+            revokeTrust(for: id, mode: .unpair)
+        case .needsApproval(let replacesExistingTrust):
+            // The phone may have ended its old trust in a packet that the app
+            // has not handled yet. The new request still has to finalize that
+            // old relationship's local work.
+            let endsPreviousTrust = lock.withLock {
+                replacesExistingTrust || peer.hasRevokedTrust
+            }
+            let epoch: UUID
+            if replacesExistingTrust {
+                // Android ends the old trust as soon as a trusted phone asks
+                // to pair again. The request itself stays open on this link.
+                epoch = revokeTrust(for: id, mode: .replace)
+            } else {
+                epoch = lock.withLock { rotateTrustEpochLocked(for: peer) }
+            }
             let name = lock.withLock { peer.device.name }
-            onEvent(.pairRequested(deviceId: id, name: name))
+            onEvent(.pairRequested(
+                deviceId: id,
+                name: name,
+                replacesExistingTrust: endsPreviousTrust,
+                trustEpoch: epoch
+            ))
         case .clockMismatch:
+            if hadTrust {
+                // A trusted phone started a new pairing with a bad clock
+                // check. Its old trust ends just like it does on Android.
+                revokeTrust(for: id, mode: .unpair)
+            }
             finishPairing(deviceId: id, result: .failed(
                 "The clocks on the two devices do not match."
             ))
@@ -1186,9 +1924,32 @@ public final class ConnectionManager: @unchecked Sendable {
             peer?.pairingTimeout = nil
         }
 
-        if result == .accepted, let peer { pinCertificate(of: peer) }
+        var finalResult = result
+        var trustEpoch = lock.withLock { peers[deviceId]?.trustEpoch }
+        if result == .accepted {
+            if let peer {
+                switch pinCertificate(of: peer) {
+                case .pinned:
+                    trustEpoch = lock.withLock { peer.trustEpoch }
+                case .failed(let reason):
+                    // Keep the two sides in step. The phone must not believe
+                    // that this Mac kept a trust anchor it could not save.
+                    peer.link?.send(
+                        NetworkPacket(type: .pair, body: ["pair": .bool(false)])
+                    )
+                    trustEpoch = revokeTrust(for: deviceId, mode: .unpair)
+                    finalResult = .failed("The phone could not be trusted: \(reason)")
+                }
+            } else {
+                finalResult = .failed("The phone is no longer connected.")
+            }
+        }
 
-        onEvent(.pairingFinished(deviceId: deviceId, result: result))
+        onEvent(.pairingFinished(
+            deviceId: deviceId,
+            result: finalResult,
+            trustEpoch: trustEpoch ?? UUID()
+        ))
         publishDevices()
     }
 
@@ -1214,7 +1975,10 @@ public final class ConnectionManager: @unchecked Sendable {
     /// the phone was away do not stay in the list.
     private func requestNotificationsIfNeeded(from deviceId: String) {
         let shouldAsk = lock.withLock { () -> Bool in
-            guard let peer = peers[deviceId], peer.didAskForNotifications == false else {
+            guard let peer = peers[deviceId],
+                  peer.device.isPaired,
+                  peer.didAskForNotifications == false
+            else {
                 return false
             }
             peer.didAskForNotifications = true
@@ -1228,20 +1992,70 @@ public final class ConnectionManager: @unchecked Sendable {
     }
 
     /// The phone did not answer the pairing request in time.
-    private func pairingTimedOut(deviceId: String) {
-        let peer = lock.withLock { peers[deviceId] }
-        lock.withLock { peer?.pairing.timeOut() }
+    private func pairingTimedOut(deviceId: String, trustEpoch: UUID) {
+        let isCurrent = lock.withLock { () -> Bool in
+            guard let peer = peers[deviceId], peer.trustEpoch == trustEpoch else {
+                return false
+            }
+            peer.pairing.timeOut()
+            return true
+        }
+        guard isCurrent else { return }
         finishPairing(deviceId: deviceId, result: .timedOut)
     }
 
     /// Remembers the certificate a phone showed, so the two trust each other.
-    private func pinCertificate(of peer: Peer) {
-        guard let certificate = peer.link?.peerCertificate else { return }
+    private func pinCertificate(of peer: Peer) -> TrustPinResult {
+        guard let certificate = peer.link?.peerCertificate else {
+            return .failed("The phone did not present a certificate.")
+        }
         do {
-            try certificateStore.pin(certificate.der, for: peer.device.id)
-            lock.withLock { peer.device.isPaired = true }
+            try establishTrust(certificate: certificate.der, for: peer.device.id)
+            return .pinned
         } catch {
-            onEvent(.failure(.transport(error.localizedDescription)))
+            return .failed(error.localizedDescription)
+        }
+    }
+
+    /// Establishes trust for one phone after the user approved its pairing.
+    ///
+    /// The certificate is saved before the in-memory state changes, so the
+    /// grant order is the safe one. A phone that was revoked cannot become
+    /// trusted through this path without a new approval.
+    func establishTrust(certificate: Data, for deviceId: String) throws {
+        let expectedEpoch = lock.withLock { peers[deviceId]?.trustEpoch }
+        guard expectedEpoch != nil else {
+            throw LinkError.transport("The phone is no longer connected.")
+        }
+        try certificateStore.pin(certificate, for: deviceId)
+
+        let didEstablish = lock.withLock { () -> Bool in
+            guard let peer = peers[deviceId], peer.trustEpoch == expectedEpoch else { return false }
+            peer.device.isPaired = true
+            peer.pairing.markTrusted()
+            peer.hasRevokedTrust = false
+            peer.didAskForNotifications = false
+            if let link = peer.link {
+                let key = ObjectIdentifier(link)
+                linkTrustEpochs[key] = peer.trustEpoch
+                if peer.trustSerial == 0 {
+                    peer.trustSerial = linkAdmissions[key] ?? peer.trustSerial
+                }
+            }
+            return true
+        }
+        if didEstablish == false {
+            // The trust lifecycle changed while the certificate was being
+            // saved. The certificate is only taken back when the phone is
+            // still untrusted, so a newer approval is never undone here.
+            let stillUntrusted = lock.withLock { () -> Bool in
+                guard let peer = peers[deviceId] else { return true }
+                return peer.device.isPaired == false
+            }
+            if stillUntrusted {
+                certificateStore.removePinnedCertificate(for: deviceId)
+            }
+            throw LinkError.transport("The phone is no longer connected.")
         }
     }
 
@@ -1253,6 +2067,10 @@ public final class ConnectionManager: @unchecked Sendable {
     private func scheduleRetry(for deviceId: String) {
         let peer = lock.withLock { peers[deviceId] }
         guard let peer else { return }
+
+        // An unpaired phone can open a connection when it wants to pair, but
+        // the Mac does not keep reconnecting on its own after a removal.
+        guard peer.device.isPaired else { return }
 
         // A link that is still up does not need a new one.
         guard peer.link == nil || peer.device.status != .connected else { return }
@@ -1280,6 +2098,89 @@ public final class ConnectionManager: @unchecked Sendable {
     }
 
     // MARK: - Helpers
+
+    /// Starts tracking one payload operation for a phone.
+    func beginPayloadOperation(
+        for deviceId: String,
+        transferId: String? = nil,
+        expectedTrustEpoch: UUID? = nil
+    ) -> (operationId: UUID, trustEpoch: UUID)? {
+        lock.withLock {
+            guard let peer = peers[deviceId], peer.device.isPaired else {
+                return nil
+            }
+            if let expectedTrustEpoch, peer.trustEpoch != expectedTrustEpoch {
+                return nil
+            }
+            let id = UUID()
+            payloadOperations[deviceId, default: [:]][id] = PayloadOperationState(
+                transferId: transferId,
+                trustEpoch: peer.trustEpoch
+            )
+            return (id, peer.trustEpoch)
+        }
+    }
+
+    /// Attaches the task that does one payload operation.
+    func attachPayloadTask(
+        _ task: Task<Void, Never>,
+        operationId: UUID,
+        for deviceId: String
+    ) {
+        let shouldCancel = lock.withLock { () -> Bool in
+            guard var operation = payloadOperations[deviceId]?[operationId] else {
+                return true
+            }
+            if operation.cancelled {
+                return true
+            }
+            operation.task = task
+            payloadOperations[deviceId]?[operationId] = operation
+            return false
+        }
+        if shouldCancel { task.cancel() }
+    }
+
+    /// Stops tracking one payload operation.
+    private func finishPayloadOperation(operationId: UUID, for deviceId: String) {
+        lock.withLock {
+            payloadOperations[deviceId]?.removeValue(forKey: operationId)
+            if payloadOperations[deviceId]?.isEmpty == true {
+                payloadOperations.removeValue(forKey: deviceId)
+            }
+        }
+    }
+
+    /// Cancels the payload operation behind one visible transfer.
+    ///
+    /// The transfer id is the exact local id used by the Files page. Other
+    /// transfers for the same phone keep running.
+    public func cancelTransfer(transferId: String, deviceId: String) {
+        let tasks = lock.withLock { () -> [Task<Void, Never>] in
+            guard var operations = payloadOperations[deviceId] else { return [] }
+            var tasks: [Task<Void, Never>] = []
+            for (operationId, var operation) in operations {
+                guard operation.transferId == transferId else { continue }
+                operation.cancelled = true
+                operations[operationId] = operation
+                if let task = operation.task {
+                    tasks.append(task)
+                }
+            }
+            payloadOperations[deviceId] = operations
+            return tasks
+        }
+        for task in tasks { task.cancel() }
+    }
+
+    /// Cancels every payload operation for one phone.
+    private func cancelPayloadOperations(for deviceId: String) {
+        let tasks = lock.withLock { () -> [Task<Void, Never>] in
+            let operations = payloadOperations.removeValue(forKey: deviceId) ?? [:]
+            return operations.values.compactMap(\.task)
+        }
+        for task in tasks { task.cancel() }
+    }
 
     /// The device id a link belongs to.
     private func owner(of link: PeerLink) -> String? {

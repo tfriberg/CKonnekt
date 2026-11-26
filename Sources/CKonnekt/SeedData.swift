@@ -110,7 +110,12 @@ enum SeedData {
 
     /// Two conversations with a few messages in them.
     private static func insertThreads(into context: ModelContext) {
-        let anna = MessageThread(threadId: "thread-anna", address: "+1 202 555 0100", contactName: "Alex")
+        let anna = MessageThread(
+            threadId: "thread-anna",
+            address: "+1 202 555 0100",
+            contactName: "Alex",
+            deviceId: sampleDeviceId
+        )
         let messages: [(String, String, Bool, Int)] = [
             ("m1", "Are you coming to the party tonight?", false, 180),
             ("m2", "Yes! Leaving in twenty minutes.", true, 176),
@@ -162,7 +167,12 @@ enum SeedData {
         anna.lastMessageDate = Date(timeIntervalSinceNow: -60)
         context.insert(anna)
 
-        let work = MessageThread(threadId: "thread-work", address: "+1 202 555 0101", contactName: "Jordan at work")
+        let work = MessageThread(
+            threadId: "thread-work",
+            address: "+1 202 555 0101",
+            contactName: "Jordan at work",
+            deviceId: sampleDeviceId
+        )
         let workMessage = Message(
             messageId: "m4",
             body: "The build is green again.",
@@ -215,26 +225,36 @@ enum SeedData {
     /// The apps that have sent alerts, so the settings screen has something
     /// to show.
     private static func insertNotificationApps(into context: ModelContext) {
-        let signal = NotificationApp(appName: "Signal")
+        let signal = NotificationApp(appName: "Signal", deviceId: sampleDeviceId)
         signal.lastSeen = Date(timeIntervalSinceNow: -120)
         context.insert(signal)
 
-        let mail = NotificationApp(appName: "Gmail")
+        let mail = NotificationApp(appName: "Gmail", deviceId: sampleDeviceId)
         mail.lastSeen = Date(timeIntervalSinceNow: -3600)
         context.insert(mail)
 
-        let game = NotificationApp(appName: "Steam", isBlocked: true)
+        let game = NotificationApp(appName: "Steam", isBlocked: true, deviceId: sampleDeviceId)
         game.lastSeen = Date(timeIntervalSinceNow: -7200)
         context.insert(game)
     }
 
     /// The last thing that was on a clipboard.
     private static func insertClipboard(into context: ModelContext) {
-        let fromPhone = ClipboardEntry(kind: "text", content: "https://example.org/tickets/4821", source: "phone")
+        let fromPhone = ClipboardEntry(
+            kind: "text",
+            content: "https://example.org/tickets/4821",
+            source: "phone",
+            deviceId: sampleDeviceId
+        )
         fromPhone.timestamp = Date(timeIntervalSinceNow: -300)
         context.insert(fromPhone)
 
-        let fromMac = ClipboardEntry(kind: "text", content: "See you at seven", source: "mac")
+        let fromMac = ClipboardEntry(
+            kind: "text",
+            content: "See you at seven",
+            source: "mac",
+            deviceId: sampleDeviceId
+        )
         fromMac.timestamp = Date(timeIntervalSinceNow: -900)
         context.insert(fromMac)
 
@@ -243,7 +263,8 @@ enum SeedData {
                 kind: "image",
                 content: "clipboard-1763000000000.png",
                 source: "mac",
-                imageData: picture
+                imageData: picture,
+                deviceId: sampleDeviceId
             )
             image.timestamp = Date(timeIntervalSinceNow: -600)
             context.insert(image)
@@ -282,59 +303,109 @@ enum SeedData {
 
     /// A few of the contacts on the phone.
     private static func insertContacts(into context: ModelContext) {
-        let anna = Contact(uid: "contact-anna", name: "Alex Sample", number: "+1 202 555 0100")
+        let anna = Contact(
+            uid: "contact-anna",
+            name: "Alex Sample",
+            number: "+1 202 555 0100",
+            deviceId: sampleDeviceId
+        )
         context.insert(anna)
 
-        let jonas = Contact(uid: "contact-jonas", name: "Jordan Sample", number: "+1 202 555 0101")
+        let jonas = Contact(
+            uid: "contact-jonas",
+            name: "Jordan Sample",
+            number: "+1 202 555 0101",
+            deviceId: sampleDeviceId
+        )
         context.insert(jonas)
 
-        let reception = Contact(uid: "contact-reception", name: "Reception")
+        let reception = Contact(uid: "contact-reception", name: "Reception", deviceId: sampleDeviceId)
         context.insert(reception)
 
-        let annika = Contact(uid: "contact-annika", name: "Robin Sample", number: "+1 202 555 0102")
+        let annika = Contact(
+            uid: "contact-annika",
+            name: "Robin Sample",
+            number: "+1 202 555 0102",
+            deviceId: sampleDeviceId
+        )
         context.insert(annika)
 
         let anders = Contact(
             uid: "contact-anders",
             name: "Casey Sample",
-            numbers: ["+1 202 555 0103", "+1 202 555 0104"]
+            numbers: ["+1 202 555 0103", "+1 202 555 0104"],
+            deviceId: sampleDeviceId
         )
         context.insert(anders)
 
-        let receptionNorth = Contact(uid: "contact-reception-north", name: "Reception North")
+        let receptionNorth = Contact(
+            uid: "contact-reception-north",
+            name: "Reception North",
+            deviceId: sampleDeviceId
+        )
         context.insert(receptionNorth)
     }
 
     /// The calls the phone has reported.
     private static func insertCalls(into context: ModelContext) {
-        let ringing = CallRecord(number: "+1 202 555 0102", contactName: "Lucy Sample", kind: "ringing")
+        let ringing = CallRecord(
+            number: "+1 202 555 0102",
+            contactName: "Lucy Sample",
+            kind: "ringing",
+            deviceId: sampleDeviceId
+        )
         ringing.isActive = true
         ringing.date = Date(timeIntervalSinceNow: -20)
         context.insert(ringing)
 
-        let missed = CallRecord(number: "+1 202 555 0100", contactName: "Alex Sample", kind: "missed")
+        let missed = CallRecord(
+            number: "+1 202 555 0100",
+            contactName: "Alex Sample",
+            kind: "missed",
+            deviceId: sampleDeviceId
+        )
         missed.date = Date(timeIntervalSinceNow: -5_400)
         context.insert(missed)
 
-        let answeredAgain = CallRecord(number: "+1 202 555 0100", contactName: "Alex Sample", kind: "answered")
+        let answeredAgain = CallRecord(
+            number: "+1 202 555 0100",
+            contactName: "Alex Sample",
+            kind: "answered",
+            deviceId: sampleDeviceId
+        )
         answeredAgain.date = Date(timeIntervalSinceNow: -7_200)
         context.insert(answeredAgain)
 
-        let answered = CallRecord(number: "+1 202 555 0101", contactName: "Jordan Sample", kind: "answered")
+        let answered = CallRecord(
+            number: "+1 202 555 0101",
+            contactName: "Jordan Sample",
+            kind: "answered",
+            deviceId: sampleDeviceId
+        )
         answered.date = Date(timeIntervalSinceNow: -86_400)
         context.insert(answered)
     }
 
     /// One transfer that is done and one that is running.
     private static func insertTransfers(into context: ModelContext) {
-        let sent = Transfer(transferId: "t1", filename: "holiday-photo.jpg", direction: "toPhone")
+        let sent = Transfer(
+            transferId: "t1",
+            filename: "holiday-photo.jpg",
+            direction: "toPhone",
+            deviceId: sampleDeviceId
+        )
         sent.bytesSent = 2_411_724
         sent.totalBytes = 2_411_724
         sent.state = "done"
         sent.timestamp = Date(timeIntervalSinceNow: -7200)
         context.insert(sent)
 
-        let received = Transfer(transferId: "t2", filename: "invoice.pdf", direction: "fromPhone")
+        let received = Transfer(
+            transferId: "t2",
+            filename: "invoice.pdf",
+            direction: "fromPhone",
+            deviceId: sampleDeviceId
+        )
         received.bytesReceived = 184_320
         received.bytesSent = 524_288
         received.totalBytes = 2_097_152

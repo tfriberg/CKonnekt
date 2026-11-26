@@ -261,10 +261,15 @@ Depends: S-007
 Acceptance:
 - [self] Sending posts a `kdeconnect.sms.request` with `version: 2`,
   `messageBody` and `addresses` holding one `address`.
-- [self] The sent bubble appears immediately with a sending state, then
-  becomes confirmed when the phone echoes it back in `kdeconnect.sms.messages`.
-- [self] A text that never reaches the phone is called failed instead of
-  waiting forever, and it can be sent again from the bubble.
+- [self] The sent bubble appears immediately as **Sent from Mac**. Only when
+  Android reports the echoed message with type 2 in `kdeconnect.sms.messages`
+  does it become **Android reported sent**. That is Android's local
+  SMS-provider status, not a carrier-level recipient-delivery receipt.
+- [self] A text whose packet never reaches the phone is called **Not sent**
+  at once. A text that leaves the Mac but has no matching Android status is
+  called **Android status unavailable**, because it may still deliver. It can
+  be sent again from the same bubble, with a warning that this can deliver a
+  duplicate.
 - [self] Command-Return sends, Shift-Command-Return inserts a newline.
 - [unit] An empty message is not sent.
 - [self] The recipient field looks up the phone's contacts as the user
@@ -286,12 +291,17 @@ Acceptance:
   never grows, so a longer text is scrolled inside the field and the sheet
   keeps its size.
 - [manual] A text sent from CKonnekt arrives on the phone.
-Status: done, except the test with the real phone. The bubble shows at once
-with a sending state and the phone's echo confirms it instead of adding a
-second one. Return sends, Shift-Return starts a new line, and Command-Return
-sends. The bubble no longer waits forever: a packet that never went out is
-called failed at once, and a text the phone never echoes is called failed
-after half a minute, because the phone never says that a text did not go out.
+Status: done, and checked with the real phone. The bubble shows at once as
+**Sent from Mac**. Android's sent record changes it to **Android reported
+sent** instead of adding a second bubble; a draft stays a draft, and types 4
+and 6 remain in progress. Return sends, Shift-Return starts a new line, and
+Command-Return sends. The bubble no longer waits forever: a packet that never
+went out is called **Not sent** at once, while a text for which no matching
+Android provider status arrives becomes **Android status unavailable** after
+thirty seconds. The live test text reached the correct number, but the phone
+did not relay a matching provider row to the Mac, which demonstrates why a
+missing Android status cannot be called failure. The wording says the text
+may still deliver, and **Send again** reuses the same bubble.
 The recipient field looks up the contacts of the phone by name and by number,
 needs two letters or three digits before it looks, and offers the best fits
 first, so the book of a thousand contacts is never shown at once. The contact
@@ -300,9 +310,7 @@ surname, so searching for that surname finds the Mac user's own contact
 first. The sheet
 does not move while the user types: the panel of matches has its room from
 the start, what is left over stays empty, a longer list is scrolled, and the
-message field has the room for three lines and scrolls a longer text. On the
-real phone the text did not go out at all, so the phone's own records have no
-row for it: the phone most likely has no "send SMS" permission.
+message field has the room for three lines and scrolls a longer text.
 
 ### S-009 See mirrored notifications
 As the user, I get my phone's notifications in Notification Center.
@@ -469,24 +477,27 @@ As the user, I copy text on the Mac and send it to the phone when I want it ther
 Screens: 11-clipboard.png
 Depends: S-003
 Acceptance:
-- [self] A copy on the Mac is kept in the Clipboard page, and goes nowhere
-  else. Nothing is sent to the phone on its own, so a password or a picture
-  that is copied by accident never leaves the Mac.
-- [self] The Mac clipboard goes to the phone when the user asks: the Send to
-  phone button on the Clipboard page, the Send button on an entry, or the
-  menu bar.
+- [self] A copy on the Mac is kept in the Clipboard page. Automatic Mac-to-phone
+  sharing is off by default and requires an explicit opt-in, so an accidental
+  copy does not leave the Mac.
+- [self] With automatic sharing enabled, newly copied text goes to the
+  selected phone. Manual Send remains available: the Send to phone button on
+  the Clipboard page, the Send button on an entry, or the menu bar.
 - [self] A `kdeconnect.clipboard` packet from the phone is written to the Mac
   pasteboard.
-- [self] A phone that asks for the clipboard with `kdeconnect.clipboard.connect`
-  and `send` turned on gets the Mac clipboard at once.
-- [snap] The Clipboard screen shows what is on the Mac clipboard, says that
-  nothing is sent until the user sends it, and shows the last twenty entries
-  with a Copy and a Send button on each.
-Status: done, except the test with the real phone. The Mac clipboard is
-watched twice a second, but only to keep the history and to show what is on
-the clipboard. The phone's text still lands on the Mac pasteboard, and the
-text the phone sent is not sent straight back. The list keeps the newest
-twenty entries.
+- [self] Stock Android's explicit Send clipboard action is accepted, using
+  `kdeconnect.clipboard.connect` with `content` and an epoch-millisecond
+  `timestamp`. Android does not acknowledge clipboard packets, so a send is
+  reported only as left this Mac.
+- [snap] The Clipboard screen shows what is on the Mac clipboard, makes the
+  automatic-sharing choice visible, and shows the last twenty entries with a
+  Copy and a Send button on each.
+Status: done, and checked with the real phone. The Mac clipboard is
+watched twice a second to keep the history and show what is on the clipboard.
+Automatic sharing is off by default; after the user opts in, newly copied text
+goes to the selected phone. The phone's explicit Send clipboard action lands
+on the Mac pasteboard, and the text the phone sent is not sent straight back.
+The list keeps the newest twenty entries.
 
 ### S-018 Copy an image to the phone
 As the user, I copy an image on the Mac and send it to the phone.
@@ -784,9 +795,9 @@ Status: in progress. The protocol models, macOS event bridges, paired-device
   guard, Accessibility setting, unit tests, and self-test are in place and
   pass. The live phone test remains.
 
-### R-002 Add the quick notification and call wins
-As the user, I can mute a ringing phone, copy a verification code, quiet
-notifications for a while, and see the phone app's icon.
+### R-002 Make phone features reliable with several paired phones
+As the user, I can share the clipboard, send texts, mirror notifications, and
+manage several stock KDE Connect phones without mixing up their data.
 Acceptance:
 - [self] An incoming-call alert can send `kdeconnect.telephony.request_mute`.
 - [self] A likely verification code can be copied from the alert, with an
@@ -794,18 +805,57 @@ Acceptance:
 - [self] Notification suppression can run for 30 minutes, one hour, two
   hours, or until the user turns it off; alerts are still recorded.
 - [self] The phone's notification icon is attached to the macOS notification.
+- [self] Automatic Mac-to-phone clipboard sharing is off by default and
+  requires an explicit opt-in. Phone-to-Mac sharing works with stock
+  Android's explicit Send clipboard action. A connect packet's timestamp is
+  compared only with earlier timestamps from that phone, never with the Mac
+  clock.
+- [self] New clipboard sends and file transfers use the selected phone, while
+  replies in a conversation stay with the phone that supplied it. A retry
+  keeps the phone used by the original attempt.
+- [self] Every clipboard, message, notification, call, file, and setting keeps
+  the identity of its owning phone when shown in an aggregated view.
+- [self] Removing one phone leaves the other phones, their certificates, and
+  their conversations intact.
+- [self] Another phone can be paired while one is already paired, without
+  disturbing the phone that is already trusted.
+- [self] Opening Messages, Calls, or Notifications clears that page's unread
+  badge and leaves the other pages' badges unchanged.
+- [self] The message composers can open macOS's native Emoji & Symbols picker
+  without losing the draft or sending the message.
+- [self] Text delivery distinguishes a packet that left the Mac from an
+  Android provider status. The user sees **Sent from Mac**, **Android is
+  sending**, **Android reported sent**, **Android status unavailable**,
+  **Android reported failure**, or **Not sent**. Only a matching Android
+  provider record can update a Mac attempt: drafts stay drafts, types 4 and 6
+  remain in progress, and type 5 fails. An unavailable status is not called
+  failure. **Send again** is reserved for attempts that may still deliver;
+  known failures use **Try again**. A retry reuses the same bubble, and a
+  provider record that cannot be assigned to either attempt is left
+  unconfirmed instead of being guessed as sent.
 - [unit] The mute request has the protocol type and an empty body; code
   detection follows KDE Connect's four-to-ten-digit rule; suppression
-  precedence and timing, payload hashes, and icon-cache integrity are covered.
-- [snap] Calls, Notifications, and Settings show the new actions and controls
-  in light and dark mode.
+  precedence and timing, payload hashes, icon-cache integrity, exact device
+  ownership, delivery states, and retry routing are covered.
+- [snap] Dashboard, Calls, Clipboard, Messages, Notifications, and Settings
+  show the new actions, provenance, controls, and diagnostics in light and dark
+  mode.
+- [snap] At the smallest window the app allows, 760 by 480, the sidebar keeps
+  its full width and the Messages and Phone Files pages put their two columns
+  one above the other, so no text is cut off and no page runs past the window.
+- [self] Dashboard shows the app version and build, the source commit and
+  build time, and the live runtime state of the phone, clipboard, messages,
+  and notifications.
 - [self] The in-app self-test exercises automatic and explicit code copying,
-  quiet-mode recording, notification actions, and icon attachment on a fresh
-  store.
+  quiet-mode recording, notification actions, icon attachment, delivery
+  retries, and multi-phone routing on a fresh store.
 Status: in progress. The protocol models, payload transfer, persistent icon
-cache, macOS notification actions, app controls, unit tests, self-test, and
-snapshots are in place and pass. Live muting and icon delivery against the
-stock Android app remain. Notification Center delivery is also blocked while
+cache, macOS notification actions, app controls, exact multi-phone ownership,
+delivery states, retries, diagnostics, unit tests, self-test, and snapshots are
+in place and pass. On the available stock Android phone, Mac-to-phone and
+phone-to-Mac clipboard transfer and one text delivery have been checked
+successfully; no further text is sent without explicit approval. Live muting
+and icon delivery remain. Notification Center delivery is also blocked while
 the app is ad-hoc signed; macOS requires a stable Apple Development identity.
 
 ### R-003 Stream large file transfers
@@ -871,9 +921,20 @@ app exposes them reliably.
 Acceptance:
 - [manual] Check whether a WhatsApp call's notification packet contains
   non-activity Answer and Decline actions.
+- [manual] Capture a Signal voice call and an ordinary cellular call, and
+  check whether their packets can be tied together by a stable originating-app
+  identifier or call id.
+- [self] A call is labeled as coming from an app only when the protocol
+  proves that origin; a timed notification match is not presented as proof.
 - [manual] Check whether a `tel:` link sent to the phone opens a prefilled
   Android dialer.
 - [self] Only behavior that works reliably is presented as a feature.
+
+Status: in progress. TODO: identifying a Signal call remains unresolved. The
+stock telephony packet carries neither an originating-app id nor a call id,
+so CKonnekt must not present a timed notification match as proof that a call
+came from Signal. Revisit this only if a stock protocol extension supplies
+that evidence.
 
 ---
 
@@ -893,6 +954,8 @@ These are not promised as features of the stock Android app:
 - Answering or declining ordinary cellular calls, including WhatsApp calls,
   because the stock protocol has no call-answer packet
 - Routing call audio to the Mac
+- Reliably identifying the app that originated a call, including Signal; the
+  stock telephony packet carries no originating-app id or call id
 - Reading the phone's full historical call log; the app shows calls observed
   while it is running
 - Wallpaper synchronization

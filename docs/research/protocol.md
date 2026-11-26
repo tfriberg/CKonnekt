@@ -150,17 +150,37 @@ Three things in these packets are easy to get wrong, and each one cost a live te
   it went, so a message without a type is taken to be one that came in.
   [V](https://github.com/KDE/kdeconnect-android/blob/master/src/main/java/org/kde/kdeconnect/helpers/SMSHelper.kt)
 
-The phone never says that a text did not go out. Its send path ends with a
-"notify the other end" note, and the only sign of a sent text is the echo of
-the phone's own records: the text lands in the phone's SMS database, and the
-phone pushes what changed. A text that never lands there is never echoed, so
-the app calls it failed after a while instead of waiting for an echo that will
-never come. [V](https://github.com/KDE/kdeconnect-android/blob/master/src/main/java/org/kde/kdeconnect/plugins/sms/SmsMmsUtils.kt)
+The phone never sends a separate delivery acknowledgement for a text. Its send
+path ends with a "notify the other end" note, and the only status CKonnekt
+can observe is the echo of the phone's own SMS-provider records: the text
+lands in the phone's SMS database, and the phone pushes what changed. A text
+that never produces a matching row is never echoed. The app therefore shows
+**Sent from Mac** when the request leaves the Mac and **Android status
+unavailable** after a short wait. It does not claim that the text failed: the
+text may still deliver, so **Send again** can deliver a duplicate.
+[V](https://github.com/KDE/kdeconnect-android/blob/master/src/main/java/org/kde/kdeconnect/plugins/sms/SmsMmsUtils.kt)
 [V](https://github.com/KDE/kdeconnect-android/blob/master/src/main/java/org/kde/kdeconnect/plugins/sms/SMSPlugin.kt)
 
-The phone can also say that a text **failed** on its side: type 5. A text
-the Mac sent that comes back with type 5 is called failed, not sent.
+Android type 2 means that Android's local SMS provider classified the row as
+sent. It does **not** prove that the recipient's phone received the text, and
+KDE Connect does not relay the carrier's separate delivery-report field. The
+user-facing wording is therefore **Android reported sent**, not "delivered".
+Types 4 and 6 mean that Android's provider is still working on the row, so
+the app shows **Android is sending**; type 5 means **Android reported
+failure**. No tap or confirmation on the phone is needed: the database
+observer relays the status automatically when Android exposes the row.
+GrapheneOS does not change this protocol path; stock Android telephony and
+KDE Connect's database observer determine the result.
 [V](https://github.com/KDE/kdeconnect-android/blob/master/src/main/java/org/kde/kdeconnect/helpers/SMSHelper.kt)
+
+The request and the echo have no Mac attempt id. CKonnekt therefore matches an
+echo to a local attempt by its exact Android provider id and compatible
+recipient address. A retry that starts after an earlier attempt timed out
+before its provider id was known is inherently ambiguous: a later matching
+provider row may belong to either attempt. The app keeps one bubble and leaves
+that attempt **Android status unavailable** instead of guessing that the row
+proves the retry was sent.
+[V](https://github.com/KDE/kdeconnect-android/blob/master/src/main/java/org/kde/kdeconnect/plugins/sms/SMSPlugin.kt)
 
 ### Contacts packets
 
@@ -304,6 +324,12 @@ pass on.
 So the explicit paste on the phone is driven from the computer: the user
 sends, and the phone holds the text on its clipboard until it is pasted. A
 phone that asks with `send` turned on is answered at once.
+
+The `timestamp` in a connect packet belongs to the phone that sent it. When
+CKonnekt accepts clipboard values from several phones, it compares a phone
+timestamp only with an earlier timestamp from that same phone. It never
+compares a phone clock with the Mac clock. The Mac's own clipboard freshness
+uses a separate Mac timestamp.
 
 ### The phone's file server
 

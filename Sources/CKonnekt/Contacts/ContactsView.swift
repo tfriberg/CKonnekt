@@ -78,10 +78,20 @@ struct ContactsView: View {
     }
 
     /// The contacts that match the search.
+    ///
+    /// The page belongs to the selected phone. Another phone's contacts stay
+    /// in the store, but they do not appear beside the selected phone's book
+    /// or get used as its recipients.
     private var matching: [Contact] {
+        let selectedId = model.selectedDeviceId ?? ""
+        let selected = contacts.filter { contact in
+            selectedId.isEmpty
+                ? contact.deviceId.isEmpty
+                : contact.deviceId == selectedId
+        }
         let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard query.isEmpty == false else { return contacts }
-        return contacts.filter {
+        guard query.isEmpty == false else { return selected }
+        return selected.filter {
             $0.name.localizedCaseInsensitiveContains(query)
                 || $0.number.localizedCaseInsensitiveContains(query)
         }
@@ -106,6 +116,11 @@ private struct ContactRow: View {
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
+                if contact.deviceId.isEmpty == false {
+                    Text(model.deviceName(for: contact.deviceId))
+                        .font(.caption2)
+                        .foregroundStyle(.tertiary)
+                }
             }
             Spacer(minLength: Space.md)
             if contact.number.isEmpty == false {
@@ -118,7 +133,10 @@ private struct ContactRow: View {
                 .help("Call this number on the Mac")
 
                 Button {
-                    model.beginCompose(recipient: contact.number)
+                    model.beginCompose(
+                        recipient: contact.number,
+                        deviceId: contact.deviceId
+                    )
                 } label: {
                     Label("Message", systemImage: "bubble.left")
                 }

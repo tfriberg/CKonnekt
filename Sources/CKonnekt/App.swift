@@ -15,7 +15,12 @@ import SwiftUI
 @main
 struct CKonnektApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
-    @State private var model = AppModel(container: Store.makeContainer())
+    @State private var model = AppModel(
+        container: Store.makeContainer(),
+        packetSender: CommandLine.arguments.contains("--selftest")
+            ? SelfTestPacketTransport.shared.sender
+            : nil
+    )
     @ObservedObject private var menu = MenuState.shared
 
     var body: some Scene {
@@ -33,11 +38,11 @@ struct CKonnektApp: App {
             SidebarCommands()
             ToolbarCommands()
             CommandMenu("Phone") {
-                Button("Find Phone") { model.showFindPhone() }
+                Button("Pair Phone…") { model.showFindPhone() }
                     .keyboardShortcut("f")
                 Divider()
                 Button("Ring Phone") { ringThePhone() }
-                    .disabled(menu.canRing)
+                    .disabled(!menu.canRing)
                     .help("Make the phone ring, so you can find it")
             }
         }
@@ -52,9 +57,13 @@ struct CKonnektApp: App {
         .windowResizability(.contentSize)
     }
 
-    /// Makes the paired phone ring.
+    /// Makes the selected phone ring.
+    ///
+    /// The target is resolved when the menu item is pressed. The menu's
+    /// cached name is only used to draw the menu, so a stale copy can never
+    /// make the wrong phone ring.
     private func ringThePhone() {
-        guard let deviceId = menu.pairedDeviceId else { return }
+        guard let deviceId = model.selectedDevice?.id else { return }
         model.ring(deviceId: deviceId)
     }
 }
@@ -84,7 +93,10 @@ struct CKonnektApp: App {
     func update(paired: LiveDevice?) {
         let id = paired?.id
         if pairedDeviceId != id { pairedDeviceId = id }
-        if canRing != (paired != nil) { canRing = paired != nil }
+        // Ring is a live network action. It is available only while the
+        // selected phone is connected.
+        let canRingNow = paired?.status == .connected
+        if canRing != canRingNow { canRing = canRingNow }
     }
 }
 

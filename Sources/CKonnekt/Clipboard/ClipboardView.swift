@@ -5,9 +5,9 @@ import SwiftUI
 
 /// The last things that were on a clipboard, on either side.
 ///
-/// The list keeps the newest twenty. Nothing goes to the phone on its own:
-/// the page shows what is on the Mac clipboard, and the user sends it when
-/// they want it pasted there.
+/// The list keeps the newest twenty. Automatic sharing is off by default;
+/// when the user opts in, newly copied text goes to the selected phone.
+/// Manual sends remain available either way.
 struct ClipboardView: View {
     @Environment(AppModel.self) private var model
     @Query(sort: \ClipboardEntry.timestamp, order: .reverse) private var entries: [ClipboardEntry]
@@ -26,38 +26,82 @@ struct ClipboardView: View {
             } label: {
                 Label("Send to Phone", systemImage: "paperplane")
             }
-            .disabled(model.canSendClipboard == false)
+            .disabled(model.canSendClipboard == false || model.selectedDevice?.status != .connected)
             .help("Send what is on the Mac clipboard to your phone")
         }
     }
 
     /// What is on the Mac clipboard right now, and the button that sends it.
     private var current: some View {
-        VStack(alignment: .leading, spacing: Space.sm) {
+        @Bindable var model = model
+        return VStack(alignment: .leading, spacing: Space.sm) {
             HStack {
-                Text("On this Mac")
-                    .font(.headline)
-                    .gridProbe("section", area: "page")
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("On this Mac")
+                        .font(.headline)
+                        .gridProbe("section", area: "page")
+                    if let device = model.selectedDevice {
+                        Text("Sends to \(model.deviceDisplayName(for: device.id))")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        Text("No paired phone is selected")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
                 Spacer()
-                Button("Send to phone") { model.sendClipboardNow() }
+                Button("Send to Phone") { model.sendClipboardNow() }
                     .buttonStyle(.borderedProminent)
-                    .disabled(model.canSendClipboard == false)
+                    .disabled(model.canSendClipboard == false || model.selectedDevice?.status != .connected)
                     .help("Put what is on the Mac clipboard on your phone, where you can paste it")
             }
             preview
-                .gridProbe("clipboard", area: "page")
-            Text("Nothing is sent to your phone until you send it.")
+                .gridProbe("clipboard-preview", area: "page", edge: nil)
+            Toggle("Share new copied text automatically", isOn: $model.sharesClipboardAutomatically)
+                .disabled(model.selectedDevice == nil)
+                .help("When on, newly copied text is sent automatically while the selected phone is connected")
+            Text(model.sharesClipboardAutomatically
+                 ? automaticSharingDescription
+                 : "Nothing is sent automatically. Use Send to Phone when you want to share the clipboard.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
-                .gridProbe("promise", area: "page")
-            if let notice = model.clipboardNotice {
-                Label(notice, systemImage: "checkmark.circle")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .accessibilityLabel(notice)
+                .gridProbe("clipboard-promise", area: "page", edge: nil)
+            deliveryStatus
+            if model.clipboardCanRetry {
+                Button("Retry to \(model.clipboardRetryTargetName)") {
+                    model.retryClipboard()
+                }
+                .buttonStyle(.borderedProminent)
+                .help("Send the same value again to the phone used by the failed attempt")
             }
         }
         .padding(Space.margin)
+    }
+
+    /// What automatic sharing can promise while the phone may be offline.
+    private var automaticSharingDescription: String {
+        guard let device = model.selectedDevice else {
+            return "Choose a paired phone before turning on automatic sharing."
+        }
+        return "New copied text is sent automatically while \(model.deviceDisplayName(for: device.id)) is connected. Copies made while it is offline are not queued. Manual Send is still available."
+    }
+
+    /// The truthful result of the last clipboard attempt.
+    private var deliveryStatus: some View {
+        Label(model.clipboardDeliveryDescription, systemImage: deliverySymbol)
+            .font(.caption)
+            .foregroundStyle(model.clipboardDeliveryIsFailed ? .red : .secondary)
+    }
+
+    /// The symbol that matches the last clipboard result.
+    private var deliverySymbol: String {
+        switch model.clipboardDelivery {
+        case .idle: "circle"
+        case .sending: "clock"
+        case .sent: "checkmark.circle"
+        case .failed: "exclamationmark.triangle.fill"
+        }
     }
 
     /// A short look at what is on the Mac clipboard.
@@ -123,19 +167,35 @@ private struct ClipboardRow: View {
                         .textSelection(.enabled)
                         .lineLimit(2)
                 }
-                Text(RelativeTime.describe(entry.timestamp))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                HStack(spacing: Space.xs) {
+                    Text(RelativeTime.describe(entry.timestamp))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    if entry.deviceId.isEmpty == false {
+                        Text("· \(model.deviceName(for: entry.deviceId))")
+                            .font(.caption2)
+                            .foregroundStyle(.tertiary)
+                    }
+                }
             }
             Spacer(minLength: Space.md)
             HStack(spacing: Space.sm) {
                 Button("Copy") { model.copyLocally(entry) }
                     .help(entry.kind == "image" ? "Put this image back on the clipboard" : "Put this text back on the clipboard")
+                    .accessibilityLabel(entry.kind == "image" ? "Copy this image" : "Copy this text")
                 Button("Send") { model.sendClipboardEntry(entry) }
-                    .help("Put this on your phone, where you can paste it")
+                    .disabled(model.selectedDevice?.status != .connected)
+                    .help("Put this on the selected phone, where you can paste it")
+                    .accessibilityLabel(sendAccessibilityLabel)
             }
         }
         .padding(.vertical, Space.xs)
+    }
+
+    /// The target named for VoiceOver.
+    private var sendAccessibilityLabel: String {
+        guard let device = model.selectedDevice else { return "Send to the selected phone" }
+        return "Send to \(model.deviceDisplayName(for: device.id))"
     }
 
     /// The symbol that says what the entry is.

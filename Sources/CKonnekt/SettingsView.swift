@@ -66,42 +66,58 @@ struct GeneralSettings: View {
     @State private var remoteControlsAllowed = false
 
     var body: some View {
-        Section("This Mac") {
-            LabeledContent("Name", value: Host.current().localizedName ?? "Mac")
-            LabeledContent("Protocol version", value: "\(NetworkPacket.protocolVersion)")
-            if let device = model.primaryDevice {
-                LabeledContent("Phone", value: device.name)
-                LabeledContent("Phone status", value: status(device))
+        @Bindable var model = model
+        return Form {
+            Section("This Mac") {
+                LabeledContent("Name", value: Host.current().localizedName ?? "Mac")
+                LabeledContent("Protocol version", value: "\(NetworkPacket.protocolVersion)")
+                if let device = model.primaryDevice {
+                    LabeledContent("Selected phone", value: model.deviceDisplayName(for: device.id))
+                    LabeledContent("Phone status", value: status(device))
+                }
             }
-        }
-        Section {
-            LabeledContent(
-                "Phone remote controls",
-                value: remoteControlsAllowed ? "Allowed" : "Needs permission"
-            )
-            Button("Allow Remote Controls") {
-                model.requestRemoteControlsAccess()
-                refreshRemoteInputPermission()
+            Section {
+                Toggle("Share new copied text automatically", isOn: $model.sharesClipboardAutomatically)
+                    .disabled(model.selectedDevice == nil)
+                if let device = model.selectedDevice {
+                    LabeledContent("Clipboard target", value: model.deviceDisplayName(for: device.id))
+                }
+            } header: {
+                Text("Clipboard")
+            } footer: {
+                Text("Automatic sharing is off by default. When on, it sends newly copied text while the selected phone is connected, without requiring background clipboard access on Android. Copies made while the phone is offline are not queued.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
-            .disabled(remoteControlsAllowed)
-        } header: {
-            Text("Remote Control")
-        } footer: {
-            Text("The phone's pointer, keyboard, presenter buttons, and media keys need Accessibility permission. The presentation pointer itself does not.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
-        Section {
-            Toggle("Open CKonnekt at login", isOn: Binding(
-                get: { opensAtLogin },
-                set: { wanted in opensAtLogin = LoginItem.setEnabled(wanted) }
-            ))
-        } header: {
-            Text("Startup")
-        } footer: {
-            Text(LoginItem.statusText)
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            Section {
+                LabeledContent(
+                    "Phone remote controls",
+                    value: remoteControlsAllowed ? "Allowed" : "Needs permission"
+                )
+                Button("Allow Remote Controls") {
+                    model.requestRemoteControlsAccess()
+                    refreshRemoteInputPermission()
+                }
+                .disabled(remoteControlsAllowed)
+            } header: {
+                Text("Remote Control")
+            } footer: {
+                Text("The phone's pointer, keyboard, presenter buttons, and media keys need Accessibility permission. The presentation pointer itself does not.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Section {
+                Toggle("Open CKonnekt at login", isOn: Binding(
+                    get: { opensAtLogin },
+                    set: { wanted in opensAtLogin = LoginItem.setEnabled(wanted) }
+                ))
+            } header: {
+                Text("Startup")
+            } footer: {
+                Text(LoginItem.statusText)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
         }
         .onAppear {
             opensAtLogin = LoginItem.isEnabled

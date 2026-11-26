@@ -4,29 +4,30 @@ import Foundation
 /// echoing the same text back and forth.
 public enum ClipboardPackets {
     /// Text copied on the Mac, on its way to the phone.
+    ///
+    /// This is the packet that works on every Android release, including
+    /// GrapheneOS. It does not require the phone to watch its clipboard in
+    /// the background: receiving the packet writes the value directly.
     public static func text(_ content: String) -> NetworkPacket {
         var packet = NetworkPacket(type: .clipboard)
         packet["content"] = .string(content)
         return packet
     }
 
-    /// The packet the phone sends when the clipboard plugin comes up.
+    /// The packet that carries the current clipboard when a link comes up.
     ///
-    /// `send` tells the phone to push its current clipboard, so the two sides
-    /// start in step.
-    public static func connect(send: Bool = false) -> NetworkPacket {
+    /// KDE Connect's desktop and Android clients both use the same fields:
+    /// `content` and a `timestamp` in milliseconds since the epoch. A zero
+    /// timestamp means that the update time is unknown.
+    public static func connect(content: String? = nil, timestamp: Int64? = nil) -> NetworkPacket {
         var packet = NetworkPacket(type: .clipboardConnect)
-        packet["send"] = .bool(send)
+        if let content {
+            packet["content"] = .string(content)
+        }
+        if let timestamp {
+            packet["timestamp"] = .number(Double(timestamp))
+        }
         return packet
-    }
-
-    /// True when the packet asks the other side for its clipboard.
-    ///
-    /// The request is the connect packet with `send` turned on. The answer is
-    /// the same text packet the user would send by hand, so the phone can
-    /// paste it.
-    public static func asksForClipboard(in packet: NetworkPacket) -> Bool {
-        packet.bool("send") == true
     }
 
     /// An image on the Mac clipboard, on its way to the phone.
@@ -39,6 +40,27 @@ public enum ClipboardPackets {
             body: ["filename": .string(filename)],
             payloadSize: size,
             payloadTransferInfo: ["port": .number(Double(port))]
+        )
+    }
+
+    /// The clipboard and update time in a connect packet.
+    public struct Connect: Sendable, Equatable {
+        /// The clipboard value, when the packet has one.
+        public let content: String?
+        /// When the clipboard was last changed, in epoch milliseconds.
+        public let timestamp: Int64?
+
+        public init(content: String? = nil, timestamp: Int64? = nil) {
+            self.content = content
+            self.timestamp = timestamp
+        }
+    }
+
+    /// Reads the clipboard and update time from a connect packet.
+    public static func connect(in packet: NetworkPacket) -> Connect {
+        Connect(
+            content: packet.string("content"),
+            timestamp: packet.double("timestamp").map { Int64($0) }
         )
     }
 

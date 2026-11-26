@@ -8,6 +8,7 @@ import SwiftUI
 /// settings-<tab>-light.png and settings-<tab>-dark.png for every Settings tab, then quits.
 /// Each PNG gets a <page>-<mode>-layout.json with the grid probes (tools/check-layout.swift).
 /// APP_SNAPSHOT_PAGES=all,starred limits the pages. Add "settings" to include Settings.
+/// Add APP_SNAPSHOT_SIZE=760x480 to capture the minimum supported window size.
 /// Add APP_ACCENT=<id> to see the pages in another accent.
 enum Snapshot {
     /// True when the app was started to take screenshots.
@@ -35,6 +36,7 @@ enum Snapshot {
                                         IOPMAssertionLevel(kIOPMAssertionLevelOn), "Snapshots" as CFString, &awake)
             try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
             try? await Task.sleep(for: .seconds(1.5))
+            resizeMainWindow(using: env["APP_SNAPSHOT_SIZE"])
             for mode in ["light", "dark"] {
                 NSApp.appearance = NSAppearance(named: mode == "light" ? .aqua : .darkAqua)
                 for page in SidebarItem.allCases where only?.contains(page.rawValue) ?? true {
@@ -65,6 +67,23 @@ enum Snapshot {
             for window in NSApp.windows { if let sheet = window.attachedSheet { window.endSheet(sheet) } }
             NSApp.terminate(nil)
         }
+    }
+
+    /// Resizes the main window for a narrow-layout snapshot run.
+    private static func resizeMainWindow(using value: String?) {
+        guard let value else { return }
+        let parts = value.split(separator: "x", omittingEmptySubsequences: false)
+        guard parts.count == 2,
+              let width = Double(parts[0]),
+              let height = Double(parts[1]),
+              width >= 760,
+              height >= 480
+        else {
+            print("SNAPSHOT ignored invalid APP_SNAPSHOT_SIZE \(value)")
+            return
+        }
+        guard let window = NSApp.windows.first(where: { $0.canBecomeMain && !$0.isSheet }) else { return }
+        window.setContentSize(NSSize(width: width, height: height))
     }
 
     /// The Settings window.
@@ -109,34 +128,31 @@ enum Snapshot {
         // field starts with a name, so the list of matches is there to see.
         let page = model.sidebar
         model.sidebar = .messages
-        model.composePreset = "an"
-        model.isComposePresented = true
+        model.beginCompose(recipient: "an")
         try? await Task.sleep(for: .seconds(1))
         for mode in ["light", "dark"] {
             NSApp.appearance = NSAppearance(named: mode == "light" ? .aqua : .darkAqua)
             try? await Task.sleep(for: .seconds(0.6))
             capture(to: "\(dir)/compose-\(mode).png", window: main?.attachedSheet)
         }
-        model.isComposePresented = false
-        model.composePreset = ""
+        model.endCompose()
         model.sidebar = page
         try? await Task.sleep(for: .seconds(0.5))
 
         // The same sheet with a long message, to see that the sheet keeps
         // its size when the text is longer than the field.
         model.sidebar = .messages
-        model.composePreset = "an"
-        model.composeTextPreset = "Line one\nLine two\nLine three\nLine four\nLine five\nLine six\nLine seven"
-        model.isComposePresented = true
+        model.beginCompose(
+            recipient: "an",
+            text: "Line one\nLine two\nLine three\nLine four\nLine five\nLine six\nLine seven"
+        )
         try? await Task.sleep(for: .seconds(1))
         for mode in ["light", "dark"] {
             NSApp.appearance = NSAppearance(named: mode == "light" ? .aqua : .darkAqua)
             try? await Task.sleep(for: .seconds(0.6))
             capture(to: "\(dir)/compose-long-\(mode).png", window: main?.attachedSheet)
         }
-        model.isComposePresented = false
-        model.composePreset = ""
-        model.composeTextPreset = ""
+        model.endCompose()
         model.sidebar = page
         try? await Task.sleep(for: .seconds(0.5))
     }

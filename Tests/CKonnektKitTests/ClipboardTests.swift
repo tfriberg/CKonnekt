@@ -33,6 +33,76 @@ struct RingPolicyTests {
     }
 }
 
+@Suite("Ring policy for several phones")
+struct RingPolicyBookTests {
+    private let now = Date(timeIntervalSince1970: 1_700_000_000)
+
+    @Test("One phone's cooldown does not stop another phone from ringing")
+    func phonesHaveSeparateCooldowns() {
+        var policies = RingPolicyBook()
+        policies.recordRing(deviceId: "phone-a", at: now)
+        #expect(policies.canRing(deviceId: "phone-a", at: now.addingTimeInterval(1)) == false)
+        #expect(policies.canRing(deviceId: "phone-b", at: now.addingTimeInterval(1)))
+        #expect(policies.canRing(deviceId: "phone-a", at: now.addingTimeInterval(5)))
+    }
+}
+
+@Suite("Clipboard freshness")
+struct ClipboardFreshnessTests {
+    private let phoneTime = Date(timeIntervalSince1970: 1_700_000_000)
+    private let macTime = Date(timeIntervalSince1970: 2_000_000_000)
+
+    @Test("A phone's first clipboard timestamp is accepted")
+    func firstPhoneUpdate() {
+        let freshness = ClipboardFreshness()
+        #expect(freshness.accepts(phoneUpdatedAt: phoneTime, from: "phone-a"))
+    }
+
+    @Test("An older clipboard timestamp from the same phone is stale")
+    func olderPhoneUpdateIsStale() {
+        var freshness = ClipboardFreshness()
+        freshness.recordPhoneUpdate(phoneTime, from: "phone-a")
+        #expect(freshness.accepts(phoneUpdatedAt: phoneTime.addingTimeInterval(-1), from: "phone-a") == false)
+        #expect(freshness.accepts(phoneUpdatedAt: phoneTime, from: "phone-a"))
+        #expect(freshness.accepts(phoneUpdatedAt: phoneTime.addingTimeInterval(1), from: "phone-a"))
+    }
+
+    @Test("Each phone's clipboard timestamps are independent")
+    func phonesHaveIndependentTimestamps() {
+        var freshness = ClipboardFreshness()
+        freshness.recordPhoneUpdate(phoneTime, from: "phone-a")
+        #expect(freshness.accepts(phoneUpdatedAt: phoneTime.addingTimeInterval(-60), from: "phone-b"))
+    }
+
+    @Test("Phone timestamps can be restored after an app restart")
+    func phoneTimestampsSurviveRestart() {
+        var freshness = ClipboardFreshness()
+        freshness.recordPhoneUpdate(phoneTime, from: "phone-a")
+        let restored = ClipboardFreshness(phoneTimestamps: freshness.phoneTimestamps)
+        #expect(restored.accepts(phoneUpdatedAt: phoneTime.addingTimeInterval(-1), from: "phone-a") == false)
+        #expect(restored.accepts(phoneUpdatedAt: phoneTime.addingTimeInterval(-60), from: "phone-b"))
+    }
+
+    @Test("Removing a phone forgets only that phone's timestamp")
+    func removingAPhoneForgetsItsTimestamp() {
+        var freshness = ClipboardFreshness()
+        freshness.recordPhoneUpdate(phoneTime, from: "phone-a")
+        freshness.recordPhoneUpdate(macTime, from: "phone-b")
+        freshness.removePhone("phone-a")
+        #expect(freshness.accepts(phoneUpdatedAt: phoneTime.addingTimeInterval(-1), from: "phone-a"))
+        #expect(freshness.accepts(phoneUpdatedAt: macTime.addingTimeInterval(-1), from: "phone-b") == false)
+    }
+
+    @Test("The Mac clock does not decide whether a phone update is fresh")
+    func localAndPhoneClocksAreSeparate() {
+        var freshness = ClipboardFreshness()
+        freshness.recordLocalUpdate(at: macTime)
+        #expect(freshness.accepts(phoneUpdatedAt: phoneTime, from: "phone-a"))
+        freshness.recordPhoneUpdate(phoneTime, from: "phone-a")
+        #expect(freshness.localUpdatedAt == macTime)
+    }
+}
+
 @Suite("Clipboard packets")
 struct ClipboardPacketsTests {
     @Test("Copied text goes out with its content")
@@ -42,24 +112,41 @@ struct ClipboardPacketsTests {
         #expect(ClipboardPackets.text(in: packet) == "See you at seven")
     }
 
-    @Test("The connect packet can ask the phone to send its clipboard")
+    @Test("The connect packet carries the clipboard and its change time")
     func connectPacket() {
-        let packet = ClipboardPackets.connect(send: true)
+        let packet = ClipboardPackets.connect(
+            content: "See you at seven",
+            timestamp: 1_700_000_000_000
+        )
         #expect(packet.type == NetworkPacket.PacketType.clipboardConnect.rawValue)
-        #expect(packet["send"] == .bool(true))
+        #expect(packet["content"] == .string("See you at seven"))
+        #expect(packet["timestamp"] == .number(1_700_000_000_000))
     }
 
-    @Test("A connect packet with send turned on asks for the clipboard")
-    func asksForClipboard() {
-        #expect(ClipboardPackets.asksForClipboard(in: ClipboardPackets.connect(send: true)))
-        #expect(ClipboardPackets.asksForClipboard(in: ClipboardPackets.connect(send: false)) == false)
-        #expect(ClipboardPackets.asksForClipboard(in: ClipboardPackets.text("See you at seven")) == false)
+    @Test("A connect packet is read in the stock Android shape")
+    func readsConnectPacket() {
+        let packet = ClipboardPackets.connect(
+            content: "See you at seven",
+            timestamp: 1_700_000_000_000
+        )
+        #expect(ClipboardPackets.connect(in: packet).content == "See you at seven")
+        #expect(ClipboardPackets.connect(in: packet).timestamp == 1_700_000_000_000)
+        #expect(ClipboardPackets.connect(in: ClipboardPackets.connect()).content == nil)
     }
 
     @Test("An empty clipboard is not worth sending")
     func emptyClipboard() {
         #expect(ClipboardPackets.text(in: ClipboardPackets.text("")) == nil)
         #expect(ClipboardPackets.text(in: NetworkPacket(type: .clipboard)) == nil)
+    }
+
+    @Test("The clipboard image packet names its payload")
+    func imagePacket() {
+        let packet = ClipboardPackets.file(filename: "Clipboard.png", size: 42, port: 1717)
+        #expect(packet.type == NetworkPacket.PacketType.clipboardFile.rawValue)
+        #expect(packet["filename"] == .string("Clipboard.png"))
+        #expect(packet.payloadSize == 42)
+        #expect(packet.payloadTransferInfo?["port"] == .number(1717))
     }
 
     @Test("The app's own write is not sent back")

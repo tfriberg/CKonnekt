@@ -32,7 +32,10 @@ public struct Pairing: Sendable, Equatable {
         /// The phone took back its own request, or unpaired us.
         case unpaired
         /// The phone wants to pair. The user has to answer.
-        case needsApproval
+        ///
+        /// `replacesExistingTrust` is true when the phone was already trusted.
+        /// The old trust must end before the new request is approved.
+        case needsApproval(replacesExistingTrust: Bool)
         /// The clocks on the two devices are too far apart.
         case clockMismatch
     }
@@ -40,10 +43,22 @@ public struct Pairing: Sendable, Equatable {
     /// How far the clocks of the two devices may be apart, in seconds.
     public static let clockTolerance = 30
 
-    /// Where the pairing stands.
+    /// Where the pairing negotiation stands.
     public private(set) var state: State = .notPaired
 
-    public init() {}
+    /// Whether a certificate is pinned for this phone.
+    ///
+    /// This is persisted trust, not the short negotiation that leads to it.
+    /// The distinction matters after a restart: a phone can take back its
+    /// trust even when there is no pairing request waiting on the Mac.
+    public private(set) var isTrusted: Bool
+
+    /// - Parameter isTrusted: Whether the phone's certificate is already
+    ///   pinned. A restored trusted phone starts in the paired state.
+    public init(isTrusted: Bool = false) {
+        self.isTrusted = isTrusted
+        self.state = isTrusted ? .paired : .notPaired
+    }
 
     // MARK: - The packets
 
@@ -80,6 +95,7 @@ public struct Pairing: Sendable, Equatable {
     /// Asks the phone to pair.
     public mutating func startRequesting(now: Date = Date()) -> NetworkPacket {
         state = .requested
+        // This starts a negotiation. It does not revoke persisted trust.
         return Self.request(now: now)
     }
 
@@ -91,18 +107,39 @@ public struct Pairing: Sendable, Equatable {
 
     /// The user said no to a request the phone sent.
     public mutating func cancel() -> NetworkPacket {
+        // Turning down a negotiation is not the same as revoking persisted
+        // trust. The certificate store owns that decision.
         state = .notPaired
         return Self.reject()
     }
 
     /// The phone did not answer in time.
     public mutating func timeOut() {
+        // A timeout ends the negotiation, not an existing trust relationship.
         state = .notPaired
     }
 
     /// Forgets a pairing.
     public mutating func reset() {
         state = .notPaired
+        isTrusted = false
+    }
+
+    /// Records that the phone's certificate was saved.
+    public mutating func markTrusted() {
+        state = .paired
+        isTrusted = true
+    }
+
+    /// Records that the phone's certificate is no longer trusted.
+    ///
+    /// The negotiation state can be kept when a trusted phone asks to pair
+    /// again. The old trust ends at once, while the new request stays open.
+    public mutating func markUntrusted(preservingNegotiation: Bool = false) {
+        isTrusted = false
+        if preservingNegotiation == false {
+            state = .notPaired
+        }
     }
 
     /// Reads a pairing packet from the phone.
@@ -115,6 +152,14 @@ public struct Pairing: Sendable, Equatable {
         let wantsPair = packet.bool("pair") ?? false
 
         guard wantsPair else {
+            if isTrusted {
+                // The phone unpaired us. This is independent of whether a
+                // pairing negotiation happened to be open on this Mac.
+                state = .notPaired
+                isTrusted = false
+                return .unpaired
+            }
+
             switch state {
             case .notPaired:
                 // The phone turned down a request that was never made.
@@ -127,9 +172,10 @@ public struct Pairing: Sendable, Equatable {
                 state = .notPaired
                 return .rejected
             case .paired:
-                // The phone unpaired us.
+                // The protocol answer was sent, but its certificate was not
+                // saved. There is no persisted trust to revoke.
                 state = .notPaired
-                return .unpaired
+                return .rejected
             }
         }
 
@@ -145,15 +191,20 @@ public struct Pairing: Sendable, Equatable {
             // The phone wants to pair with us. The clock has to agree.
             guard let timestamp = packet.int("timestamp") else {
                 state = .notPaired
+                isTrusted = false
                 return .clockMismatch
             }
             let current = Int(now.timeIntervalSince1970)
             guard abs(current - timestamp) <= Self.clockTolerance else {
                 state = .notPaired
+                isTrusted = false
                 return .clockMismatch
             }
+
+            let replacesExistingTrust = isTrusted
+            isTrusted = false
             state = .requestedByPeer
-            return .needsApproval
+            return .needsApproval(replacesExistingTrust: replacesExistingTrust)
         }
     }
 }

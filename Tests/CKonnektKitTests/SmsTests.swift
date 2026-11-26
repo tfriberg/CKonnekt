@@ -102,14 +102,16 @@ struct SmsMessagesTests {
     @Test("The phone says what happened to a text it sent")
     func deliveryStateFromType() {
         let sent = messagePacket(["body": .string("Yes"), "type": .number(2)])
+        let draft = messagePacket(["body": .string("Not sent yet"), "type": .number(3)])
         let outbox = messagePacket(["body": .string("On the way"), "type": .number(4)])
         let queued = messagePacket(["body": .string("Queued"), "type": .number(6)])
         let failed = messagePacket(["body": .string("No signal"), "type": .number(5)])
         let inbox = messagePacket(["body": .string("No"), "type": .number(1)])
         #expect(SmsMessage.parse(sent).first?.deliveryState == "sent")
-        #expect(SmsMessage.parse(outbox).first?.deliveryState == "sending")
-        #expect(SmsMessage.parse(queued).first?.deliveryState == "sending")
-        #expect(SmsMessage.parse(failed).first?.deliveryState == "failed")
+        #expect(SmsMessage.parse(draft).first?.deliveryState == "draft")
+        #expect(SmsMessage.parse(outbox).first?.deliveryState == "androidSending")
+        #expect(SmsMessage.parse(queued).first?.deliveryState == "androidSending")
+        #expect(SmsMessage.parse(failed).first?.deliveryState == "androidFailed")
         #expect(SmsMessage.parse(inbox).first?.deliveryState == nil)
     }
 
@@ -210,32 +212,95 @@ struct SmsRequestsTests {
 struct SmsDeliveryTests {
     @Test("A text that is on its way keeps waiting until the time is up")
     func waitsForThePhone() {
-        #expect(SmsDelivery.state(now: "sending", waited: 2, confirmed: false) == "sending")
-        #expect(SmsDelivery.state(now: "sending", waited: SmsDelivery.timeout - 1, confirmed: false) == "sending")
+        #expect(SmsDelivery.state(now: "sending", waited: 2) == "sending")
+        #expect(SmsDelivery.state(now: "sending", waited: SmsDelivery.timeout - 1) == "sending")
     }
 
-    @Test("A text the phone never echoes is called failed")
-    func failsAfterTheTimeout() {
-        #expect(SmsDelivery.state(now: "sending", waited: SmsDelivery.timeout, confirmed: false) == "failed")
-        #expect(SmsDelivery.state(now: "sending", waited: SmsDelivery.timeout + 60, confirmed: false) == "failed")
+    @Test("A missing Android confirmation is unconfirmed, not failed")
+    func becomesUnconfirmedAfterTheTimeout() {
+        #expect(SmsDelivery.state(now: "sending", waited: SmsDelivery.timeout) == "unconfirmed")
+        #expect(SmsDelivery.state(now: "sending", waited: SmsDelivery.timeout + 60) == "unconfirmed")
     }
 
-    @Test("The phone's echo settles the text")
-    func theEchoSettlesTheText() {
-        #expect(SmsDelivery.state(now: "sending", waited: 1, confirmed: true) == "sent")
+    @Test("Android's in-progress status never becomes an unavailable status")
+    func androidProgressStaysInProgress() {
+        #expect(SmsDelivery.state(now: "androidSending", waited: 0) == "androidSending")
+        #expect(SmsDelivery.state(
+            now: "androidSending",
+            waited: SmsDelivery.timeout + 60
+        ) == "androidSending")
+        #expect(SmsDelivery.title(for: "androidSending") == "Android is sending")
+    }
+
+    @Test("A queued text found after a restart is known to have failed")
+    func queuedTextFailedAfterRestart() {
+        #expect(SmsDelivery.state(now: "queued", waited: 0) == "failed")
     }
 
     @Test("A settled text stays settled")
     func settledStaysSettled() {
-        #expect(SmsDelivery.state(now: "sent", waited: 600, confirmed: false) == "sent")
-        #expect(SmsDelivery.state(now: "failed", waited: 0, confirmed: true) == "failed")
+        #expect(SmsDelivery.state(now: "sent", waited: 600) == "sent")
+        #expect(SmsDelivery.state(now: "failed", waited: 0) == "failed")
+        #expect(SmsDelivery.state(now: "androidFailed", waited: 0) == "androidFailed")
+        #expect(SmsDelivery.state(now: "unconfirmed", waited: 0) == "unconfirmed")
+        #expect(SmsDelivery.state(now: "draft", waited: 0) == "draft")
     }
 
     @Test("Only a text that is on its way is waiting")
     func whatIsWaiting() {
         #expect(SmsDelivery.isWaiting("sending"))
+        #expect(SmsDelivery.isWaiting("queued") == false)
         #expect(SmsDelivery.isWaiting("sent") == false)
         #expect(SmsDelivery.isWaiting("failed") == false)
+    }
+
+    @Test("Failed and unconfirmed texts can be retried, but a sent text cannot")
+    func whatCanBeRetried() {
+        #expect(SmsDelivery.isRetryable("failed"))
+        #expect(SmsDelivery.isRetryable("androidFailed"))
+        #expect(SmsDelivery.isRetryable("androidSending"))
+        #expect(SmsDelivery.isRetryable("unconfirmed"))
+        #expect(SmsDelivery.isRetryable("queued") == false)
+        #expect(SmsDelivery.isRetryable("sending") == false)
+        #expect(SmsDelivery.isRetryable("sent") == false)
+        #expect(SmsDelivery.isRetryable("draft") == false)
+    }
+
+    @Test("Only Android's sent state is an Android-reported sent status")
+    func whatIsAndroidReportedSent() {
+        #expect(SmsDelivery.isAndroidReportedSent("sent"))
+        #expect(SmsDelivery.isAndroidReportedSent("sending") == false)
+        #expect(SmsDelivery.isAndroidReportedSent("failed") == false)
+        #expect(SmsDelivery.isAndroidReportedSent("unconfirmed") == false)
+        #expect(SmsDelivery.isAndroidReportedSent("draft") == false)
+    }
+
+    @Test("A received message never shows an outgoing delivery status")
+    func receivedMessageHasNoDeliveryStatus() {
+        #expect(SmsDelivery.status(for: "sent", isOutgoing: false) == nil)
+        #expect(SmsDelivery.status(for: "", isOutgoing: false) == nil)
+        #expect(SmsDelivery.status(for: "sent", isOutgoing: true) == .sent)
+        #expect(SmsDelivery.status(for: "sending", isOutgoing: true) == .sending)
+    }
+
+    @Test("Transport and Android status have truthful titles")
+    func truthfulTitles() {
+        #expect(SmsDelivery.title(for: "sending") == "Sent from Mac")
+        #expect(SmsDelivery.title(for: "androidSending") == "Android is sending")
+        #expect(SmsDelivery.title(for: "sent") == "Android reported sent")
+        #expect(SmsDelivery.title(for: "unconfirmed") == "Android status unavailable")
+        #expect(SmsDelivery.title(for: "failed") == "Not sent")
+        #expect(SmsDelivery.title(for: "androidFailed") == "Android reported failure")
+    }
+
+    @Test("An unavailable Android status can be sent again without claiming failure")
+    func unavailableStatusOffersSendAgain() {
+        #expect(SmsDelivery.resendTitle(for: "unconfirmed") == "Send again")
+        #expect(SmsDelivery.resendTitle(for: "androidSending") == "Send again")
+        #expect(SmsDelivery.resendTitle(for: "failed") == "Try again")
+        #expect(SmsDelivery.resendTitle(for: "androidFailed") == "Try again")
+        #expect(SmsDelivery.unconfirmedReason.contains("It may still send"))
+        #expect(SmsDelivery.unconfirmedReason.contains("Android status is unavailable"))
     }
 }
 
@@ -251,7 +316,9 @@ struct SendOutcomeTests {
     func droppedPacket() {
         #expect(SendOutcome.noPhone.isSent == false)
         #expect(SendOutcome.linkNotReady.isSent == false)
+        #expect(SendOutcome.notPaired.isSent == false)
         #expect(SendOutcome.noPhone.reason?.isEmpty == false)
         #expect(SendOutcome.linkNotReady.reason?.isEmpty == false)
+        #expect(SendOutcome.notPaired.reason == "The phone is not paired with this Mac.")
     }
 }

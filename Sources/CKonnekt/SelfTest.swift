@@ -29,6 +29,7 @@ enum SelfTest {
 
             checkRelativeTime()
             checkMenuBarIcon()
+            checkBuildInfo()
             checkDeviceList(model: model)
             checkStoredDevice(context: context)
             checkPairingSheet(model: model)
@@ -39,6 +40,7 @@ enum SelfTest {
             checkDuplicateThreads(model: model, context: context)
             checkRingAndClipboard(model: model, context: context)
             checkCalls(model: model, context: context)
+            checkUnreadBadges(model: model, context: context)
             checkQuickNotificationWins(model: model, context: context)
             checkRemoteControl()
             checkDrops()
@@ -48,6 +50,7 @@ enum SelfTest {
             checkSettings()
             checkTransfers(model: model, context: context)
             checkContacts(model: model, context: context)
+            checkMultiplePhones(model: model, context: context)
             checkStoredItems(context: context)
 
             print(failures == 0 ? "SELFTEST PASS \(count) checks" : "SELFTEST FAIL \(failures) of \(count) checks")
@@ -77,6 +80,37 @@ enum SelfTest {
     private static func checkMenuBarIcon() {
         check("the bundled menu bar icon is a template image",
               MenuBarController.shared.statusItemUsesBundledTemplateImage)
+    }
+
+    /// The build information shown on the dashboard.
+    private static func checkBuildInfo() {
+        let build = BuildInfo.current
+        check("the app has a version", build.version.isEmpty == false && build.version != "development")
+        check("the app has a nanosecond build number",
+              build.number.isEmpty == false
+                && build.number != "local"
+                && build.number.count >= 19
+                && build.number.allSatisfy(\.isNumber))
+        let bundleVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""
+        let versionParts = bundleVersion.split(separator: ".", omittingEmptySubsequences: false)
+        check("the Apple bundle version has a valid shape",
+              (1...3).contains(versionParts.count)
+                && versionParts.allSatisfy { $0.allSatisfy(\.isNumber) }
+                && versionParts.enumerated().allSatisfy { index, part in
+                    let maximum = index == 0 ? 4 : 2
+                    return part.count <= maximum
+                })
+        check("the dashboard shows the Apple bundle version", build.version == bundleVersion)
+        check("the build names its source", build.commit.isEmpty == false && build.commit != "unknown")
+        check("the build names its configuration", build.configuration.isEmpty == false)
+        check("the build names when it was made", build.builtAt.isEmpty == false && build.builtAt != "unknown")
+        check("the build time is readable",
+              build.builtAtDescription.contains("UTC") && build.builtAtDescription != build.builtAt)
+        check("the build says when its inputs were dirty",
+              build.hasUncommittedChanges
+                ? build.sourceDescription.contains("uncommitted changes")
+                : (build.sourceDescription.contains("clean build inputs")
+                    || build.sourceDescription == "Unknown source"))
     }
 
     /// The phone list the dashboard shows.
@@ -175,14 +209,22 @@ enum SelfTest {
     private static func checkDuplicateThreads(model: AppModel, context: ModelContext) {
         // The row the Mac made when the user wrote the number without the
         // country code.
-        let mine = MessageThread(threadId: "0700000001", address: "0700000001")
+        let mine = MessageThread(
+            threadId: "0700000001",
+            address: "0700000001",
+            deviceId: "anna"
+        )
         let myMessage = Message(messageId: "mine-1", body: "Hello from the Mac")
         myMessage.thread = mine
         context.insert(myMessage)
         context.insert(mine)
 
         // The row the phone made, with the country code.
-        let theirs = MessageThread(threadId: "2", address: "+46700000001")
+        let theirs = MessageThread(
+            threadId: "2",
+            address: "+46700000001",
+            deviceId: "anna"
+        )
         theirs.phoneThreadIds = ["2"]
         let theirMessage = Message(messageId: "theirs-1", body: "Hello from the phone")
         theirMessage.thread = theirs
@@ -217,7 +259,7 @@ enum SelfTest {
                 ]),
             ]),
         ])
-        model.merge(SmsMessage.parse(echo))
+        model.merge(SmsMessage.parse(echo), deviceId: "anna")
         let after = (try? context.fetch(FetchDescriptor<MessageThread>())) ?? []
         let rowsAfter = after.filter { PhoneNumber.same($0.address, "0700000001") }
         check("a message in another way of writing the number stays in the conversation",
@@ -252,6 +294,9 @@ enum SelfTest {
         check("the alert from the phone is kept", kept != nil)
         check("the alert keeps its title", kept?.title == "Alex")
         check("the alert keeps its body", kept?.text == "Bring the good bread")
+        check("a new notification is unread", kept?.isRead == false)
+        model.markNotificationsRead()
+        check("opening notifications marks them read", kept?.isRead == true)
 
         // The phone takes the alert away.
         packet.body["isCancel"] = .bool(true)
@@ -376,7 +421,8 @@ enum SelfTest {
                 ]),
             ]),
         ])
-        model.merge(SmsMessage.parse(conversation))
+        SelfTestPacketTransport.shared.reset(outcome: .sent)
+        model.merge(SmsMessage.parse(conversation), deviceId: "anna")
 
         let threads = (try? context.fetch(FetchDescriptor<MessageThread>())) ?? []
         let anna = threads.first { $0.phoneThreadIds.contains("42") }
@@ -386,6 +432,13 @@ enum SelfTest {
         check("the message from the phone is kept",
               anna?.messages.contains { $0.body == "Bring the good bread" } == true)
         check("a message that came in is not sent", anna?.messages.first?.isOutgoing == false)
+        check("a message that came in has no outgoing delivery state",
+              anna?.messages.first?.deliveryState.isEmpty == true)
+        check("a received message never claims Android confirmation",
+              SmsDelivery.status(
+                for: anna?.messages.first?.deliveryState ?? "sent",
+                isOutgoing: false
+              ) == nil)
         check("the conversation keeps its unread count", anna?.unreadCount == 1)
         check("the sidebar counts the unread messages", model.unreadTotal == 1)
 
@@ -394,17 +447,44 @@ enum SelfTest {
         // An empty text is not sent.
         check("an empty text is not sent", model.sendText("   \n", to: anna) == false)
 
-        // A text the Mac sends shows at once. There is no phone in the
-        // self-test, so the text never reaches one and is called failed.
+        // A text the Mac sends shows at once. The deterministic transport
+        // accepts the packet, so the bubble waits for an Android echo. This
+        // does not claim that a real phone received the text.
         check("a text can be sent", model.sendText("See you at seven", to: anna))
         let pending = anna.messages.first { $0.body == "See you at seven" }
         check("the sent text is in the store", pending != nil)
-        check("a text with no phone is called failed", pending?.deliveryState == "failed")
+        check("the simulated transport accepted the text",
+              pending?.deliveryState == "sending")
+        check("the accepted text is labelled Sent from Mac",
+              pending.map { SmsDelivery.title(for: $0.deliveryState) } == "Sent from Mac")
+        check("the text request was aimed at the owning phone",
+              SelfTestPacketTransport.shared.attempts.last?.deviceId == "anna")
         check("the conversation shows the sent text", anna.snippet == "See you at seven")
+
         if let pending {
+            // A rejected transport makes the same bubble retryable. Retrying
+            // reuses its row instead of making a duplicate.
+            pending.deliveryState = SmsDelivery.failed.rawValue
+            SelfTestPacketTransport.shared.reset(outcome: .noPhone)
             check("a failed text can be sent again", model.retry(pending))
+            check("the retry kept the same bubble",
+                  anna.messages.filter { $0.body == "See you at seven" }.count == 1)
+            check("the rejected retry is failed again",
+                  pending.deliveryState == SmsDelivery.failed.rawValue)
+
+            SelfTestPacketTransport.shared.reset(outcome: .sent)
+            check("a retry can be sent again", model.retry(pending))
+            check("the accepted retry waits for Android",
+                  pending.deliveryState == SmsDelivery.sending.rawValue)
+            check("the retry still used the same bubble",
+                  anna.messages.filter { $0.body == "See you at seven" }.count == 1)
         } else {
             check("a failed text can be sent again", false)
+            check("the retry kept the same bubble", false)
+            check("the rejected retry is failed again", false)
+            check("a retry can be sent again", false)
+            check("the accepted retry waits for Android", false)
+            check("the retry still used the same bubble", false)
         }
 
         // A text that went out waits for the phone's echo.
@@ -430,10 +510,44 @@ enum SelfTest {
                 ]),
             ]),
         ])
-        model.merge(SmsMessage.parse(echo))
+        model.merge(SmsMessage.parse(echo), deviceId: "anna")
         let sent = anna.messages.filter { $0.body == "On my way" }
-        check("the echo confirms the sent text", sent.first?.deliveryState == "sent")
+        check("Android reports the text sent", sent.first?.deliveryState == "sent")
+        check("the Android status is labelled Android reported sent",
+              sent.first.map { SmsDelivery.title(for: $0.deliveryState) } == "Android reported sent")
         check("the echo does not double the bubble", sent.count == 1)
+
+        // Android can report that its provider is still working on the
+        // text. That remains an Android status; it never becomes the
+        // misleading "status unavailable" state after a timeout.
+        let stillSending = Message(messageId: UUID().uuidString, body: "Still sending", isOutgoing: true)
+        stillSending.deliveryState = "sending"
+        stillSending.thread = anna
+        context.insert(stillSending)
+        try? context.save()
+        let inProgress = NetworkPacket(type: .smsMessages, body: [
+            "version": .number(2),
+            "messages": .array([
+                .object([
+                    "_id": .number(30),
+                    "thread_id": .number(42),
+                    "addresses": .array([.object(["address": .string("+1 202 555 0100")])]),
+                    "body": .string("Still sending"),
+                    "date": .number(Date.now.timeIntervalSince1970 * 1000),
+                    "type": .number(4),
+                    "read": .number(1),
+                ]),
+            ]),
+        ])
+        model.merge(SmsMessage.parse(inProgress), deviceId: "anna")
+        stillSending.deliveryStartedAt = Date.now.addingTimeInterval(-SmsDelivery.timeout - 60)
+        model.lookAfterTextsOnTheirWay()
+        check("Android's in-progress status stays in progress",
+              stillSending.deliveryState == SmsDelivery.androidSending.rawValue)
+        check("Android's in-progress status is labelled Android is sending",
+              SmsDelivery.title(for: stillSending.deliveryState) == "Android is sending")
+        check("Android's in-progress status warns about a duplicate",
+              SmsDelivery.resendTitle(for: stillSending.deliveryState) == "Send again")
 
         // A text the phone could not send is called failed, not sent.
         let lost = Message(messageId: UUID().uuidString, body: "No signal", isOutgoing: true)
@@ -455,24 +569,198 @@ enum SelfTest {
                 ]),
             ]),
         ])
-        model.merge(SmsMessage.parse(failure))
-        check("a text the phone could not send is called failed", lost.deliveryState == "failed")
+        model.merge(SmsMessage.parse(failure), deviceId: "anna")
+        check("Android's failed status is kept", lost.deliveryState == "androidFailed")
+        check("the failed text is labelled Android reported failure",
+              SmsDelivery.title(for: lost.deliveryState) == "Android reported failure")
+        check("a known Android failure can be tried again",
+              SmsDelivery.resendTitle(for: lost.deliveryState) == "Try again")
 
-        // A text that was on its way when the app was closed is called
-        // failed, so no bubble waits forever.
+        // A retry gets a new provider attempt. A late echo from the old
+        // attempt must not confirm or fail the new one.
+        let originalDate = lost.date
+        SelfTestPacketTransport.shared.reset(outcome: .sent)
+        check("an Android failure can be retried", model.retry(lost))
+        check("the retry waits for the new provider attempt",
+              lost.deliveryState == SmsDelivery.sending.rawValue)
+        let lateOldEcho = NetworkPacket(type: .smsMessages, body: [
+            "version": .number(2),
+            "messages": .array([
+                .object([
+                    "_id": .number(3),
+                    "thread_id": .number(42),
+                    "addresses": .array([.object(["address": .string("+1 202 555 0100")])]),
+                    "body": .string("No signal"),
+                    "date": .number(Date.now.timeIntervalSince1970 * 1000),
+                    "type": .number(2),
+                    "read": .number(1),
+                ]),
+            ]),
+        ])
+        model.merge(SmsMessage.parse(lateOldEcho), deviceId: "anna")
+        check("a late echo from the retired attempt is ignored",
+              lost.deliveryState == SmsDelivery.sending.rawValue)
+        let currentEcho = NetworkPacket(type: .smsMessages, body: [
+            "version": .number(2),
+            "messages": .array([
+                .object([
+                    "_id": .number(31),
+                    "thread_id": .number(42),
+                    "addresses": .array([.object(["address": .string("+1 202 555 0100")])]),
+                    "body": .string("No signal"),
+                    "date": .number(Date.now.timeIntervalSince1970 * 1000),
+                    "type": .number(2),
+                    "read": .number(1),
+                ]),
+            ]),
+        ])
+        model.merge(SmsMessage.parse(currentEcho), deviceId: "anna")
+        check("the current provider echo confirms the retry",
+              lost.deliveryState == SmsDelivery.sent.rawValue)
+        check("the provider date is kept separately from the local date",
+              lost.providerDate != nil && lost.date == originalDate)
+        check("the retry did not make another bubble",
+              anna.messages.filter { $0.body == "No signal" }.count == 1)
+
+        // An earlier attempt can time out before CKonnekt learns Android's
+        // provider id. The stock protocol has no request id in the echo, so
+        // neither a late old echo nor the new echo can be assigned with
+        // certainty. The bubble stays one bubble, and neither record is
+        // reported as proof that the retry was sent.
+        let unidentified = Message(
+            messageId: UUID().uuidString,
+            body: "Unidentified retry",
+            isOutgoing: true
+        )
+        unidentified.deliveryState = SmsDelivery.unconfirmed.rawValue
+        unidentified.phoneId = ""
+        unidentified.thread = anna
+        context.insert(unidentified)
+        try? context.save()
+        SelfTestPacketTransport.shared.reset(outcome: .sent)
+        check("an unconfirmed text can be sent again", model.retry(unidentified))
+        check("the repeated attempt waits for its provider record",
+              unidentified.deliveryState == SmsDelivery.sending.rawValue)
+        func unidentifiedEcho(id: Double) -> NetworkPacket {
+            NetworkPacket(type: .smsMessages, body: [
+                "version": .number(2),
+                "messages": .array([
+                    .object([
+                        "_id": .number(id),
+                        "thread_id": .number(42),
+                        "addresses": .array([.object(["address": .string("+1 202 555 0100")])]),
+                        "body": .string("Unidentified retry"),
+                        "date": .number(Date.now.timeIntervalSince1970 * 1000),
+                        "type": .number(2),
+                        "read": .number(1),
+                    ]),
+                ]),
+            ])
+        }
+        model.merge(SmsMessage.parse(unidentifiedEcho(id: 50)), deviceId: "anna")
+        check("a late echo without an attempt id is not called sent",
+              unidentified.deliveryState == SmsDelivery.unconfirmed.rawValue)
+        model.merge(SmsMessage.parse(unidentifiedEcho(id: 51)), deviceId: "anna")
+        check("a later matching record does not confirm an uncertain retry",
+              unidentified.deliveryState == SmsDelivery.unconfirmed.rawValue)
+        check("an uncertain retry still keeps one bubble",
+              anna.messages.filter { $0.body == "Unidentified retry" }.count == 1)
+        check("the uncertain provider record is retained exactly",
+              unidentified.retiredPhoneIds == ["50", "51"])
+
+        // Two identical local attempts cannot be told apart by Android's
+        // provider id. Such an echo is ignored rather than guessed onto one
+        // of them.
+        _ = model.sendText("Ambiguous text", to: anna)
+        _ = model.sendText("Ambiguous text", to: anna)
+        let ambiguousBubbles = anna.messages.filter { $0.body == "Ambiguous text" }
+        if ambiguousBubbles.count == 2 {
+            ambiguousBubbles[0].phoneId = "40"
+            ambiguousBubbles[1].phoneId = "41"
+        }
+        func ambiguousEcho(
+            id: Double,
+            address: String,
+            body: String = "Ambiguous text",
+            threadId: Double = 42
+        ) -> NetworkPacket {
+            NetworkPacket(type: .smsMessages, body: [
+                "version": .number(2),
+                "messages": .array([
+                    .object([
+                        "_id": .number(id),
+                        "thread_id": .number(threadId),
+                        "addresses": .array([.object(["address": .string(address)])]),
+                        "body": .string(body),
+                        "date": .number(Date.now.timeIntervalSince1970 * 1000),
+                        "type": .number(2),
+                        "read": .number(1),
+                    ]),
+                ]),
+            ])
+        }
+        model.merge(SmsMessage.parse(ambiguousEcho(id: 42, address: anna.address)), deviceId: "anna")
+        check("an ambiguous provider echo is not guessed onto a bubble",
+              ambiguousBubbles.allSatisfy { $0.deliveryState == SmsDelivery.sending.rawValue })
+        model.merge(SmsMessage.parse(ambiguousEcho(id: 40, address: anna.address)), deviceId: "anna")
+        check("an exact provider id resolves an ambiguous echo",
+              ambiguousBubbles[0].deliveryState == SmsDelivery.sent.rawValue
+                && ambiguousBubbles[1].deliveryState == SmsDelivery.sending.rawValue)
+
+        // A provider echo for another number cannot update this bubble.
+        let wrongNumber = Message(messageId: UUID().uuidString, body: "Wrong number", isOutgoing: true)
+        wrongNumber.deliveryState = SmsDelivery.sending.rawValue
+        // A provider id must not make a record for another recipient
+        // authoritative for this bubble, even if the ids happen to match.
+        wrongNumber.phoneId = "43"
+        wrongNumber.thread = anna
+        context.insert(wrongNumber)
+        try? context.save()
+        model.merge(
+            SmsMessage.parse(ambiguousEcho(
+                id: 43,
+                address: "+1 202 555 0199",
+                body: "Wrong number",
+                threadId: 99
+            )),
+            deviceId: "anna"
+        )
+        check("a provider echo for another number is ignored",
+              wrongNumber.deliveryState == SmsDelivery.sending.rawValue)
+        let wrongThread = model.conversations().first {
+            PhoneNumber.same($0.address, "+1 202 555 0199")
+        }
+        check("the other number's provider record keeps its own conversation",
+              wrongThread?.deviceId == "anna"
+                && wrongThread?.messages.contains(where: { $0.body == "Wrong number" }) == true)
+
+        // A text that was on its way when the app was closed becomes
+        // unconfirmed when Android gives no confirmation. It may still send.
         let stale = Message(messageId: UUID().uuidString, body: "Sent yesterday", isOutgoing: true)
         stale.deliveryState = "sending"
         stale.date = Date.now.addingTimeInterval(-SmsDelivery.timeout - 60)
+        stale.deliveryStartedAt = stale.date
         stale.thread = anna
         context.insert(stale)
         try? context.save()
         model.lookAfterTextsOnTheirWay()
-        check("a text left on its way is called failed", stale.deliveryState == "failed")
+        check("a text left on its way is unconfirmed, not failed",
+              stale.deliveryState == SmsDelivery.unconfirmed.rawValue)
+        check("the missing Android status is labelled Android status unavailable",
+              SmsDelivery.title(for: stale.deliveryState) == "Android status unavailable")
+        check("an unconfirmed text can be sent again",
+              SmsDelivery.isRetryable(stale.deliveryState))
+        check("the resend action says Send again",
+              SmsDelivery.resendTitle(for: stale.deliveryState) == "Send again")
 
-        // Reading the conversation clears the unread count.
+        // Opening the Messages page clears every unread conversation. Opening
+        // one conversation also clears that conversation's count.
+        model.markAllMessagesRead()
+        check("opening Messages clears its unread count", anna.unreadCount == 0)
+        check("the sidebar badge goes away", model.unreadTotal == 0)
+        anna.unreadCount = 1
         model.markRead(anna)
         check("reading the conversation clears its unread count", anna.unreadCount == 0)
-        check("the sidebar badge goes away", model.unreadTotal == 0)
 
         // The packets the app asks the phone with are the ones the phone reads.
         let ask = SmsRequests.conversation(threadId: anna.remoteThreadIds.first ?? "")
@@ -484,13 +772,15 @@ enum SelfTest {
               request["addresses"] == .array([.object(["address": .string("+1 202 555 0100")])]))
 
         // A contact can start the same new-message flow from another page.
-        model.beginCompose(recipient: anna.address)
+        model.beginCompose(recipient: anna.address, deviceId: anna.deviceId)
         check("a contact opens the new-message sheet",
               model.isComposePresented && model.composePreset == anna.address)
+        check("the new-message sheet keeps its phone",
+              model.composeDeviceId == anna.deviceId)
         let composed = model.sendComposedMessage(address: anna.address, text: "From a contact")
         check("a message started from a contact is sent", composed != nil)
         check("the contact's conversation is opened",
-              model.openThreadId == anna.threadId && model.sidebar == .messages)
+              model.openThreadUid == anna.uid && model.sidebar == .messages)
         check("the new-message sheet closes after sending",
               model.isComposePresented == false && model.composePreset.isEmpty)
 
@@ -518,7 +808,7 @@ enum SelfTest {
                 ]),
             ]),
         ])
-        model.merge(SmsMessage.parse(pictureMessage))
+        model.merge(SmsMessage.parse(pictureMessage), deviceId: "anna")
         let attachments = (try? context.fetch(FetchDescriptor<MessageAttachment>())) ?? []
         let attachment = attachments.first { $0.uniqueIdentifier == "photo.png" }
         check("the picture is attached to the message", attachment != nil)
@@ -533,9 +823,15 @@ enum SelfTest {
 
     /// Ringing the phone, and the clipboard in both directions.
     private static func checkRingAndClipboard(model: AppModel, context: ModelContext) {
+        SelfTestPacketTransport.shared.reset(outcome: .sent)
         // A second ring right after the first is ignored.
-        check("the first ring goes out", model.ring(deviceId: SeedData.sampleDeviceId))
+        check("the simulated transport accepted the first ring",
+              model.ring(deviceId: SeedData.sampleDeviceId))
+        check("the ring packet was aimed at the requested phone",
+              SelfTestPacketTransport.shared.attempts.last?.deviceId == SeedData.sampleDeviceId)
         check("a second ring is ignored", model.ring(deviceId: SeedData.sampleDeviceId) == false)
+        check("the ignored ring did not make another packet",
+              SelfTestPacketTransport.shared.attempts.count == 1)
 
         // The self-test puts the Mac clipboard back the way it found it.
         let pasteboard = NSPasteboard.general
@@ -554,14 +850,51 @@ enum SelfTest {
               clips.first?.content == "https://example.org/tickets/4821")
         check("the history says where it came from", clips.first?.source == "phone")
 
+        // Phone clipboard timestamps are compared only with the same phone.
+        // The Mac clock never decides whether a phone update is fresh.
+        let phoneTime = Date(timeIntervalSince1970: 1_700_000_000)
+        model.applyClipboard(
+            from: "From phone A",
+            from: "phone-a",
+            updatedAt: phoneTime
+        )
+        model.applyClipboard(
+            from: "Older phone A value",
+            from: "phone-a",
+            updatedAt: phoneTime.addingTimeInterval(-60)
+        )
+        check("an older clipboard update from one phone is ignored",
+              pasteboard.string(forType: .string) == "From phone A")
+        model.applyClipboard(
+            from: "From phone B",
+            from: "phone-b",
+            updatedAt: phoneTime.addingTimeInterval(-60)
+        )
+        check("another phone's clipboard timestamp is independent",
+              pasteboard.string(forType: .string) == "From phone B")
+
+        // The per-phone history is saved beside the store, so a replay is
+        // still stale after the app has restarted.
+        let restarted = AppModel(container: model.container)
+        restarted.applyClipboard(
+            from: "Older phone A value after restart",
+            from: "phone-a",
+            updatedAt: phoneTime.addingTimeInterval(-60)
+        )
+        check("phone clipboard freshness survives an app restart",
+              pasteboard.string(forType: .string) == "From phone B")
+
         // The app's own write is not a new copy, and not sent back.
-        let before = clips.count
+        let before = (try? context.fetch(FetchDescriptor<ClipboardEntry>()))?.count ?? 0
         model.recordClipboardChange()
         let after = (try? context.fetch(FetchDescriptor<ClipboardEntry>())) ?? []
         check("the app's own write is not a new copy", after.count == before)
         check("the phone's text is not sent back to the phone", model.lastClipboardSent == nil)
 
-        // A copy on the Mac is kept in the history, and goes nowhere else.
+        // A copy on the Mac is kept in the history. Automatic sharing is off
+        // until the user opts in.
+        check("automatic clipboard sharing is off by default",
+              model.sharesClipboardAutomatically == false)
         pasteboard.clearContents()
         pasteboard.setString("See you at seven", forType: .string)
         model.recordClipboardChange()
@@ -569,21 +902,67 @@ enum SelfTest {
         check("copied text is in the history", copied.contains { $0.content == "See you at seven" })
         check("the history keeps the newest twenty", copied.count <= 20)
         check("a copy on the Mac is not sent to the phone", model.lastClipboardSent == nil)
+        check("automatic sharing made no clipboard packet",
+              SelfTestPacketTransport.shared.attempts.count == 1)
         check("the page can show what is on the clipboard",
               model.clipboardNow.text == "See you at seven")
 
-        // The clipboard goes to the phone when the user asks for it.
-        check("the clipboard goes to the phone when the user asks",
+        // The clipboard goes through the deterministic transport when the
+        // user asks for it. This proves the packet path, not phone receipt.
+        SelfTestPacketTransport.shared.reset(outcome: .sent)
+        check("the clipboard send is accepted when the user asks",
               model.sendClipboardNow())
-        check("the phone gets what is on the clipboard",
+        check("the simulated transport received the clipboard text",
               model.lastClipboardSent == "See you at seven")
-        check("the user is told that it went", model.clipboardNotice != nil)
+        check("the clipboard packet was aimed at the selected phone",
+              SelfTestPacketTransport.shared.attempts.last?.deviceId == model.selectedDeviceId)
+        check("the clipboard state says the packet left the Mac",
+              model.clipboardDelivery == .sent)
+        check("the clipboard status names its target",
+              model.clipboardTargetName == model.deviceDisplayName(for: model.selectedDeviceId ?? "")
+                && model.clipboardDeliveryDescription.contains(model.clipboardTargetName))
+        let menu = model.menuSnapshot()
+        check("the menu names the clipboard target",
+              menu.clipboardActionTitle == "Send Clipboard to \(menu.phoneName)")
+        check("the menu enables clipboard sending for a connected target",
+              menu.canSendClipboard)
 
-        // The phone can ask for the clipboard, and gets it.
+        // Automatic sharing is opt-in. Once enabled, a copied text follows
+        // the selected phone while that phone is connected.
+        model.sharesClipboardAutomatically = true
+        pasteboard.clearContents()
+        pasteboard.setString("Automatic clipboard", forType: .string)
+        SelfTestPacketTransport.shared.reset(outcome: .sent)
+        model.recordClipboardChange()
+        check("automatic sharing sends newly copied text",
+              model.lastClipboardSent == "Automatic clipboard")
+        check("automatic sharing follows the selected phone",
+              SelfTestPacketTransport.shared.attempts.last?.deviceId == model.selectedDeviceId)
+
+        // A copy made while the phone is offline is not claimed as sent and
+        // is not silently queued for later.
+        model.showSampleDevices([
+            LiveDevice(id: "anna", name: "Sample Phone", status: .offline, isPaired: true),
+        ])
+        pasteboard.clearContents()
+        pasteboard.setString("Offline clipboard", forType: .string)
+        SelfTestPacketTransport.shared.reset(outcome: .sent)
+        model.recordClipboardChange()
+        check("automatic sharing does not claim an offline copy was sent",
+              SelfTestPacketTransport.shared.attempts.isEmpty)
+        check("the menu disables clipboard sending while the target is offline",
+              model.menuSnapshot().canSendClipboard == false)
+        model.showSampleDevices([
+            LiveDevice(id: "anna", name: "Sample Phone", status: .connected, isPaired: true),
+        ])
+        model.sharesClipboardAutomatically = false
+
+        // A phone request uses the same deterministic packet path.
         pasteboard.clearContents()
         pasteboard.setString("Paste this", forType: .string)
+        SelfTestPacketTransport.shared.reset(outcome: .sent)
         model.answerClipboardRequest()
-        check("a phone that asks for the clipboard gets it",
+        check("the simulated transport received a requested clipboard value",
               model.lastClipboardSent == "Paste this")
 
         // Put the clipboard back, and take the test entries out of the store.
@@ -592,7 +971,12 @@ enum SelfTest {
         for entry in (try? context.fetch(FetchDescriptor<ClipboardEntry>())) ?? []
         where entry.content == "https://example.org/tickets/4821"
             || entry.content == "See you at seven"
-            || entry.content == "Paste this" {
+            || entry.content == "Automatic clipboard"
+            || entry.content == "Offline clipboard"
+            || entry.content == "Paste this"
+            || entry.content == "From phone A"
+            || entry.content == "From phone B"
+            || entry.content == "Older phone A value after restart" {
             context.delete(entry)
         }
         try? context.save()
@@ -632,6 +1016,9 @@ enum SelfTest {
         if let ringing { model.record(call: ringing) }
         check("a call is in the history", model.callHistory().first?.number == number)
         check("a call that is ringing says so", model.callHistory().first?.kind == "ringing")
+        check("a new call is unread", model.callHistory().first?.isRead == false)
+        model.markCallsRead()
+        check("opening calls marks them read", model.callHistory().first?.isRead == true)
         check("the call event is remembered for this session", model.lastCallEventReceivedAt != nil)
 
         // The phone says the call was answered.
@@ -703,6 +1090,60 @@ enum SelfTest {
 
         // The test leaves the store as it found it.
         for call in model.callHistory() { context.delete(call) }
+        try? context.save()
+    }
+
+    /// Opening one unread page clears only that page's badge.
+    private static func checkUnreadBadges(model: AppModel, context: ModelContext) {
+        let thread = MessageThread(
+            threadId: "badge-thread",
+            address: "+46 70 000 00 01",
+            deviceId: "badge-phone"
+        )
+        thread.unreadCount = 1
+        let message = Message(messageId: "badge-message", body: "Unread message", isOutgoing: false)
+        message.isRead = false
+        message.thread = thread
+        context.insert(message)
+        context.insert(thread)
+
+        let call = CallRecord(
+            number: "+46 70 000 00 02",
+            contactName: "Unread call",
+            kind: "missed",
+            deviceId: "badge-phone"
+        )
+        context.insert(call)
+
+        let notification = PhoneNotification(
+            notificationId: "badge-notification",
+            deviceId: "badge-phone",
+            appName: "Badge Test",
+            title: "Unread notification"
+        )
+        context.insert(notification)
+        try? context.save()
+
+        model.markAllMessagesRead()
+        check("opening Messages clears only the message badge",
+              thread.unreadCount == 0
+                && message.isRead
+                && call.isRead == false
+                && notification.isRead == false)
+
+        model.markCallsRead()
+        check("opening Calls clears only the call badge",
+              call.isRead
+                && notification.isRead == false
+                && thread.unreadCount == 0)
+
+        model.markNotificationsRead()
+        check("opening Notifications clears only the notification badge",
+              notification.isRead && call.isRead && thread.unreadCount == 0)
+
+        context.delete(thread)
+        context.delete(call)
+        context.delete(notification)
         try? context.save()
     }
 
@@ -1096,8 +1537,41 @@ enum SelfTest {
         model.cancelTransfer(running)
         check("a transfer can be cancelled", running.state == "cancelled")
 
+        // A cancelled image transfer is final. A late payload completion
+        // cannot change the row or claim that the image reached the phone.
+        let cancellationModel = AppModel(container: model.container)
+        let cancelledClipboardID = "self-cancelled-clipboard"
+        _ = cancellationModel.registerClipboardImageAttempt(
+            payload: .image(data: Data([1, 2, 3]), filename: "cancelled.png"),
+            deviceId: "anna",
+            transferId: cancelledClipboardID,
+            deliveryKind: .imageClipboard
+        )
+        let cancelledClipboard = Transfer(
+            transferId: cancelledClipboardID,
+            filename: "cancelled.png",
+            direction: "toPhone",
+            deviceId: "anna"
+        )
+        cancelledClipboard.state = "running"
+        context.insert(cancelledClipboard)
+        try? context.save()
+        cancellationModel.cancelTransfer(cancelledClipboard)
+        check("a cancelled clipboard image is reported as failed",
+              cancellationModel.clipboardDeliveryIsFailed)
+        cancellationModel.finishTransfer(
+            transferId: cancelledClipboardID,
+            deviceId: "anna",
+            ok: true,
+            message: ""
+        )
+        check("a late clipboard completion cannot revive a cancelled transfer",
+              cancelledClipboard.state == "cancelled"
+                && cancellationModel.clipboardDeliveryIsFailed)
+
         context.delete(transfer)
         context.delete(running)
+        context.delete(cancelledClipboard)
         try? context.save()
     }
 
@@ -1120,7 +1594,7 @@ enum SelfTest {
         check("a contact from the phone is read", contacts.first?.name == "Alex Sample")
         check("the contact keeps its number", contacts.first?.number == "+1 202 555 0100")
 
-        model.merge(contacts: contacts)
+        model.merge(contacts: contacts, deviceId: "anna")
         let stored = (try? context.fetch(FetchDescriptor<Contact>())) ?? []
         let kept = stored.first { $0.uid == "uid-self" }
         check("the contact is stored", kept != nil)
@@ -1182,14 +1656,17 @@ enum SelfTest {
         // Only the contacts that are new or changed are asked for again.
         model.merge(contacts: [PhoneContact(uid: "uid-phone", name: "Alex Sample",
                                              numbers: ["+1 202 555 0100"],
-                                             timestamp: 1_700_000_000_000)])
+                                             timestamp: 1_700_000_000_000)],
+                    deviceId: "anna")
         let wanted = model.contactsToAsk(uids: ["uid-phone", "uid-new"],
                                          timestamps: ["uid-phone": 1_700_000_000_000,
-                                                      "uid-new": 1_700_000_000_001])
+                                                      "uid-new": 1_700_000_000_001],
+                                         deviceId: "anna")
         check("a contact that has not changed is not asked for again",
               wanted == ["uid-new"])
         let changed = model.contactsToAsk(uids: ["uid-phone"],
-                                           timestamps: ["uid-phone": 1_700_000_000_999])
+                                           timestamps: ["uid-phone": 1_700_000_000_999],
+                                           deviceId: "anna")
         check("a contact that changed is asked for again",
               changed == ["uid-phone"])
 
@@ -1220,11 +1697,12 @@ enum SelfTest {
 
         // A conversation with the number gets the name of the contact, even
         // when the number is written in another way.
-        let thread = MessageThread(threadId: "0700000001", address: "+46700000001")
+        let thread = MessageThread(threadId: "0700000001", address: "+46700000001", deviceId: "anna")
         context.insert(thread)
         try? context.save()
         model.merge(contacts: [PhoneContact(uid: "uid-self", name: "Alex Sample",
-                                             numbers: ["0700000001"])])
+                                             numbers: ["0700000001"])],
+                    deviceId: "anna")
         let named = (try? context.fetch(FetchDescriptor<MessageThread>())) ?? []
         check("a conversation gets the name of the contact",
               named.first { $0.threadId == "0700000001" }?.contactName == "Alex Sample")
@@ -1240,6 +1718,231 @@ enum SelfTest {
         for row in stored where row.uid == "uid-phone" { context.delete(row) }
         try? context.save()
         model.reloadContacts()
+    }
+
+    /// Two phones at once: every target, record, and removal stays apart.
+    private static func checkMultiplePhones(model: AppModel, context: ModelContext) {
+        model.showSampleDevices([
+            LiveDevice(id: "phone-a", name: "Alpha Phone", status: .connected, isPaired: true),
+            LiveDevice(id: "phone-b", name: "Bravo Phone", status: .connected, isPaired: true),
+        ])
+        model.selectDevice("phone-b")
+        check("the chosen phone is selected", model.selectedDeviceId == "phone-b")
+        check("the Phone menu follows the chosen phone",
+              MenuState.shared.pairedDeviceId == "phone-b")
+
+        // The owner label used by menus and views is exact even when two
+        // phones report the same name.
+        model.showSampleDevices([
+            LiveDevice(id: "phone-a", name: "Sample Phone", status: .connected, isPaired: true),
+            LiveDevice(id: "phone-b", name: "Sample Phone", status: .connected, isPaired: true),
+            LiveDevice(id: "phone-c", name: "Unique Phone", status: .connected, isPaired: true),
+        ])
+        let alphaOwner = model.deviceName(for: "phone-a")
+        let bravoOwner = model.deviceName(for: "phone-b")
+        check("the app gives duplicate phone names different owner labels",
+              alphaOwner != bravoOwner)
+        check("the app keeps a duplicate phone owner label stable",
+              model.deviceName(for: "phone-a") == alphaOwner)
+        check("the app does not suffix a unique phone name",
+              model.deviceName(for: "phone-c") == "Unique Phone")
+        model.showSampleDevices([
+            LiveDevice(id: "phone-a", name: "Alpha Phone", status: .connected, isPaired: true),
+            LiveDevice(id: "phone-b", name: "Bravo Phone", status: .connected, isPaired: true),
+        ])
+        model.selectDevice("phone-b")
+
+        // A new clipboard send follows the selected phone.
+        let pasteboard = NSPasteboard.general
+        let savedClipboard = pasteboard.string(forType: .string)
+        pasteboard.clearContents()
+        pasteboard.setString("Bravo clipboard", forType: .string)
+        SelfTestPacketTransport.shared.reset(outcome: .sent)
+        _ = model.sendClipboardNow()
+        check("a clipboard send follows the selected phone",
+              SelfTestPacketTransport.shared.attempts.last?.deviceId == "phone-b")
+
+        // The compose sheet keeps the phone it opened for, even when the
+        // selection changes before Send is pressed.
+        model.beginCompose(recipient: "+1 202 555 0109", deviceId: "phone-b")
+        model.selectDevice("phone-a")
+        _ = model.sendComposedMessage(address: "+1 202 555 0109", text: "Captured target")
+        check("a new message keeps the phone captured by its sheet",
+              SelfTestPacketTransport.shared.attempts.last?.deviceId == "phone-b")
+        let capturedThread = (try? context.fetch(FetchDescriptor<MessageThread>()))?
+            .first { $0.deviceId == "phone-b" && $0.address == "+1 202 555 0109" }
+        check("the captured phone owns the new conversation",
+              capturedThread != nil)
+
+        // The same local thread id on two phones makes two separate rows.
+        func threadPacket(id: Double, body: String) -> NetworkPacket {
+            NetworkPacket(type: .smsMessages, body: [
+                "version": .number(2),
+                "messages": .array([
+                    .object([
+                        "_id": .number(id),
+                        "thread_id": .number(700),
+                        "addresses": .array([.object(["address": .string("+1 202 555 0197")])]),
+                        "body": .string(body),
+                        "date": .number(Date.now.timeIntervalSince1970 * 1000),
+                        "type": .number(1),
+                        "read": .number(1),
+                    ]),
+                ]),
+            ])
+        }
+        model.merge(SmsMessage.parse(threadPacket(id: 701, body: "From Alpha")), deviceId: "phone-a")
+        model.merge(SmsMessage.parse(threadPacket(id: 702, body: "From Bravo")), deviceId: "phone-b")
+        let duplicateRows = (try? context.fetch(FetchDescriptor<MessageThread>()))?
+            .filter { $0.phoneThreadIds.contains("700") } ?? []
+        check("the same thread id on two phones makes two rows",
+              duplicateRows.count == 2)
+        check("each duplicate row keeps its own phone",
+              Set(duplicateRows.map(\.deviceId)) == ["phone-a", "phone-b"])
+
+        // An echo from one phone cannot confirm the other phone's bubble.
+        guard let alphaThread = duplicateRows.first(where: { $0.deviceId == "phone-a" }) else {
+            check("an echo from one phone cannot confirm the other phone's bubble", false)
+            check("an echo from the owning phone confirms its bubble", false)
+            check("the owning echo does not make a duplicate bubble", false)
+            return
+        }
+        _ = model.sendText("Owner echo", to: alphaThread)
+        let alphaBubble = alphaThread.messages.first { $0.body == "Owner echo" }
+        func echoPacket(id: Double) -> NetworkPacket {
+            NetworkPacket(type: .smsMessages, body: [
+                "version": .number(2),
+                "messages": .array([
+                    .object([
+                        "_id": .number(id),
+                        "thread_id": .number(700),
+                        "addresses": .array([.object(["address": .string("+1 202 555 0197")])]),
+                        "body": .string("Owner echo"),
+                        "date": .number(Date.now.timeIntervalSince1970 * 1000),
+                        "type": .number(2),
+                        "read": .number(1),
+                    ]),
+                ]),
+            ])
+        }
+        model.merge(SmsMessage.parse(echoPacket(id: 703)), deviceId: "phone-b")
+        check("an echo from one phone cannot confirm the other phone's bubble",
+              alphaBubble?.deliveryState == SmsDelivery.sending.rawValue)
+        model.merge(SmsMessage.parse(echoPacket(id: 704)), deviceId: "phone-a")
+        check("an echo from the owning phone confirms its bubble",
+              alphaBubble?.deliveryState == SmsDelivery.sent.rawValue)
+        check("the owning echo does not make a duplicate bubble",
+              alphaThread.messages.filter { $0.body == "Owner echo" }.count == 1)
+
+        // A failed clipboard send retries to its original phone, even after
+        // another phone is selected.
+        model.selectDevice("phone-a")
+        pasteboard.clearContents()
+        pasteboard.setString("Retry on Alpha", forType: .string)
+        SelfTestPacketTransport.shared.reset(outcome: .noPhone)
+        _ = model.sendClipboardNow()
+        model.selectDevice("phone-b")
+        SelfTestPacketTransport.shared.reset(outcome: .sent)
+        _ = model.retryClipboard()
+        let clipboardAttempts = SelfTestPacketTransport.shared.attempts
+        check("the failed clipboard attempt was aimed at Alpha",
+              clipboardAttempts.first?.deviceId == "phone-a")
+        check("the clipboard retry stays aimed at Alpha",
+              clipboardAttempts.last?.deviceId == "phone-a")
+        check("the clipboard retry sends the same value",
+              clipboardAttempts.allSatisfy {
+                  ClipboardPackets.text(in: $0.packet) == "Retry on Alpha"
+              })
+
+        // A file can name its target explicitly. With no live peer the row
+        // fails at once instead of waiting for ever.
+        let file = FileManager.default.temporaryDirectory
+            .appending(path: "CKonnekt-multi-phone-file.txt")
+        try? Data("hello".utf8).write(to: file)
+        let fileSent = model.sendFile(at: file, to: "phone-b")
+        let failedTransfer = (try? context.fetch(FetchDescriptor<Transfer>()))?
+            .first { $0.filename == file.lastPathComponent && $0.deviceId == "phone-b" }
+        check("a file send with no live peer fails at once", fileSent == false)
+        check("the failed file row names its phone",
+              failedTransfer?.deviceId == "phone-b")
+        check("the failed file row is not left running",
+              failedTransfer?.state == "failed")
+        try? FileManager.default.removeItem(at: file)
+
+        // Removing one phone leaves the other phone paired and trusted.
+        let certificateFolder = FileManager.default.temporaryDirectory
+            .appending(path: "CKonnekt-self-certificates-\(UUID().uuidString)", directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: certificateFolder) }
+        let certificates = CertificateStore(directory: certificateFolder)
+        let alphaCertificate = Data([1, 2, 3])
+        let bravoCertificate = Data([4, 5, 6])
+        try? certificates.pin(alphaCertificate, for: "phone-a")
+        try? certificates.pin(bravoCertificate, for: "phone-b")
+        let removalModel = AppModel(container: model.container, certificateStore: certificates)
+        removalModel.showSampleDevices([
+            LiveDevice(id: "phone-a", name: "Alpha Phone", status: .connected, isPaired: true),
+            LiveDevice(id: "phone-b", name: "Bravo Phone", status: .connected, isPaired: true),
+        ])
+
+        // A phone that takes back its trust uses the same scoped cleanup as
+        // Remove Phone. Only that phone's running work is finalized.
+        let remoteTransferA = Transfer(
+            transferId: "remote-unpair-a",
+            filename: "alpha.bin",
+            direction: "toPhone",
+            deviceId: "phone-a"
+        )
+        remoteTransferA.state = "running"
+        let remoteTransferB = Transfer(
+            transferId: "remote-unpair-b",
+            filename: "bravo.bin",
+            direction: "toPhone",
+            deviceId: "phone-b"
+        )
+        remoteTransferB.state = "running"
+        context.insert(remoteTransferA)
+        context.insert(remoteTransferB)
+        try? context.save()
+        _ = removalModel.registerClipboardImageAttempt(
+            payload: .image(data: Data([1, 2, 3]), filename: "alpha.png"),
+            deviceId: "phone-a",
+            transferId: "remote-unpair-a",
+            deliveryKind: .imageClipboard
+        )
+        removalModel.revokeLocalTrust(
+            for: "phone-a",
+            reason: "The phone's trust relationship ended."
+        )
+        check("a phone that unpairs the Mac finalizes only its transfer",
+              remoteTransferA.state == "cancelled"
+                && remoteTransferB.state == "running")
+        check("a phone that unpairs the Mac reports its clipboard work failed",
+              removalModel.clipboardDeliveryIsFailed)
+        check("a phone that unpairs the Mac drops that phone's retry",
+              removalModel.clipboardCanRetry == false)
+
+        removalModel.unpair(deviceId: "phone-a")
+        check("removing Alpha leaves Bravo paired",
+              removalModel.pairedDevices.map(\.id) == ["phone-b"])
+        check("removing Alpha removes only Alpha's certificate",
+              certificates.pinnedCertificate(for: "phone-a") == nil
+                && certificates.pinnedCertificate(for: "phone-b") == bravoCertificate)
+
+        // Put the clipboard and the main test selection back.
+        pasteboard.clearContents()
+        if let savedClipboard { pasteboard.setString(savedClipboard, forType: .string) }
+        model.selectDevice("anna")
+
+        // The test leaves the store as it found it.
+        for row in (try? context.fetch(FetchDescriptor<MessageThread>())) ?? []
+        where row.deviceId == "phone-a" || row.deviceId == "phone-b" {
+            context.delete(row)
+        }
+        for row in (try? context.fetch(FetchDescriptor<Transfer>())) ?? []
+        where row.deviceId == "phone-a" || row.deviceId == "phone-b" {
+            context.delete(row)
+        }
+        try? context.save()
     }
 
     /// The alerts, the clipboard, and the transfers the store keeps.
