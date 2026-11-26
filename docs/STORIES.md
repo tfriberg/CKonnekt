@@ -147,6 +147,12 @@ Acceptance:
   state, the Use action, the Ring or Reconnect action, the Remove action
   and the battery. Many devices fit on the page, and the actions keep the
   same place on every card.
+- [snap] A name that is too long for the card is cut off with an ellipsis
+  and is shown in full in its tooltip. It never wraps into a column of
+  single letters.
+- [self] The window has a minimum width of 920 points. That is the width
+  at which a card still holds a name, a state, a last-seen time, two
+  actions and a battery on one row.
 - [snap] The Dashboard page scrolls the whole detail panel, so a long
   device list is reached by scrolling and nothing is cut off at the side.
 - [self] A peer that has not said what it is yet is shown as a device and not
@@ -272,6 +278,9 @@ Acceptance:
   timestamp.
 - [snap] The list shows an empty state reading "Messages will appear here
   when received".
+- [snap] The page has two columns at every window the app allows: the
+  thread list on the left and the conversation on the right. The list keeps
+  260 to 420 points, and the conversation takes the rest.
 - [snap] Unread threads show an unread dot, and the count appears in the
   sidebar.
 - [unit] Threads are ordered by their newest message date, descending.
@@ -559,12 +568,17 @@ Acceptance:
 - [snap] The Clipboard screen shows what is on the Mac clipboard, makes the
   automatic-sharing choice visible, and shows the last twenty entries with a
   Copy and a Send button on each.
+- [self] The same clip is one entry. A screenshot that is copied twice, or a
+  text that is written again and again, does not fill the list with copies
+  of itself: the newest row of it stays and the older ones are taken away.
 Status: done, and checked with the real phone. The Mac clipboard is
 watched twice a second to keep the history and show what is on the clipboard.
 Automatic sharing is off by default; after the user opts in, newly copied text
 goes to the selected phone. The phone's explicit Send clipboard action lands
 on the Mac pasteboard, and the text the phone sent is not sent straight back.
-The list keeps the newest twenty entries.
+The list keeps the newest twenty entries, and it keeps one entry per thing:
+a picture is compared by its bytes, because the name of the file is different
+every time.
 
 ### S-018 Copy an image to the phone
 As the user, I copy an image on the Mac and send it to the phone.
@@ -943,9 +957,10 @@ Acceptance:
 - [snap] Dashboard, Calls, Clipboard, Messages, Notifications, and Settings
   show the new actions, provenance, controls, and diagnostics in light and dark
   mode.
-- [snap] At the smallest window the app allows, 760 by 480, the sidebar keeps
-  its full width and the Messages and Phone Files pages put their two columns
-  one above the other, so no text is cut off and no page runs past the window.
+- [snap] At the smallest window the app allows, 920 by 480, the sidebar keeps
+  its full width, the device card keeps its name, its state and its actions
+  on one row, and the Messages and Phone Files pages keep their two columns
+  side by side, so no text is cut off and no page runs past the window.
 - [self] Dashboard shows the app version and build, the source commit and
   build time, and the live runtime state of the phone, clipboard, messages,
   and notifications.

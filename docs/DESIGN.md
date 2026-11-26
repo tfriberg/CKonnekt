@@ -36,9 +36,7 @@ The Dashboard scrolls the whole detail panel, so a long device list is
 reached by scrolling and nothing runs past the side. The Messages page
 gives its thread list 260 to 420 points, and the conversation takes the
 rest, so a thread list can be read without squeezing the conversation into
-a column of scraps.
-
-## Command map
+a column of scraps.## Command map
 
 | Action | Where it lives | Shortcut |
 | --- | --- | --- |
@@ -108,8 +106,27 @@ Reconnect action instead, because the Mac does not keep trying a device it
 cannot reach. The card says "Use" and "Remove..." rather than naming a
 kind of device.
 
+A name that is too long for the card is cut off with an ellipsis and is
+shown in full in its tooltip. It never wraps into a column of single
+letters. The window has a minimum width of 920 points for the same reason:
+that is the width at which a card still holds a name, a state, a last-seen
+time, two actions and a battery on one row.
+
 One card, not a grid. A grid of tiles would make the phone one of many
 things on the page. It is the one thing.
+
+## The window
+
+The window is 1100 by 720 when it opens, and it is never smaller than 920
+by 480. The sidebar keeps 220 points, so the page has 700 points at the
+smallest window. The Messages page puts its thread list and its
+conversation side by side in those 700 points, because the columns need
+580 of them. The Phone Files page does the same with its places and its
+files, which need 460.
+
+A window that is too narrow for a page is a window that shows the page
+wrong. The minimum width is therefore the width at which every page is
+right, not the smallest width a person can drag the window to.
 
 ## The device list
 
@@ -123,6 +140,18 @@ the same for every unpaired device in one go. A device that was taken out
 stays out, even after a restart, because it is still on the network and
 would otherwise come straight back. The "Removed (N)" menu puts them back,
 one at a time.
+
+## The clipboard history
+
+The Clipboard page keeps the newest twenty things that were copied, on
+either side. One thing is one row: a screenshot that is copied twice, or a
+text that is written again and again, does not fill the list with copies of
+itself. The newest row of a thing stays, and the older ones are taken away.
+
+A picture is compared by its bytes, because the name of the file is only
+there to name it and is different every time. The list is also tidied when
+the app starts, so the copies that were made before the app knew this are
+taken away too.
 
 ## The menu bar
 

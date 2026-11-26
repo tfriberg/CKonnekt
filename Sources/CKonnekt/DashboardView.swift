@@ -395,29 +395,45 @@ struct DeviceCard: View {
                 HStack(spacing: Space.sm) {
                     Text(model.deviceDisplayName(for: device.id))
                         .font(.headline)
+                        // The name is cut off rather than wrapped. A name
+                        // that is too long for the card must not push the
+                        // other things out of it.
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .layoutPriority(1)
+                        .help(model.deviceDisplayName(for: device.id))
                         .gridProbe("name", area: "card")
                     if isSelected {
                         Label("Selected", systemImage: "checkmark.circle.fill")
                             .font(.caption)
                             .foregroundStyle(Palette.accent)
+                            .fixedSize()
                     } else {
                         // The choice of device sits with the name it is
                         // about, so the actions on the right of the card keep
                         // their places on every card.
                         Button("Use") { model.selectDevice(device.id) }
                             .buttonStyle(.link)
+                            .fixedSize()
                             .help("Use this device for new clipboard sends, messages, and file transfers")
                     }
                 }
                 HStack(spacing: Space.sm) {
                     ConnectionStateLabel(status: device.status)
+                        .fixedSize()
                         .gridProbe("state", area: "card")
                     LastSeenLabel(date: device.lastSeen)
                         // The time sits beside the state, so its place in the
                         // row is given by the text next to it.
+                        .lineLimit(1)
+                        .truncationMode(.tail)
                         .gridProbe("last-seen", area: "card", edge: "=meta")
                 }
             }
+            // The name and the state come before the actions when the card
+            // is too narrow, so the card never squeezes them into a column
+            // of single letters.
+            .layoutPriority(1)
             Spacer(minLength: Space.md)
             // The Mac does not keep trying a device it cannot reach, so an
             // offline device is tried again by hand. A device that is there
@@ -425,9 +441,11 @@ struct DeviceCard: View {
             switch kind.action(for: device.status) {
             case .ring:
                 RingButton(device: device)
+                    .frame(width: deviceActionWidth, alignment: .leading)
                     .gridProbe("ring", area: "card", edge: "=action")
             case .reconnect:
                 ReconnectButton(device: device)
+                    .frame(width: deviceActionWidth, alignment: .leading)
                     .gridProbe("reconnect", area: "card", edge: "=action")
             case nil:
                 // The slot keeps its place, so the buttons after it do not
@@ -438,6 +456,7 @@ struct DeviceCard: View {
             Button("Remove…", role: .destructive) {
                 onRemove()
             }
+            .fixedSize()
             .help("Unpair this device and remove only this device")
             BatteryPill(device: device)
                 // The battery says a number or says that it is unknown, and
@@ -460,15 +479,15 @@ struct DeviceCard: View {
 ///
 /// The action is Ring or Reconnect, and the two words are not the same
 /// length. The column keeps its width, so the button sits in the same place
-/// on every card.
-private let deviceActionWidth: CGFloat = 96
+/// on every card. It is as wide as the widest of them.
+private let deviceActionWidth: CGFloat = 108
 
 /// The width of the battery column on a device card.
 ///
 /// The battery says a number or says that it is unknown, and the two are not
 /// the same length. The column keeps its width, so the actions before it
-/// sit in the same place on every card.
-private let deviceBatteryWidth: CGFloat = 116
+/// sit in the same place on every card. It is as wide as the widest of them.
+private let deviceBatteryWidth: CGFloat = 124
 
 /// The action that tries an offline device again.
 private struct ReconnectButton: View {
@@ -480,7 +499,6 @@ private struct ReconnectButton: View {
             model.reconnect(deviceId: device.id)
         } label: {
             Label("Reconnect", systemImage: "arrow.clockwise")
-                .frame(width: deviceActionWidth)
         }
         .help("Try the device again now. The Mac does not keep trying a device it cannot reach.")
     }
@@ -502,7 +520,6 @@ private struct RingButton: View {
             }
         } label: {
             Label(justRang ? "Ringing…" : "Ring", systemImage: "bell")
-                .frame(width: deviceActionWidth)
         }
         .disabled(device.status != .connected || justRang)
         .help("Make the device ring, so you can find it")
@@ -540,6 +557,7 @@ private struct ConnectionStateLabel: View {
             }
             Text(label)
                 .foregroundStyle(.secondary)
+                .lineLimit(1)
         }
     }
 

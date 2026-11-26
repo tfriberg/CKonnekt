@@ -16,7 +16,7 @@ struct MessagesView: View {
     var body: some View {
         @Bindable var model = model
         return GeometryReader { proxy in
-            if proxy.size.width >= 720 {
+            if proxy.size.width >= Self.twoColumnWidth {
                 wideLayout
             } else {
                 // At the smallest window the two columns do not fit side by
@@ -57,6 +57,14 @@ struct MessagesView: View {
             openSelection()
         }
     }
+
+    /// The width at which the two columns fit side by side.
+    ///
+    /// The list keeps 260 points and the conversation 320, so the columns
+    /// need 580 points and a little room for the divider. Every window the
+    /// app allows is wide enough for them, so the conversations are beside
+    /// the list and not under it.
+    private static let twoColumnWidth: CGFloat = 600
 
     /// The two columns side by side.
     ///

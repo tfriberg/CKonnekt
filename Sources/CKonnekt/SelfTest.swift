@@ -1015,6 +1015,16 @@ enum SelfTest {
         check("the page can show what is on the clipboard",
               model.clipboardNow.text == "See you at seven")
 
+        // The same clip is one row. A screenshot that is copied twice, or a
+        // text that is written again and again, does not fill the list with
+        // copies of itself.
+        pasteboard.clearContents()
+        pasteboard.setString("See you at seven", forType: .string)
+        model.recordClipboardChange()
+        let repeatedText = (try? context.fetch(FetchDescriptor<ClipboardEntry>())) ?? []
+        check("the same text copied again is one row in the history",
+              repeatedText.filter { $0.content == "See you at seven" }.count == 1)
+
         // The clipboard goes through the deterministic transport when the
         // user asks for it. This proves the packet path, not phone receipt.
         SelfTestPacketTransport.shared.reset(outcome: .sent)
@@ -1029,6 +1039,24 @@ enum SelfTest {
         check("the clipboard status names its target",
               model.clipboardTargetName == model.deviceDisplayName(for: model.selectedDeviceId ?? "")
                 && model.clipboardDeliveryDescription.contains(model.clipboardTargetName))
+
+        // A picture that is copied twice is one row as well. The picture is
+        // compared by its bytes, because the name of the file is different
+        // every time.
+        let picture = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=") ?? Data()
+        pasteboard.clearContents()
+        pasteboard.setData(picture, forType: .png)
+        model.recordClipboardChange()
+        pasteboard.clearContents()
+        pasteboard.setData(picture, forType: .png)
+        model.recordClipboardChange()
+        let repeatedPicture = (try? context.fetch(FetchDescriptor<ClipboardEntry>())) ?? []
+        check("the same picture copied again is one row in the history",
+              repeatedPicture.filter { $0.kind == "image" && $0.imageData == picture }.count == 1)
+        // The clipboard goes back to the text, for the tests that follow.
+        pasteboard.clearContents()
+        pasteboard.setString("See you at seven", forType: .string)
+        model.recordClipboardChange()
         // The menu bar groups its commands by device, the way KDE Connect
         // does, so the menu carries the device each command acts on.
         let menu = model.menuSnapshot()
@@ -1092,7 +1120,8 @@ enum SelfTest {
             || entry.content == "Paste this"
             || entry.content == "From phone A"
             || entry.content == "From phone B"
-            || entry.content == "Older phone A value after restart" {
+            || entry.content == "Older phone A value after restart"
+            || entry.kind == "image" {
             context.delete(entry)
         }
         try? context.save()

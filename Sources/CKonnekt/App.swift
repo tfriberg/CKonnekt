@@ -29,7 +29,12 @@ struct CKonnektApp: App {
                 .environment(model)
                 .themed()
                 .overlay { if GridOverlay.enabled { GridOverlay() } }
-                .frame(minWidth: 760, minHeight: 480)
+                // The window has a proper minimum width. A device card
+                // holds a name, a state, a last-seen time, two actions and a
+                // battery, and it needs the room for them: at a narrower
+                // window the name was squeezed into a column of single
+                // letters.
+                .frame(minWidth: 920, minHeight: 480)
         }
         .modelContainer(model.container)
         .defaultSize(width: 1100, height: 720)

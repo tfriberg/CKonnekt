@@ -481,6 +481,22 @@ final class ClipboardEntry {
         self.imageData = imageData
         self.deviceId = deviceId
     }
+
+    /// True when this row holds the same thing as another row.
+    ///
+    /// The text is compared as it is. A picture is compared by its bytes,
+    /// because the name of a picture is only there to name it, and it is
+    /// different every time.
+    func hasSameContent(as other: ClipboardEntry) -> Bool {
+        guard kind == other.kind else { return false }
+        switch kind {
+        case "image":
+            guard let imageData, let otherImage = other.imageData else { return false }
+            return imageData == otherImage
+        default:
+            return content == other.content
+        }
+    }
 }
 
 /// A file moving to or from the phone.
@@ -898,6 +914,9 @@ final class AppModel {
         // The store can hold two rows for one number, from before the app
         // knew they were the same. They are put together.
         mergeDuplicateThreads()
+        // The clipboard list can hold the same thing twice, from before the
+        // app knew it. The older copies are taken away.
+        tidyClipboardHistory()
         refreshContactsIfNeeded()
         // A text that was on its way when the app was closed may still have
         // reached Android. It becomes unconfirmed rather than failed when
@@ -1942,15 +1961,38 @@ final class AppModel {
 
     /// Puts an entry at the top of the clipboard list, keeping the newest
     /// twenty.
+    ///
+    /// The same clip is one row. A screenshot that is copied twice, or a
+    /// text that is written again and again, would otherwise fill the list
+    /// with copies of itself. The newest row of a thing stays, and the
+    /// older ones are taken away.
     func keepClipboard(_ entry: ClipboardEntry) {
         let context = container.mainContext
         context.insert(entry)
+        tidyClipboardHistory()
+    }
+
+    /// Takes away the rows of the clipboard list that are not needed.
+    ///
+    /// A thing that is already in the list stays in it once: the newest row
+    /// of it stays, and the older copies are taken away. The list keeps the
+    /// newest twenty.
+    func tidyClipboardHistory() {
+        let context = container.mainContext
         let stored = (try? context.fetch(
             FetchDescriptor<ClipboardEntry>(
                 sortBy: [SortDescriptor(\ClipboardEntry.timestamp, order: .reverse)]
             )
         )) ?? []
-        for old in stored.dropFirst(20) { context.delete(old) }
+        var kept: [ClipboardEntry] = []
+        for old in stored {
+            if kept.contains(where: { $0.hasSameContent(as: old) }) {
+                context.delete(old)
+            } else {
+                kept.append(old)
+            }
+        }
+        for old in kept.dropFirst(20) { context.delete(old) }
         try? context.save()
     }
 

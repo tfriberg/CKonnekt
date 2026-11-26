@@ -10,7 +10,7 @@ struct PhoneFilesView: View {
 
     var body: some View {
         GeometryReader { proxy in
-            if proxy.size.width >= 680 {
+            if proxy.size.width >= Self.twoColumnWidth {
                 wideLayout
             } else {
                 // At the smallest window the two columns do not fit side by
@@ -55,6 +55,13 @@ struct PhoneFilesView: View {
                 .frame(minWidth: 300, maxWidth: .infinity)
         }
     }
+
+    /// The width at which the two columns fit side by side.
+    ///
+    /// The places keep 160 points and the files 300, so the columns need
+    /// 460 points and a little room for the divider. Every window the app
+    /// allows is wide enough for them.
+    private static let twoColumnWidth: CGFloat = 500
 
     /// The folders the phone shares.
     private var places: some View {
