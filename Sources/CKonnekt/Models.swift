@@ -1137,7 +1137,12 @@ final class AppModel {
     func menuSnapshot() -> MenuSnapshot {
         var snapshot = MenuSnapshot()
         snapshot.clipboardHasContent = canSendClipboard
-        snapshot.discoveredDeviceCount = manager.devices.filter { $0.isPaired == false }.count
+        // The count is what the device list would show: the devices the user
+        // took out of the list are not counted, and neither are the ones
+        // that have left the network.
+        snapshot.discoveredDeviceCount = devices.filter {
+            $0.isPaired == false && ignoredDevices[$0.id] == nil
+        }.count
         snapshot.devices = pairedDevices.map { device in
             MenuDevice(
                 id: device.id,
@@ -4426,8 +4431,16 @@ final class AppModel {
         // a removed phone back into the paired list.
         //
         // A device the user took out of the list is not put back either.
-        let current = live.filter {
-            manager.acceptsDeviceSnapshot($0) && ignoredDevices[$0.id] == nil
+        //
+        // A device that is not paired is only on the list while it is on the
+        // network. One that has stopped announcing itself is forgotten, so
+        // the list does not fill up with devices that were here once.
+        let current = live.filter { candidate in
+            guard manager.acceptsDeviceSnapshot(candidate) else { return false }
+            guard ignoredDevices[candidate.id] == nil else { return false }
+            guard candidate.isPaired == false else { return true }
+            guard let seen = candidate.lastSeen else { return false }
+            return Date().timeIntervalSince(seen) < Self.unpairedDeviceLifetime
         }
         var merged: [LiveDevice] = []
         for device in current {
@@ -4445,8 +4458,42 @@ final class AppModel {
                 manager.send(SftpPackets.startBrowsing(), to: device.id)
             }
         }
+        // The unpaired devices that are no longer on the network are taken
+        // out of the known devices.
+        let onTheNetwork = Set(current.map(\.id))
+        for (id, entry) in known
+        where entry.isPaired == false && onTheNetwork.contains(id) == false {
+            known.removeValue(forKey: id)
+        }
         sortKnownDevices()
         persist(merged)
+        forgetGoneUnpairedDevices()
+    }
+
+    /// How long an unpaired device stays in the list after it was last seen.
+    ///
+    /// A device that is not paired is only a device that was on the network.
+    /// When it stops announcing itself, it is gone, and the list says so.
+    /// The window is long enough for a peer that is quiet for a while: a
+    /// device announces itself again every couple of minutes.
+    private static let unpairedDeviceLifetime: TimeInterval = 300
+
+    /// Takes the unpaired devices that are gone out of the store.
+    ///
+    /// A device that is not paired was only ever a device that was on the
+    /// network. When it is gone, its row goes too, so the store does not
+    /// keep a list of devices that were here once.
+    private func forgetGoneUnpairedDevices() {
+        let context = container.mainContext
+        let stored = (try? context.fetch(FetchDescriptor<Device>())) ?? []
+        let onTheNetwork = Set(devices.map(\.id))
+        for record in stored {
+            guard onTheNetwork.contains(record.deviceId) == false else { continue }
+            // A paired device is never forgotten. It is the user's.
+            guard certificateStore.pinnedCertificate(for: record.deviceId) == nil else { continue }
+            context.delete(record)
+        }
+        try? context.save()
     }
 
     /// Keeps the last battery the phone told us about.
@@ -4550,6 +4597,17 @@ final class AppModel {
         for device in devices where device.isPaired == false {
             ignoreDevice(device.id)
         }
+    }
+
+    /// Forgets every device that was taken out of the list.
+    ///
+    /// The list of removed devices is kept, so a device can be shown again.
+    /// A device that is gone for good does not need to be kept, and the
+    /// list of them is only noise.
+    func forgetAllRemovedDevices() {
+        guard ignoredDevices.isEmpty == false else { return }
+        ignoredDevices = [:]
+        saveIgnoredDevices()
     }
 
     /// Removes one device from the store.

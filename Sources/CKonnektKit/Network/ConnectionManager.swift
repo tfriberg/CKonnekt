@@ -1466,6 +1466,10 @@ public final class ConnectionManager: @unchecked Sendable {
 
     /// A phone was found on the network.
     func deviceFound(_ found: DiscoveredDevice) {
+        // The test suite advertises a peer on the real network, the way a
+        // phone does, because the discovery path is what the test is about.
+        // That peer is not a device, and the app does not list it.
+        guard found.name != LanProtocol.testPeerName else { return }
         let needsConnect = lock.withLock { () -> Bool in
             if let peer = peers[found.id] {
                 // We already know it. The address may have changed.

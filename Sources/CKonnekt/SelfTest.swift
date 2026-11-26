@@ -32,6 +32,7 @@ enum SelfTest {
             checkBuildInfo()
             checkDeviceList(model: model)
             checkRemovedDevices(model: model, context: context)
+            checkDevicesThatLeft(model: model, context: context)
             checkStoredDevice(context: context)
             checkPairingSheet(model: model)
             checkStoredConversations(context: context)
@@ -255,6 +256,55 @@ enum SelfTest {
               model.listedDevices.contains { $0.id == "kept-phone" })
         model.restoreDevice("test-phone")
         model.restoreDevice("other-phone")
+
+        // The removed devices can be forgotten in one go.
+        model.removeUnpairedDevices()
+        check("every unpaired device can be taken out at once",
+              model.listedDevices.allSatisfy { $0.isPaired })
+        model.forgetAllRemovedDevices()
+        check("the removed devices can be forgotten in one go",
+              model.ignoredDevices.isEmpty)
+    }
+
+    /// The devices that are on the network now.
+    ///
+    /// A device that is not paired is only a device that was on the network.
+    /// One that has stopped announcing itself is forgotten, so the list does
+    /// not fill up with devices that were here once.
+    private static func checkDevicesThatLeft(model: AppModel, context: ModelContext) {
+        model.showSampleDevices([
+            LiveDevice(id: "kept-phone", name: "Kept Phone", status: .connected, isPaired: true),
+            LiveDevice(id: "here-phone", name: "Here Phone", status: .discovered,
+                       isPaired: false, lastSeen: Date()),
+            LiveDevice(id: "gone-phone", name: "Gone Phone", status: .offline,
+                       isPaired: false, lastSeen: Date(timeIntervalSinceNow: -600)),
+        ])
+        model.updateDevices([
+            LiveDevice(id: "kept-phone", name: "Kept Phone", status: .connected, isPaired: true),
+            LiveDevice(id: "here-phone", name: "Here Phone", status: .discovered,
+                       isPaired: false, lastSeen: Date()),
+            LiveDevice(id: "gone-phone", name: "Gone Phone", status: .offline,
+                       isPaired: false, lastSeen: Date(timeIntervalSinceNow: -600)),
+        ])
+        check("a device that left the network is not in the list",
+              model.listedDevices.allSatisfy { $0.id != "gone-phone" })
+        check("a device that is still there is in the list",
+              model.listedDevices.contains { $0.id == "here-phone" })
+        check("a paired device stays in the list when it is quiet",
+              model.listedDevices.contains { $0.id == "kept-phone" })
+
+        // The store keeps no row for a device that has left the network.
+        let stored = (try? context.fetch(FetchDescriptor<Device>())) ?? []
+        check("the store keeps no row for a device that left the network",
+              stored.allSatisfy { $0.deviceId != "gone-phone" })
+
+        // The menu bar counts the devices the list would show. A device the
+        // user took out is not counted.
+        let before = model.menuSnapshot().discoveredDeviceCount
+        model.ignoreDevice("here-phone")
+        check("the menu does not count a device that was taken out",
+              model.menuSnapshot().discoveredDeviceCount == before - 1)
+        model.restoreDevice("here-phone")
     }
 
     /// The phone the store keeps.

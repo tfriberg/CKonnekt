@@ -106,6 +106,9 @@ private struct DeviceListView: View {
                 ForEach(model.ignoredDevices.sorted { $0.value < $1.value }, id: \.key) { device in
                     Button("Show \(Self.name(of: device)) Again") { model.restoreDevice(device.key) }
                 }
+                Divider()
+                Button("Forget All Removed Devices") { model.forgetAllRemovedDevices() }
+                    .help("Take the removed devices off the list. They come back if they are on the network again.")
             } label: {
                 Label("Removed (\(model.ignoredDevices.count))", systemImage: "eye.slash")
             }

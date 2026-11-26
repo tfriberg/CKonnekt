@@ -139,7 +139,18 @@ out of the list with the button on it, and "Remove Unpaired Devices" does
 the same for every unpaired device in one go. A device that was taken out
 stays out, even after a restart, because it is still on the network and
 would otherwise come straight back. The "Removed (N)" menu puts them back,
-one at a time.
+one at a time, and it can forget them for good, which is what a device that
+is never coming back needs.
+
+A device that is not paired is only a device that was on the network. When
+it stops announcing itself, it is gone, and the list says so: after five
+minutes without a sighting the device is taken off the list and its row is
+taken out of the store. The menu bar counts what the list shows, so a
+device that was taken out is not counted either.
+
+The test suite advertises a peer on the real network, the way a phone
+does, because the discovery path is what the test is about. That peer
+announces itself with a reserved name, and the app does not list it.
 
 ## The clipboard history
 

@@ -57,6 +57,15 @@ Acceptance:
   opening, with the phone on the same WiFi.
 - [unit] A TXT record missing `protocol` is treated as protocol version 0 and
   does not crash the parser.
+- [self] A device that is not paired is forgotten when it has not announced
+  itself for five minutes. It was only a device that was on the network, and
+  the list does not keep the ones that were here once.
+- [self] The peer the test suite advertises is not a device and is never
+  listed. The test needs the real network, because the real network is what
+  the discovery path is.
+- [self] The count in the menu bar is the count of the devices the list
+  would show: the devices the user took out are not counted, and neither
+  are the ones that have left the network.
 UX:
 - Flow: Open CKonnekt -> Dashboard -> Pair Another Device... -> a list of
   discovered devices -> click a device -> pairing sheet
@@ -98,6 +107,8 @@ Acceptance:
   store.
 - [self] A paired device cannot be taken out of the list. It is unpaired
   first, so the trust between the two is ended on purpose.
+- [self] The removed devices can be forgotten in one go, for the ones that
+  are gone for good.
 UX:
 - Flow: Dashboard -> Pair Another Device... -> click a device -> pairing
   sheet shows "Waiting for approval on <name>" -> the device is accepted ->
@@ -108,7 +119,7 @@ UX:
   error "Unable to pair with this device." with a "Try Again" button
 - Words: "Waiting for approval on <name>", "Pairing was rejected on
   <name>", "Try Again", "Cancel", "Remove Unpaired Devices", "Removed (N)",
-  "Show <name> Again"
+  "Show <name> Again", "Forget All Removed Devices"
 - Access: Escape cancels the sheet, Cancel cancels it, VoiceOver reads
   "Waiting for approval on <name>". The row button reads "Take <name> out
   of the list".
@@ -126,6 +137,8 @@ taken out of it with the button on its row. "Remove Unpaired Devices" does
 the same for every unpaired device in one go, and the "Removed (N)" menu
 puts them back. A device the user removed stays removed after a restart,
 because it is still on the network and would otherwise come straight back.
+The removed devices can also be forgotten for good, which is what a device
+that is never coming back needs.
 
 ### S-003 See the phone on the dashboard
 As the user, I open the dashboard and see whether my phone is connected.

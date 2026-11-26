@@ -8,6 +8,15 @@ public enum LanProtocol {
     /// The mDNS domain.
     public static let domain = "local."
 
+    /// The name the test suite's peer announces itself with.
+    ///
+    /// The test advertises a peer on the real network, the way a phone
+    /// does, because the discovery path is what the test is about. A peer
+    /// with this name is not a device: it is the test suite talking, and the
+    /// app does not list it. Without the name the test would leave a ghost
+    /// device in every list on the network, and one ghost for every run.
+    public static let testPeerName = "CKonnekt Test Peer"
+
     /// The UDP port the phone broadcasts its identity packet on.
     public static let udpDiscoveryPort: UInt16 = 1716
 

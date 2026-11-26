@@ -64,12 +64,14 @@ struct DiscoveryTests {
         let deviceId = DeviceId.generate()
         let port: UInt16 = 1716
 
-        // The advertiser runs beside the test, the way a phone does.
+        // The advertiser runs beside the test, the way a phone does. It
+        // announces itself with the test's name, so the app on this machine
+        // does not list it as a device that was found on the network.
         let advertiser = Process()
         advertiser.executableURL = URL(fileURLWithPath: "/usr/bin/dns-sd")
         advertiser.arguments = [
             "-R", deviceId, "_kdeconnect._udp", "local.", String(port),
-            "id=\(deviceId)", "name=Test Phone", "type=phone",
+            "id=\(deviceId)", "name=\(LanProtocol.testPeerName)", "type=phone",
             "protocol=\(NetworkPacket.protocolVersion)",
         ]
         advertiser.standardOutput = FileHandle.nullDevice
@@ -88,7 +90,7 @@ struct DiscoveryTests {
 
         let device = try #require(log.device(id: deviceId))
         #expect(device.id == deviceId)
-        #expect(device.name == "Test Phone")
+        #expect(device.name == LanProtocol.testPeerName)
         #expect(device.type == "phone")
         #expect(device.protocolVersion == NetworkPacket.protocolVersion)
         #expect(device.port == port)
