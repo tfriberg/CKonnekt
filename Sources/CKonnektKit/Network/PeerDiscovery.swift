@@ -28,6 +28,19 @@ public final class PeerDiscovery: @unchecked Sendable {
     private let lock = NSLock()
     private var browse: OpaquePointer?
     private var known: [String: DiscoveredDevice] = [:]
+    /// Which browse is the current one.
+    ///
+    /// The callbacks of a browse that was stopped belong to a search that
+    /// is over, and they are dropped. A browse that is started again gets a
+    /// new number, so the answers of the old one cannot be mistaken for
+    /// the answers of the new one.
+    private var generation: UInt64 = 0
+    /// What the browse answers with.
+    ///
+    /// The browse is a C callback, and a C callback carries nothing with
+    /// it. The context is the way the number of the browse is carried back
+    /// to the answers that come from it.
+    private var context: BrowseContext?
 
     public init(
         ownDeviceId: String,
@@ -42,16 +55,22 @@ public final class PeerDiscovery: @unchecked Sendable {
     /// Starts looking for phones.
     public func start() {
         DebugLog.write("[CKonnekt] browse starts for \(LanProtocol.serviceType)")
-        let context = Unmanaged.passUnretained(self).toOpaque()
+        let generation = lock.withLock { () -> UInt64 in
+            self.generation += 1
+            return self.generation
+        }
+        let browseContext = BrowseContext(discovery: self, generation: generation)
+        let contextPointer = Unmanaged.passUnretained(browseContext).toOpaque()
         let browse = CKonnektDNSBrowseServices(
             LanProtocol.serviceType,
             LanProtocol.domain,
-            context,
+            contextPointer,
             { context, event, name, host, port, txt, txtLength in
                 guard let context else { return }
-                let discovery = Unmanaged<PeerDiscovery>.fromOpaque(context)
-                    .takeUnretainedValue()
-                discovery.serviceFound(
+                let answer = Unmanaged<BrowseContext>.fromOpaque(context).takeUnretainedValue()
+                // A browse that was stopped has nothing to say.
+                guard answer.discovery.isCurrent(answer.generation) else { return }
+                answer.discovery.serviceFound(
                     event: event,
                     name: name.map { String(cString: $0) },
                     host: host.map { String(cString: $0) },
@@ -69,14 +88,21 @@ public final class PeerDiscovery: @unchecked Sendable {
             onEvent(.failure(.transport("The search for phones could not be started.")))
             return
         }
-        lock.withLock { self.browse = browse }
+        lock.withLock {
+            self.browse = browse
+            self.context = browseContext
+        }
     }
 
     /// Stops looking for phones.
     public func stop() {
         let browse = lock.withLock { () -> OpaquePointer? in
+            // The browse that is stopped is over, and its late answers are
+            // no longer wanted.
+            generation += 1
             let browse = self.browse
             self.browse = nil
+            self.context = nil
             self.known = [:]
             return browse
         }
@@ -84,6 +110,21 @@ public final class PeerDiscovery: @unchecked Sendable {
         CKonnektDNSBrowseStop(browse)
     }
 
+    /// Looks for the phones on the network again.
+    ///
+    /// The browse is started afresh, so the search asks the network a new
+    /// question instead of waiting for the next announcement. A phone that
+    /// was asleep when the app started is found this way.
+    public func restart() {
+        DebugLog.write("[CKonnekt] browse starts again for \(LanProtocol.serviceType)")
+        stop()
+        start()
+    }
+
+    /// Whether the browse that answers with this number is the current one.
+    private func isCurrent(_ generation: UInt64) -> Bool {
+        lock.withLock { self.generation == generation }
+    }
     // MARK: - What the browse found
 
     /// Handles one service from the browse.
@@ -177,5 +218,23 @@ public final class PeerDiscovery: @unchecked Sendable {
             entries[key] = value
         }
         return entries
+    }
+}
+
+/// What a browse answers with.
+///
+/// The browse is a C callback, and a C callback carries nothing with it.
+/// The context is the way the number of the browse is carried back to the
+/// answers that come from it, so the answers of a browse that was stopped
+/// can be told apart from the answers of the browse that is running.
+private final class BrowseContext {
+    /// The discovery the browse belongs to.
+    let discovery: PeerDiscovery
+    /// The number of the browse.
+    let generation: UInt64
+
+    init(discovery: PeerDiscovery, generation: UInt64) {
+        self.discovery = discovery
+        self.generation = generation
     }
 }

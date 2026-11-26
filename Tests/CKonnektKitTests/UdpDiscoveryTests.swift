@@ -55,6 +55,23 @@ struct UdpDiscoveryTests {
         }
     }
 
+    /// Waits for a number of devices, but not forever.
+    private func waitForDevices(_ log: UdpLog, _ count: Int) async throws {
+        try await withThrowingTaskGroup(of: Void.self) { group in
+            group.addTask {
+                while log.found.count < count {
+                    try await Task.sleep(for: .milliseconds(100))
+                }
+            }
+            group.addTask {
+                try await Task.sleep(for: .seconds(10))
+                throw LinkError.timedOut
+            }
+            try await group.next()
+            group.cancelAll()
+        }
+    }
+
     /// A phone broadcasts its identity, and the Mac finds it.
     ///
     /// Both ends live on this machine, so the broadcast goes to the loopback
@@ -112,10 +129,67 @@ struct UdpDiscoveryTests {
         #expect(device.host == "127.0.0.1")
     }
 
+    /// The identity packet can be sent again.
+    ///
+    /// The scan in the pairing sheet sends it again, so a phone that did
+    /// not answer the first time is asked again.
+    @Test("The identity packet can be sent again")
+    func broadcastsAgainOnRequest() async throws {
+        let group = MultiThreadedEventLoopGroup(numberOfThreads: 2)
+        defer { Task { try? await group.shutdownGracefully() } }
+
+        let macId = DeviceId.generate()
+        let phoneId = DeviceId.generate()
+        let macIdentity = DeviceIdentity(id: macId, name: "Mac")
+        let phoneIdentity = DeviceIdentity(id: phoneId, name: "Test Phone")
+
+        // The phone listens and hears what the Mac sends.
+        let phoneLog = UdpLog()
+        let phone = UdpDiscovery(
+            ownDeviceId: phoneId,
+            configuration: .init(
+                listenPort: 0,
+                broadcastAddress: "127.0.0.1",
+                broadcastPort: nil,
+                broadcastInterval: 3600,
+                acceptsLoopback: true
+            ),
+            eventLoopGroup: group
+        ) { event in
+            if case .found(let device) = event { phoneLog.record(device) }
+        }
+        let phonePort = try await phone.start(identity: phoneIdentity, tcpPort: 1717)
+        defer { phone.stop() }
+
+        // The Mac sends its identity to the port the phone listens on.
+        let mac = UdpDiscovery(
+            ownDeviceId: macId,
+            configuration: .init(
+                listenPort: 0,
+                broadcastAddress: "127.0.0.1",
+                broadcastPort: phonePort,
+                broadcastInterval: 3600,
+                acceptsLoopback: true
+            ),
+            eventLoopGroup: group
+        ) { _ in }
+        try await mac.start(identity: macIdentity, tcpPort: 1716)
+        defer { mac.stop() }
+
+        try await waitForDevice(phoneLog)
+        #expect(phoneLog.found.first?.id == macId)
+
+        // The duplicate window has to pass, or the phone takes the second
+        // packet for a repeat of the first.
+        try await Task.sleep(for: .seconds(2))
+        mac.broadcastNow()
+        try await waitForDevices(phoneLog, 2)
+        #expect(phoneLog.found.count >= 2)
+    }
+
     /// The Mac hears its own broadcast and ignores it.
     @Test("Our own broadcast is ignored")
-    func ignoresItsOwnBroadcast() async throws {
-        let group = MultiThreadedEventLoopGroup(numberOfThreads: 1)
+    func ignoresItsOwnBroadcast() async throws {        let group = MultiThreadedEventLoopGroup(numberOfThreads: 1)
         defer { Task { try? await group.shutdownGracefully() } }
 
         let macId = DeviceId.generate()

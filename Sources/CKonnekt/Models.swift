@@ -674,7 +674,23 @@ final class AppModel {
     /// app forgets it instead: it is not listed, and it is not written to
     /// the store. The name is kept, so old rows can still say which device
     /// they came from.
+    ///
+    /// A removed device is kept only while it is still on the network. One
+    /// that has gone is forgotten for good, so this list does not fill up
+    /// with devices that were here once.
     private(set) var ignoredDevices: [String: String] = [:]
+    /// When each removed device was taken out of the list.
+    ///
+    /// The time tells the app how old a removal is. A removal that is old
+    /// and whose device has not been seen since is a device that is gone.
+    private var ignoredDeviceTimes: [String: Date] = [:]
+    /// When the removed devices were last seen on the network.
+    ///
+    /// A sighting is the proof that a removed device is still there. It is
+    /// about this run and is not kept on disk.
+    private var removedSightings: [String: Date] = [:]
+    /// True while the network is being searched for devices.
+    private(set) var isScanning = false
     /// True while the Find Phone sheet is open.
     var isFindPhonePresented = false
     /// True while the sheet for a new text is open. Snapshot mode uses it.
@@ -853,6 +869,9 @@ final class AppModel {
         self.ignoredDevices = Store.isOverridden
             ? [:]
             : Self.loadIgnoredDevices()
+        self.ignoredDeviceTimes = Store.isOverridden
+            ? [:]
+            : Self.loadIgnoredDeviceTimes()
         self.notificationSuppression = Store.isOverridden
             ? nil
             : Self.loadNotificationSuppression()
@@ -996,6 +1015,8 @@ final class AppModel {
     private static let selectedDeviceKey = "devices.selectedDeviceId"
     /// The devices the user asked not to see in the device list.
     private static let ignoredDevicesKey = "devices.ignored"
+    /// When the devices the user asked not to see were taken out.
+    private static let ignoredDeviceTimesKey = "devices.ignoredAt"
     /// The saved quiet period for phone notifications.
     private static let notificationSuppressionKey = "notifications.suppression"
 
@@ -1317,6 +1338,33 @@ final class AppModel {
     func showFindPhone() {
         pairing = nil
         isFindPhonePresented = true
+        // The devices that were taken out and have left the network are
+        // forgotten, so the panel shows the truth and not a list of ghosts.
+        pruneRemovedDevices()
+        // The sheet is opened to find a device, so the network is asked
+        // right away.
+        scanForDevices()
+    }
+
+    /// Looks for the devices on the network again.
+    ///
+    /// The browse is started afresh and the identity packet goes out at
+    /// once, so the search asks the network a new question instead of
+    /// waiting for the next announcement. The scan is over after a few
+    /// seconds, and the devices that answered are in the list.
+    func scanForDevices() {
+        // The snapshot shows the panel at rest.
+        guard Snapshot.isRunning == false else { return }
+        isScanning = true
+        manager.scan()
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(4))
+            guard let self else { return }
+            self.isScanning = false
+            // The search has had its time. A device that was taken out and
+            // did not answer is gone.
+            self.pruneRemovedDevices()
+        }
     }
 
     /// Closes the sheet. A pairing that is still open is given up.
@@ -4435,12 +4483,17 @@ final class AppModel {
         // A device that is not paired is only on the list while it is on the
         // network. One that has stopped announcing itself is forgotten, so
         // the list does not fill up with devices that were here once.
+        for device in live {
+            // A device the user took out is still watched, so the app knows
+            // when it leaves the network and can forget it for good.
+            noteRemovedSighting(of: device)
+        }
         let current = live.filter { candidate in
             guard manager.acceptsDeviceSnapshot(candidate) else { return false }
             guard ignoredDevices[candidate.id] == nil else { return false }
             guard candidate.isPaired == false else { return true }
             guard let seen = candidate.lastSeen else { return false }
-            return Date().timeIntervalSince(seen) < Self.unpairedDeviceLifetime
+            return Date().timeIntervalSince(seen) < Self.deviceLifetime
         }
         var merged: [LiveDevice] = []
         for device in current {
@@ -4468,15 +4521,21 @@ final class AppModel {
         sortKnownDevices()
         persist(merged)
         forgetGoneUnpairedDevices()
+        // A removed device that has left the network is forgotten, so the
+        // list of removed devices stays short.
+        pruneRemovedDevices()
     }
 
-    /// How long an unpaired device stays in the list after it was last seen.
+    /// How long a device stays in the list after it was last seen.
     ///
     /// A device that is not paired is only a device that was on the network.
     /// When it stops announcing itself, it is gone, and the list says so.
     /// The window is long enough for a peer that is quiet for a while: a
     /// device announces itself again every couple of minutes.
-    private static let unpairedDeviceLifetime: TimeInterval = 300
+    ///
+    /// The same window decides how long a removed device is remembered. It
+    /// is kept only while it is still on the network.
+    private static let deviceLifetime: TimeInterval = 300
 
     /// Takes the unpaired devices that are gone out of the store.
     ///
@@ -4548,6 +4607,18 @@ final class AppModel {
         }
     }
 
+    /// Reads when the devices the user asked not to see were taken out.
+    ///
+    /// A removal without a time is a removal from before the app kept
+    /// times. It is old, and a device that is not on the network is gone.
+    private static func loadIgnoredDeviceTimes() -> [String: Date] {
+        let stored = UserDefaults.standard.dictionary(forKey: ignoredDeviceTimesKey) ?? [:]
+        return stored.reduce(into: [String: Date]()) { result, entry in
+            guard let date = entry.value as? Date else { return }
+            result[entry.key] = date
+        }
+    }
+
     /// Keeps the devices the user asked not to see.
     ///
     /// The list survives a restart, so a device that is still on the network
@@ -4555,6 +4626,7 @@ final class AppModel {
     private func saveIgnoredDevices() {
         guard Store.isOverridden == false else { return }
         UserDefaults.standard.set(ignoredDevices, forKey: Self.ignoredDevicesKey)
+        UserDefaults.standard.set(ignoredDeviceTimes, forKey: Self.ignoredDeviceTimesKey)
     }
 
     /// Takes a device out of the device list.
@@ -4570,6 +4642,8 @@ final class AppModel {
         guard known[deviceId]?.isPaired != true else { return }
         let name = known[deviceId]?.name ?? ignoredDevices[deviceId] ?? ""
         ignoredDevices[deviceId] = name
+        ignoredDeviceTimes[deviceId] = Date()
+        removedSightings.removeValue(forKey: deviceId)
         known.removeValue(forKey: deviceId)
         forgetStoredDevice(deviceId)
         saveIgnoredDevices()
@@ -4582,6 +4656,8 @@ final class AppModel {
     /// address it was last seen at is enough to reach it now.
     func restoreDevice(_ deviceId: String) {
         guard ignoredDevices.removeValue(forKey: deviceId) != nil else { return }
+        ignoredDeviceTimes.removeValue(forKey: deviceId)
+        removedSightings.removeValue(forKey: deviceId)
         saveIgnoredDevices()
         if let live = manager.device(id: deviceId) {
             known[deviceId] = live
@@ -4607,7 +4683,61 @@ final class AppModel {
     func forgetAllRemovedDevices() {
         guard ignoredDevices.isEmpty == false else { return }
         ignoredDevices = [:]
+        ignoredDeviceTimes = [:]
+        removedSightings = [:]
         saveIgnoredDevices()
+    }
+
+    /// Forgets the removed devices that have left the network.
+    ///
+    /// A removed device is kept only while it is still on the network, so
+    /// it does not come straight back. One that has gone is forgotten for
+    /// good. The list of removed devices stays short this way, and a device
+    /// that was here once does not haunt the panel.
+    func pruneRemovedDevices() {
+        guard ignoredDevices.isEmpty == false else { return }
+        let now = Date()
+        var kept: [String: String] = [:]
+        var keptTimes: [String: Date] = [:]
+        for (id, name) in ignoredDevices {
+            let sighting = removedSightings[id]
+            let removedAt = ignoredDeviceTimes[id]
+            let isStillHere: Bool
+            if let sighting, now.timeIntervalSince(sighting) < Self.deviceLifetime {
+                // It was on the network a moment ago.
+                isStillHere = true
+            } else if sighting != nil {
+                // It was on the network and is not any more.
+                isStillHere = false
+            } else if let removedAt, now.timeIntervalSince(removedAt) < Self.deviceLifetime {
+                // It was removed a moment ago and has not had the chance to
+                // be seen since. Give it a little time.
+                isStillHere = true
+            } else {
+                // It has not been seen in this run, and the removal is old.
+                // It is gone.
+                isStillHere = false
+            }
+            guard isStillHere else { continue }
+            kept[id] = name
+            if let removedAt { keptTimes[id] = removedAt }
+        }
+        guard kept != ignoredDevices else { return }
+        ignoredDevices = kept
+        ignoredDeviceTimes = keptTimes
+        for id in removedSightings.keys where kept[id] == nil {
+            removedSightings.removeValue(forKey: id)
+        }
+        saveIgnoredDevices()
+    }
+
+    /// Notes that a removed device was seen on the network.
+    ///
+    /// The removal is kept as long as the device is still there. A device
+    /// that has gone is forgotten.
+    private func noteRemovedSighting(of device: LiveDevice) {
+        guard ignoredDevices[device.id] != nil else { return }
+        removedSightings[device.id] = device.lastSeen ?? Date()
     }
 
     /// Removes one device from the store.

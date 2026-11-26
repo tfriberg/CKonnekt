@@ -433,6 +433,20 @@ public final class ConnectionManager: @unchecked Sendable {
         }
     }
 
+    /// Looks for the devices on the network again.
+    ///
+    /// The browse is started afresh and the identity packet goes out at
+    /// once, so the search asks the network a new question instead of
+    /// waiting for the next announcement. This is what the scan in the
+    /// pairing sheet does.
+    public func scan() {
+        let (discovery, udp) = lock.withLock { () -> (PeerDiscovery?, UdpDiscovery?) in
+            (self.discovery, self.udpDiscovery)
+        }
+        discovery?.restart()
+        udp?.broadcastNow()
+    }
+
     /// Stops everything.
     public func stop() {
         let (provider, advertiser, discovery, udp, peers) = lock.withLock {
@@ -1485,6 +1499,10 @@ public final class ConnectionManager: @unchecked Sendable {
                 peer.device.name = found.name.isEmpty ? peer.device.name : found.name
                 peer.device.type = found.type == "unknown" ? peer.device.type : found.type
                 peer.device.protocolVersion = found.protocolVersion
+                // The device was just seen, so it is on the network. The
+                // time matters: a device that stops announcing itself is
+                // gone, and a device that keeps announcing itself is not.
+                peer.device.lastSeen = Date()
                 // A phone whose address changed needs a new link, unless
                 // there is one in use or one on its way.
                 let addressChanged = oldHost != peer.device.host || oldPort != peer.device.port

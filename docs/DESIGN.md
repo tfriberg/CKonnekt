@@ -134,6 +134,16 @@ The pairing sheet lists the devices the search found. The list is 240
 points tall, so five devices are read at a glance and a longer list
 scrolls inside it.
 
+The sheet searches the network when it opens, and "Scan for Devices"
+searches it again on demand. A scan starts the browse afresh and sends the
+identity packet again, so the search asks the network a new question
+instead of waiting for the next announcement. A phone that was asleep when
+the app started is found this way.
+
+The devices that are not paired come first, under their own heading, because
+they are the ones a phone would be paired with. The paired ones are listed
+under theirs, so the list says what it is.
+
 A network holds devices that are not the user's own. A row can be taken
 out of the list with the button on it, and "Remove Unpaired Devices" does
 the same for every unpaired device in one go. A device that was taken out
@@ -141,6 +151,11 @@ stays out, even after a restart, because it is still on the network and
 would otherwise come straight back. The "Removed (N)" menu puts them back,
 one at a time, and it can forget them for good, which is what a device that
 is never coming back needs.
+
+A removal is remembered only while the device is still on the network. One
+that has left is forgotten, and the "Removed (N)" menu says so. This is
+what keeps the list short: the devices that were here once do not pile up
+in it, and a device that is gone for good needs no tombstone.
 
 A device that is not paired is only a device that was on the network. When
 it stops announcing itself, it is gone, and the list says so: after five

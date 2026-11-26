@@ -33,6 +33,7 @@ enum SelfTest {
             checkDeviceList(model: model)
             checkRemovedDevices(model: model, context: context)
             checkDevicesThatLeft(model: model, context: context)
+            checkRemovedDevicesThatLeft(model: model)
             checkStoredDevice(context: context)
             checkPairingSheet(model: model)
             checkStoredConversations(context: context)
@@ -208,8 +209,7 @@ enum SelfTest {
     /// A network can hold a lot of devices that are not the user's own. The
     /// app forgets the ones the user does not want to see, and it keeps them
     /// so they can be shown again.
-    private static func checkRemovedDevices(model: AppModel, context: ModelContext) {
-        model.showSampleDevices([
+    private static func checkRemovedDevices(model: AppModel, context: ModelContext) {        model.showSampleDevices([
             LiveDevice(id: "kept-phone", name: "Kept Phone", status: .connected, isPaired: true),
             LiveDevice(id: "test-phone", name: "Test Phone", status: .offline, isPaired: false),
         ])
@@ -307,9 +307,48 @@ enum SelfTest {
         model.restoreDevice("here-phone")
     }
 
+    /// The removed devices that have left the network.
+    ///
+    /// A removed device is kept only while it is still on the network, so it
+    /// does not come straight back. One that has gone is forgotten for good,
+    /// and the list of removed devices stays short.
+    private static func checkRemovedDevicesThatLeft(model: AppModel) {
+        model.showSampleDevices([
+            LiveDevice(id: "here-phone", name: "Here Phone", status: .discovered,
+                       isPaired: false, lastSeen: Date()),
+            LiveDevice(id: "gone-phone", name: "Gone Phone", status: .offline,
+                       isPaired: false, lastSeen: Date(timeIntervalSinceNow: -600)),
+        ])
+        model.ignoreDevice("here-phone")
+        model.ignoreDevice("gone-phone")
+        check("both removed devices are kept at first",
+              model.ignoredDevices.count == 2)
+
+        // The device that is still on the network is seen again.
+        model.updateDevices([
+            LiveDevice(id: "here-phone", name: "Here Phone", status: .discovered,
+                       isPaired: false, lastSeen: Date()),
+            LiveDevice(id: "gone-phone", name: "Gone Phone", status: .offline,
+                       isPaired: false, lastSeen: Date(timeIntervalSinceNow: -600)),
+        ])
+        check("a removed device that is still on the network is kept",
+              model.ignoredDevices["here-phone"] != nil)
+        check("a removed device that has left the network is forgotten",
+              model.ignoredDevices["gone-phone"] == nil)
+        check("the forgotten device is not listed",
+              model.listedDevices.allSatisfy { $0.id != "gone-phone" })
+
+        // The scan asks the network again.
+        model.scanForDevices()
+        check("the scan says that it is looking", model.isScanning)
+
+        model.forgetAllRemovedDevices()
+        check("the removed devices can be forgotten in one go",
+              model.ignoredDevices.isEmpty)
+    }
+
     /// The phone the store keeps.
-    private static func checkStoredDevice(context: ModelContext) {
-        let record = Device(deviceId: "stored-device-0000000000000000", name: "Stored Phone", type: "phone")
+    private static func checkStoredDevice(context: ModelContext) {        let record = Device(deviceId: "stored-device-0000000000000000", name: "Stored Phone", type: "phone")
         record.batteryPercent = 55
         record.isReachable = true
         context.insert(record)

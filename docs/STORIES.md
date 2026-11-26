@@ -109,6 +109,13 @@ Acceptance:
   first, so the trust between the two is ended on purpose.
 - [self] The removed devices can be forgotten in one go, for the ones that
   are gone for good.
+- [self] A removed device is forgotten once it has left the network. The
+  removal is kept only while the device is still there, so it does not
+  come straight back. The list of removed devices stays short, and a
+  device that was here once does not haunt the panel.
+- [self] The panel can search the network again. The scan starts the
+  browse afresh and sends the identity packet again, so a device that was
+  asleep when the app started is found without a long wait.
 UX:
 - Flow: Dashboard -> Pair Another Device... -> click a device -> pairing
   sheet shows "Waiting for approval on <name>" -> the device is accepted ->
@@ -118,7 +125,8 @@ UX:
   rejected "Pairing was rejected on <name>" with a "Try Again" button;
   error "Unable to pair with this device." with a "Try Again" button
 - Words: "Waiting for approval on <name>", "Pairing was rejected on
-  <name>", "Try Again", "Cancel", "Remove Unpaired Devices", "Removed (N)",
+  <name>", "Try Again", "Cancel", "Scan for Devices", "Scanning...",
+  "Remove Unpaired Devices", "Removed (N)",
   "Show <name> Again", "Forget All Removed Devices"
 - Access: Escape cancels the sheet, Cancel cancels it, VoiceOver reads
   "Waiting for approval on <name>". The row button reads "Take <name> out
@@ -139,6 +147,13 @@ puts them back. A device the user removed stays removed after a restart,
 because it is still on the network and would otherwise come straight back.
 The removed devices can also be forgotten for good, which is what a device
 that is never coming back needs.
+
+A removed device is only remembered while it is still on the network. One
+that has left is forgotten, and the "Removed (N)" menu says so. The panel
+searches the network when it opens, and "Scan for Devices" searches it
+again on demand. The devices that are not paired come first in the list,
+under their own heading, because they are the ones a phone would be paired
+with; the paired ones are listed under theirs.
 
 ### S-003 See the phone on the dashboard
 As the user, I open the dashboard and see whether my phone is connected.

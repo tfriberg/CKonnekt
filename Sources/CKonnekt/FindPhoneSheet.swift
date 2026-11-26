@@ -31,8 +31,22 @@ private struct DeviceListView: View {
     /// glance and a long one scrolls.
     private static let listHeight: CGFloat = 240
 
+    /// The devices that are not paired with this Mac.
+    ///
+    /// These are the ones the sheet is for, so they come first.
+    private var unpairedDevices: [LiveDevice] {
+        model.listedDevices.filter { $0.isPaired == false }
+    }
+
+    /// The devices that are already paired with this Mac.
+    private var pairedDevices: [LiveDevice] {
+        model.listedDevices.filter(\.isPaired)
+    }
+
     var body: some View {
         VStack(spacing: 0) {
+            header
+            Divider()
             if let error = model.discoveryError {
                 SearchFailedView(message: error)
             } else if model.listedDevices.isEmpty {
@@ -47,16 +61,70 @@ private struct DeviceListView: View {
         .onExitCommand { model.closeFindPhone() }
     }
 
-    /// The list of devices.
-    private var list: some View {
-        List(model.listedDevices, selection: $selection) { device in
-            DeviceRow(device: device)
-                .tag(device.id)
-                .disabled(device.isPaired)
-                .onTapGesture {
-                    guard device.isPaired == false else { return }
-                    model.pair(with: device)
+    /// The top of the sheet: what was found, and a way to look again.
+    ///
+    /// The scan asks the network a new question, so a device that was
+    /// asleep when the app started is found without a long wait.
+    private var header: some View {
+        HStack(spacing: Space.md) {
+            Text(headline)
+                .font(.callout)
+                .foregroundStyle(.secondary)
+            Spacer(minLength: Space.sm)
+            if model.isScanning {
+                ProgressView()
+                    .controlSize(.small)
+                Text("Scanning…")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else {
+                Button {
+                    model.scanForDevices()
+                } label: {
+                    Label("Scan for Devices", systemImage: "arrow.clockwise")
                 }
+                .help("Look for the devices on this network again")
+            }
+        }
+        .padding(Space.md)
+    }
+
+    /// What the search found, in words.
+    private var headline: String {
+        if model.isScanning { return "Looking for devices..." }
+        let unpaired = unpairedDevices.count
+        let total = model.listedDevices.count
+        if unpaired > 0 {
+            return "\(unpaired) \(unpaired == 1 ? "device" : "devices") not paired"
+        }
+        return "\(total) \(total == 1 ? "device" : "devices") on this network"
+    }
+
+    /// The list of devices.
+    ///
+    /// The devices that are not paired come first, because they are the
+    /// ones a phone would be paired with. The paired ones are listed under
+    /// their own heading, so the list says what it is.
+    private var list: some View {
+        List(selection: $selection) {
+            Section("Not paired") {
+                ForEach(unpairedDevices) { device in
+                    DeviceRow(device: device)
+                        .tag(device.id)
+                        .onTapGesture {
+                            model.pair(with: device)
+                        }
+                }
+            }
+            if pairedDevices.isEmpty == false {
+                Section("Paired") {
+                    ForEach(pairedDevices) { device in
+                        DeviceRow(device: device)
+                            .tag(device.id)
+                            .disabled(true)
+                    }
+                }
+            }
         }
         .listStyle(.inset)
         .frame(height: Self.listHeight)
@@ -65,10 +133,10 @@ private struct DeviceListView: View {
             if focused == false { return }
             // The first phone starts out selected, so the arrow keys work
             // right away.
-            if selection == nil { selection = model.listedDevices.first?.id }
+            if selection == nil { selection = unpairedDevices.first?.id ?? model.listedDevices.first?.id }
         }
         .onChange(of: model.listedDevices.count) { _, _ in
-            if selection == nil { selection = model.listedDevices.first?.id }
+            if selection == nil { selection = unpairedDevices.first?.id ?? model.listedDevices.first?.id }
             listHasFocus = true
         }
         .onKeyPress(.return) {
@@ -98,7 +166,9 @@ private struct DeviceListView: View {
     /// The devices that were taken out of the list, and a way to get them back.
     ///
     /// A device on the network cannot be removed from the network, so the
-    /// app forgets it instead. This menu is where it comes back.
+    /// app forgets it instead. This menu is where it comes back. Only the
+    /// devices that are still on the network are in here: the ones that have
+    /// gone are forgotten for good.
     @ViewBuilder
     private var removedDevices: some View {
         if model.ignoredDevices.isEmpty == false {
@@ -175,12 +245,26 @@ private struct DeviceRow: View {
 
 /// The search is still running.
 private struct SearchingView: View {
+    @Environment(AppModel.self) private var model
+
     var body: some View {
         VStack(spacing: Space.md) {
-            ProgressView()
-                .controlSize(.small)
-            Text("Looking for devices...")
-                .foregroundStyle(.secondary)
+            if model.isScanning {
+                ProgressView()
+                    .controlSize(.small)
+                Text("Looking for devices...")
+                    .foregroundStyle(.secondary)
+            } else {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 24))
+                    .foregroundStyle(.secondary)
+                Text("No devices found on this network.")
+                    .foregroundStyle(.secondary)
+                Text("The phone has to be on the same network, and it has to have KDE Connect open.")
+                    .font(.caption)
+                    .foregroundStyle(.tertiary)
+                    .multilineTextAlignment(.center)
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }

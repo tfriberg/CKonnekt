@@ -75,6 +75,12 @@ public final class UdpDiscovery: @unchecked Sendable {
     private var channel: Channel?
     private var broadcastTask: RepeatedTask?
     private var lastSeen: [String: Date] = [:]
+    /// The identity this Mac broadcasts.
+    private var identity: DeviceIdentity?
+    /// The port a phone should connect to.
+    private var tcpPort: UInt16 = 0
+    /// The port the broadcast goes to.
+    private var broadcastPort: UInt16 = LanProtocol.udpDiscoveryPort
 
     /// - Parameters:
     ///   - ownDeviceId: This Mac's device id, so its own broadcast is ignored.
@@ -127,6 +133,12 @@ public final class UdpDiscovery: @unchecked Sendable {
         // configuration does not name a port of its own.
         let boundPort = channel.localAddress?.port ?? Int(configuration.listenPort)
 
+        lock.withLock {
+            self.identity = identity
+            self.tcpPort = tcpPort
+            self.broadcastPort = configuration.broadcastPort ?? UInt16(boundPort)
+        }
+
         // The first broadcast goes out right away. The phone needs to know
         // where to reach us before it can talk to us.
         sendBroadcast(
@@ -161,6 +173,7 @@ public final class UdpDiscovery: @unchecked Sendable {
             let task = self.broadcastTask
             self.channel = nil
             self.broadcastTask = nil
+            self.identity = nil
             self.lastSeen = [:]
             return (channel, task)
         }
@@ -169,6 +182,18 @@ public final class UdpDiscovery: @unchecked Sendable {
     }
 
     // MARK: - Broadcasting
+
+    /// Sends the identity packet again, right away.
+    ///
+    /// The broadcast is repeated when the app asks for a scan, so a phone
+    /// that did not answer the first time is asked again.
+    public func broadcastNow() {
+        let (identity, tcpPort, port, channel) = lock.withLock { () -> (DeviceIdentity?, UInt16, UInt16, Channel?) in
+            (self.identity, self.tcpPort, self.broadcastPort, self.channel)
+        }
+        guard let identity, let channel else { return }
+        sendBroadcast(identity: identity, tcpPort: tcpPort, port: port, on: channel)
+    }
 
     /// Sends the identity packet to every address on the network.
     private func sendBroadcast(

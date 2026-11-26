@@ -37,6 +37,7 @@ CKonnekt. Every name the app puts on screen lives here. One word per idea.
 | Term | Means | Not |
 | --- | --- | --- |
 | Pair Device | Search for a device to pair with | Discover, Scan, Find Phone |
+| Scan for Devices | Search the network again for the devices that are not paired | Refresh, Search, Discover |
 | Use | Make a device the target for new work | Select, Choose, Activate |
 | Use This Device | The menu bar wording for Use | Select, Choose |
 | Reconnect | Try a device again now, by hand | Retry, Connect again, Keep trying |

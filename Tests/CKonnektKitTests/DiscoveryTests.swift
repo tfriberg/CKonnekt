@@ -40,6 +40,20 @@ private final class DiscoveryLog: @unchecked Sendable {
         found.last { $0.id == id }
     }
 
+    /// Waits until more devices have turned up than before.
+    ///
+    /// A device that was already found does not count. The wait is for a
+    /// new answer, which is what a search that is asked again gives.
+    func waitForMoreDevices(than count: Int, timeout: Duration) async throws {
+        let clock = ContinuousClock()
+        let deadline = clock.now.advanced(by: timeout)
+        while clock.now < deadline {
+            if found.count > count { return }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        throw LinkError.timedOut
+    }
+
     var found: [DiscoveredDevice] {
         lock.lock()
         defer { lock.unlock() }
@@ -95,5 +109,45 @@ struct DiscoveryTests {
         #expect(device.protocolVersion == NetworkPacket.protocolVersion)
         #expect(device.port == port)
         #expect(device.host.isEmpty == false)
+    }
+
+    /// The browse can be started again, and it finds the device again.
+    ///
+    /// This is what the scan in the pairing sheet does: the search asks
+    /// the network a new question instead of waiting for the next
+    /// announcement.
+    @Test("The browse can be started again and finds the phone again")
+    func findsAnAdvertisedPhoneAgainAfterARestart() async throws {
+        let deviceId = DeviceId.generate()
+        let port: UInt16 = 1716
+
+        let advertiser = Process()
+        advertiser.executableURL = URL(fileURLWithPath: "/usr/bin/dns-sd")
+        advertiser.arguments = [
+            "-R", deviceId, "_kdeconnect._udp", "local.", String(port),
+            "id=\(deviceId)", "name=\(LanProtocol.testPeerName)", "type=phone",
+            "protocol=\(NetworkPacket.protocolVersion)",
+        ]
+        advertiser.standardOutput = FileHandle.nullDevice
+        advertiser.standardError = FileHandle.nullDevice
+        try advertiser.run()
+        defer { advertiser.terminate() }
+
+        let log = DiscoveryLog()
+        let discovery = PeerDiscovery(ownDeviceId: "not-this-one") { event in
+            if case .found(let device) = event { log.record(device) }
+        }
+        discovery.start()
+        defer { discovery.stop() }
+
+        try await log.waitForDevice(id: deviceId, timeout: .seconds(20))
+        let first = log.found.count
+
+        // The search is asked again. The phone is still there, and it is
+        // found again.
+        discovery.restart()
+        try await log.waitForMoreDevices(than: first, timeout: .seconds(20))
+
+        #expect(log.found.count > first)
     }
 }
