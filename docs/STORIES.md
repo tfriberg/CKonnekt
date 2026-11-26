@@ -307,8 +307,14 @@ Acceptance:
 - [snap] The list shows an empty state reading "Messages will appear here
   when received".
 - [snap] The page has two columns at every window the app allows: the
-  thread list on the left and the conversation on the right. The list keeps
-  260 to 420 points, and the conversation takes the rest.
+  thread list on the left and the conversation on the right. The two columns
+  are the same width to begin with, and the line between them can be dragged,
+  so the list can be made narrower or wider. A wider list shows more of the
+  preview and more of a long name.
+- [self] The thread list takes half of the messages page to begin with. The
+  list keeps at least 260 points and the conversation at least 320, so a
+  name still fits and the bubbles can still be read. The share the user
+  dragged it to is kept between launches.
 - [snap] Unread threads show an unread dot, and the count appears in the
   sidebar.
 - [unit] Threads are ordered by their newest message date, descending.

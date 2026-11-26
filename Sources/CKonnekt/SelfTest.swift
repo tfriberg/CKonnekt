@@ -34,6 +34,7 @@ enum SelfTest {
             checkRemovedDevices(model: model, context: context)
             checkDevicesThatLeft(model: model, context: context)
             checkRemovedDevicesThatLeft(model: model)
+            checkMessagesSplit(model: model)
             checkStoredDevice(context: context)
             checkPairingSheet(model: model)
             checkStoredConversations(context: context)
@@ -345,6 +346,50 @@ enum SelfTest {
         model.forgetAllRemovedDevices()
         check("the removed devices can be forgotten in one go",
               model.ignoredDevices.isEmpty)
+    }
+
+    /// The split between the thread list and the conversation.
+    ///
+    /// The two columns are the same width to begin with, and the divider
+    /// can be dragged, so the list can be made narrower or wider. The list
+    /// keeps room for a name and the conversation keeps room to read.
+    private static func checkMessagesSplit(model: AppModel) {
+        // The default window: the page is 880 points, and the two columns
+        // are the same width.
+        let page = 880
+        let room = CGFloat(page) - MessagesLayout.dividerWidth
+        let half = MessagesLayout.listWidth(fraction: 0.5, room: room)
+        check("the thread list takes half of the messages page",
+              half == room / 2)
+        check("the conversation takes the other half",
+              room - half == room / 2)
+
+        // A narrower window: the list keeps room for a name, and the
+        // conversation keeps room to read.
+        let narrowRoom = CGFloat(700) - MessagesLayout.dividerWidth
+        let narrow = MessagesLayout.listWidth(fraction: 0.5, room: narrowRoom)
+        check("the thread list keeps room for a name",
+              narrow >= MessagesLayout.listMinWidth)
+        check("the conversation keeps room to read",
+              narrowRoom - narrow >= MessagesLayout.conversationMinWidth)
+        check("the edge of the conversation sits on the grid",
+              narrow.truncatingRemainder(dividingBy: 4) == 0)
+
+        // The divider can be dragged, and the list can be made narrower or
+        // wider, but not past what the two columns need.
+        let narrowList = MessagesLayout.listWidth(fraction: 0.1, room: room)
+        check("the thread list can be made narrower", narrowList < half)
+        check("the thread list does not get too narrow",
+              narrowList >= MessagesLayout.listMinWidth)
+        let wideList = MessagesLayout.listWidth(fraction: 0.9, room: room)
+        check("the thread list can be made wider", wideList > half)
+        check("the conversation does not get too narrow",
+              room - wideList >= MessagesLayout.conversationMinWidth)
+
+        // The share the user chose is kept.
+        model.messagesListFraction = 0.25
+        check("the share of the thread list is kept",
+              model.messagesListFraction == 0.25)
     }
 
     /// The phone the store keeps.

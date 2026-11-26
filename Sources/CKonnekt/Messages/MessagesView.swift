@@ -3,6 +3,53 @@ import CKonnektKit
 import SwiftData
 import SwiftUI
 
+/// The split between the thread list and the conversation.
+///
+/// The list and the conversation are the same width to begin with, and the
+/// divider between them can be dragged, so the list can be made narrower or
+/// wider.
+enum MessagesLayout {
+    /// The width of the line between the two columns.
+    ///
+    /// The line is thin and the area around it is wider, so it is easy to
+    /// take hold of.
+    static let dividerWidth: CGFloat = 8
+    /// The narrowest the thread list may become.
+    ///
+    /// A name still has to fit in it, even when the window is made narrow.
+    static let listMinWidth: CGFloat = 260
+    /// The narrowest the conversation may become.
+    ///
+    /// The bubbles need room to be read in.
+    static let conversationMinWidth: CGFloat = 320
+    /// The width at which the two columns fit side by side.
+    ///
+    /// The list keeps 260 points and the conversation 320, so the columns
+    /// need 580 points and a little room for the divider. Every window the
+    /// app allows is wide enough for them, so the conversations are beside
+    /// the list and not under it.
+    static let twoColumnWidth: CGFloat = 600
+
+    /// The name of the space the two columns are measured in.
+    ///
+    /// The space belongs to the two columns and not to the line between
+    /// them, so the place of the pointer does not move when the line is
+    /// dragged.
+    static let columnsSpace = "messages-columns"
+
+    /// The width of the thread list.
+    ///
+    /// The list takes the share the divider leaves it, within the room the
+    /// two columns have. The width sits on the 4 pt grid, so the edge of
+    /// the conversation sits on it too.
+    static func listWidth(fraction: CGFloat, room: CGFloat) -> CGFloat {
+        let wanted = room * fraction
+        let upper = max(listMinWidth, room - conversationMinWidth)
+        let clamped = min(max(wanted, listMinWidth), upper)
+        return (clamped / 4).rounded(.down) * 4
+    }
+}
+
 /// The conversations the phone has, and the one the user is reading.
 ///
 /// The list is on the left and the conversation on the right, the way Mail
@@ -16,8 +63,8 @@ struct MessagesView: View {
     var body: some View {
         @Bindable var model = model
         return GeometryReader { proxy in
-            if proxy.size.width >= Self.twoColumnWidth {
-                wideLayout
+            if proxy.size.width >= MessagesLayout.twoColumnWidth {
+                wideLayout(width: proxy.size.width)
             } else {
                 // At the smallest window the two columns do not fit side by
                 // side. The list then sits above the conversation, so the
@@ -58,25 +105,37 @@ struct MessagesView: View {
         }
     }
 
-    /// The width at which the two columns fit side by side.
-    ///
-    /// The list keeps 260 points and the conversation 320, so the columns
-    /// need 580 points and a little room for the divider. Every window the
-    /// app allows is wide enough for them, so the conversations are beside
-    /// the list and not under it.
-    private static let twoColumnWidth: CGFloat = 600
-
     /// The two columns side by side.
     ///
-    /// The list keeps a width that fits a name, even when the window is
-    /// made narrow. The conversation gives up its space first.
-    private var wideLayout: some View {
-        HSplitView {
+    /// The list and the conversation are the same width to begin with, and
+    /// the divider between them can be dragged, so the list can be made
+    /// narrower or wider. The list keeps a width that fits a name, even
+    /// when the window is made narrow, and the conversation keeps enough
+    /// room to read.
+    private func wideLayout(width: CGFloat) -> some View {
+        let room = max(0, width - MessagesLayout.dividerWidth)
+        let listWidth = MessagesLayout.listWidth(
+            fraction: model.messagesListFraction,
+            room: room
+        )
+        return HStack(spacing: 0) {
             threadList
-                .frame(minWidth: 260, idealWidth: 300, maxWidth: 420)
+                .frame(width: listWidth)
+                .gridProbe("thread-list", area: "messages-columns", edge: nil)
+            MessagesDivider(
+                listWidth: listWidth,
+                onMove: { newWidth in
+                    let width = MessagesLayout.listWidth(fraction: newWidth / room, room: room)
+                    model.messagesListFraction = width / room
+                }
+            )
+            .frame(width: MessagesLayout.dividerWidth)
             conversation
-                .frame(minWidth: 320, maxWidth: .infinity)
+                .frame(maxWidth: .infinity)
+                .gridProbe("conversation", area: "messages-columns", edge: nil)
         }
+        .coordinateSpace(name: MessagesLayout.columnsSpace)
+        .gridArea("messages-columns", inset: 0)
     }
 
     /// The list of conversations, newest first.
@@ -130,6 +189,63 @@ struct MessagesView: View {
         guard let thread = threads.first(where: { $0.uid == selectedThreadUid }) else { return }
         model.openConversation(thread)
     }
+}
+
+/// The line between the thread list and the conversation.
+///
+/// Dragging it gives the list more room or less. The list keeps a width
+/// that fits a name, and the conversation keeps enough room to read.
+private struct MessagesDivider: View {
+    /// The width the list has now.
+    let listWidth: CGFloat
+    /// What happens when the line is moved.
+    let onMove: (CGFloat) -> Void
+    /// How far from the edge of the list the line was taken hold of.
+    @State private var grabOffset: CGFloat?
+    /// Whether the pointer is on the line.
+    @State private var isHovering = false
+
+    var body: some View {
+        Rectangle()
+            .fill(Color(nsColor: .separatorColor))
+            .frame(width: 1)
+            .frame(width: Self.hitWidth)
+            .background(Color.clear)
+            .contentShape(Rectangle())
+            .onHover { inside in
+                guard inside != isHovering else { return }
+                isHovering = inside
+                if inside {
+                    NSCursor.resizeLeftRight.push()
+                } else {
+                    NSCursor.pop()
+                }
+            }
+            .onDisappear {
+                guard isHovering else { return }
+                isHovering = false
+                NSCursor.pop()
+            }
+            .gesture(
+                DragGesture(
+                    minimumDistance: 1,
+                    coordinateSpace: .named(MessagesLayout.columnsSpace)
+                )
+                    .onChanged { value in
+                        // The place of the pointer is measured in the space
+                        // of the two columns, which does not move when the
+                        // line is dragged. The line therefore stays under
+                        // the pointer, and the list follows it exactly.
+                        let offset = grabOffset ?? (value.startLocation.x - listWidth)
+                        if grabOffset == nil { grabOffset = offset }
+                        onMove(value.location.x - offset)
+                    }
+                    .onEnded { _ in grabOffset = nil }
+            )
+    }
+
+    /// The area around the line that can be taken hold of.
+    private static let hitWidth: CGFloat = 8
 }
 
 /// One conversation in the list: who it is with, the newest text, and how

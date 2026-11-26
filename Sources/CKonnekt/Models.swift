@@ -691,6 +691,22 @@ final class AppModel {
     private var removedSightings: [String: Date] = [:]
     /// True while the network is being searched for devices.
     private(set) var isScanning = false
+    /// How much of the messages page the thread list takes.
+    ///
+    /// The list takes half of the page, so the two columns are the same
+    /// width to begin with. The divider between them can be dragged, and
+    /// the choice is kept, the way the width of a list in Mail is.
+    var messagesListFraction: CGFloat = 0.5 {
+        didSet {
+            // Test and snapshot runs use their own store. They must not
+            // change the preferences in the user's real app.
+            guard Store.isOverridden == false else { return }
+            UserDefaults.standard.set(
+                messagesListFraction,
+                forKey: Self.messagesListFractionKey
+            )
+        }
+    }
     /// True while the Find Phone sheet is open.
     var isFindPhonePresented = false
     /// True while the sheet for a new text is open. Snapshot mode uses it.
@@ -872,6 +888,15 @@ final class AppModel {
         self.ignoredDeviceTimes = Store.isOverridden
             ? [:]
             : Self.loadIgnoredDeviceTimes()
+        // The thread list takes half of the messages page, unless the user
+        // has dragged the divider and chosen otherwise.
+        if Store.isOverridden {
+            self.messagesListFraction = 0.5
+        } else if let stored = UserDefaults.standard.object(
+            forKey: Self.messagesListFractionKey
+        ) as? Double {
+            self.messagesListFraction = stored
+        }
         self.notificationSuppression = Store.isOverridden
             ? nil
             : Self.loadNotificationSuppression()
@@ -1013,6 +1038,8 @@ final class AppModel {
     private static let sharesClipboardAutomaticallyKey = "clipboard.sharesAutomatically"
     /// The phone used for new work when more than one phone is paired.
     private static let selectedDeviceKey = "devices.selectedDeviceId"
+    /// How much of the messages page the thread list takes.
+    private static let messagesListFractionKey = "messages.listFraction"
     /// The devices the user asked not to see in the device list.
     private static let ignoredDevicesKey = "devices.ignored"
     /// When the devices the user asked not to see were taken out.

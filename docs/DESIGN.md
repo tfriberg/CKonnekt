@@ -124,6 +124,15 @@ conversation side by side in those 700 points, because the columns need
 580 of them. The Phone Files page does the same with its places and its
 files, which need 460.
 
+The two columns of the Messages page are the same width to begin with, so
+the page is divided equally and neither column is the one that got the
+leftovers. The line between them can be dragged, and the list can be made
+narrower or wider. A wider list shows more of the preview and more of a
+long name; a narrower one gives the conversation more room to read. The
+list keeps at least 260 points and the conversation at least 320, so a
+drag can never take a column away. The width that was dragged to is kept
+between launches, the way the width of a list in Mail is.
+
 A window that is too narrow for a page is a window that shows the page
 wrong. The minimum width is therefore the width at which every page is
 right, not the smallest width a person can drag the window to.
