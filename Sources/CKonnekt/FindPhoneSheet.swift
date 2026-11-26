@@ -47,8 +47,8 @@ private struct DeviceListView: View {
         VStack(spacing: 0) {
             header
             Divider()
-            if let error = model.discoveryError {
-                SearchFailedView(message: error)
+            if searchFailed {
+                SearchFailedView(message: model.discoveryError ?? "")
             } else if model.listedDevices.isEmpty {
                 SearchingView()
             } else {
@@ -59,6 +59,15 @@ private struct DeviceListView: View {
         }
         .frame(minWidth: 360, idealWidth: 360, minHeight: 180)
         .onExitCommand { model.closeFindPhone() }
+    }
+
+    /// True when the search failed and nothing was found.
+    ///
+    /// The devices that were found always win over the failure: the sheet
+    /// shows what it has, and the failure is only worth a whole face of the
+    /// sheet when there is nothing to show.
+    private var searchFailed: Bool {
+        model.listedDevices.isEmpty && model.discoveryError != nil
     }
 
     /// The top of the sheet: what was found, and a way to look again.
@@ -77,7 +86,10 @@ private struct DeviceListView: View {
                 Text("Scanning…")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-            } else {
+            } else if searchFailed == false {
+                // When the search failed, the face of the sheet below
+                // carries the button, so there is only one way to look
+                // again.
                 Button {
                     model.scanForDevices()
                 } label: {
@@ -286,16 +298,17 @@ private struct SearchFailedView: View {
                 .font(.caption)
                 .foregroundStyle(.tertiary)
                 .multilineTextAlignment(.center)
-            Button("Open Network Settings") { openNetworkSettings() }
+            // Looking again is what finds the devices. The Mac's own network
+            // settings cannot do that, so they are not offered here.
+            Button {
+                model.scanForDevices()
+            } label: {
+                Label("Scan for Devices", systemImage: "arrow.clockwise")
+            }
+            .help("Look for the devices on this network again")
         }
         .padding(Space.xl)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-
-    /// Brings up the network settings of the Mac.
-    private func openNetworkSettings() {
-        guard let url = URL(string: "x-apple.systempreferences:com.apple.Network-Settings.extension") else { return }
-        NSWorkspace.shared.open(url)
     }
 }
 

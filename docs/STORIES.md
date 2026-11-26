@@ -116,6 +116,17 @@ Acceptance:
 - [self] The panel can search the network again. The scan starts the
   browse afresh and sends the identity packet again, so a device that was
   asleep when the app started is found without a long wait.
+- [self] A link that fails is not a search that failed. The sheet never says
+  that it cannot look for devices on the network while it is showing the
+  devices it found, and a failed link to a paired device does not put that
+  words on the screen.
+- [self] The failure of a search belongs to that search. A new scan forgets
+  it, and a device that is seen again proves that the search works, so the
+  failure goes away on its own.
+- [snap] When the search fails and nothing was found, the sheet says
+  "Unable to look for devices on this network." with the reason and a
+  "Scan for Devices" button. It does not send the user to the Mac's network
+  settings, because those cannot find a device.
 UX:
 - Flow: Dashboard -> Pair Another Device... -> click a device -> pairing
   sheet shows "Waiting for approval on <name>" -> the device is accepted ->
@@ -123,7 +134,9 @@ UX:
 - Surface: sheet (one short task that must finish or cancel before going on)
 - States: waiting "Waiting for approval on <name>" with a Cancel button;
   rejected "Pairing was rejected on <name>" with a "Try Again" button;
-  error "Unable to pair with this device." with a "Try Again" button
+  error "Unable to pair with this device." with a "Try Again" button;
+  failed search "Unable to look for devices on this network." with a
+  "Scan for Devices" button
 - Words: "Waiting for approval on <name>", "Pairing was rejected on
   <name>", "Try Again", "Cancel", "Scan for Devices", "Scanning...",
   "Remove Unpaired Devices", "Removed (N)",

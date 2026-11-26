@@ -780,6 +780,11 @@ final class AppModel {
     var pairing: PairingSheetState?
     /// Why the search for phones failed, when it did.
     private(set) var discoveryError: String?
+    /// When the search for phones failed.
+    ///
+    /// A device that is seen after this time proves that the search works,
+    /// so the failure is no longer news.
+    @ObservationIgnored private var discoveryErrorAt: Date?
     /// The contacts of the phone, as the search for a recipient looks at them.
     ///
     /// The phone knows a thousand contacts and the sheet searches them on
@@ -1383,6 +1388,9 @@ final class AppModel {
         // The snapshot shows the panel at rest.
         guard Snapshot.isRunning == false else { return }
         isScanning = true
+        // The scan asks the network again, so the failure of the last
+        // search no longer stands while the new one runs.
+        clearDiscoveryError()
         manager.scan()
         Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(4))
@@ -1392,6 +1400,15 @@ final class AppModel {
             // did not answer is gone.
             self.pruneRemovedDevices()
         }
+    }
+
+    /// Forgets that the search for devices failed.
+    ///
+    /// The failure belongs to one search. The next search asks the network
+    /// again, and a device that is seen again proves that the search works.
+    private func clearDiscoveryError() {
+        discoveryError = nil
+        discoveryErrorAt = nil
     }
 
     /// Closes the sheet. A pairing that is still open is given up.
@@ -3049,7 +3066,12 @@ final class AppModel {
 
     // MARK: - Events from the network
 
-    private func handle(_ event: ConnectionManager.Event) {
+    /// Takes an event from the network.
+    ///
+    /// The self-test hands the model the same events the manager sends, so
+    /// the failures that only a network can produce can be tried without
+    /// one.
+    func handle(_ event: ConnectionManager.Event) {
         DebugLog.write("[CKonnekt] event: \(event)")
         switch event {
         case .devicesChanged(let live):
@@ -3103,9 +3125,18 @@ final class AppModel {
             guard acceptsEvents(from: deviceId, trustEpoch: trustEpoch) else { return }
             beginNotificationRefresh(deviceId: deviceId, requestedAt: requestedAt)
         case .discoveryFailed(let error):
+            // The search for devices on the network failed. The sheet says
+            // so, and offers to look again.
             discoveryError = error.errorDescription
-        case .failure(let error):
-            discoveryError = error.errorDescription
+            discoveryErrorAt = Date.now
+        case .failure:
+            // A link to a device failed. That is not a failure of the
+            // search for devices: the device was found, and the card on the
+            // dashboard says that it is offline. The search error must not
+            // be set here, or the sheet would claim that it cannot look for
+            // devices on the network while it is showing the devices it
+            // found.
+            break
         case .transferProgress(
             let deviceId,
             let transferId,
@@ -4521,6 +4552,13 @@ final class AppModel {
             guard candidate.isPaired == false else { return true }
             guard let seen = candidate.lastSeen else { return false }
             return Date().timeIntervalSince(seen) < Self.deviceLifetime
+        }
+        // A device that was seen after the search failed proves that the
+        // search works. The failure is then old news, and the sheet shows
+        // the devices instead of an error that is no longer true.
+        if let failedAt = discoveryErrorAt {
+            let seenAfter = current.contains { ($0.lastSeen ?? .distantPast) > failedAt }
+            if seenAfter { clearDiscoveryError() }
         }
         var merged: [LiveDevice] = []
         for device in current {

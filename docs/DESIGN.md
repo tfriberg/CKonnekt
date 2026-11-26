@@ -149,6 +149,18 @@ identity packet again, so the search asks the network a new question
 instead of waiting for the next announcement. A phone that was asleep when
 the app started is found this way.
 
+A failed search is the search's own news, and it lasts as long as the
+search. A new scan forgets it, and a device that is seen again proves that
+the search works. A link that fails is not a failed search: the device was
+found, and the dashboard says that it is offline. The sheet therefore never
+claims that it cannot look for devices on the network while it is showing
+the devices it found.
+
+When the search has failed and nothing was found, the sheet says so and
+offers "Scan for Devices" again. It does not send the user to the Mac's
+network settings. Those settings are about the Mac's own connection, and
+they cannot find a device on the network; looking again is what finds one.
+
 The devices that are not paired come first, under their own heading, because
 they are the ones a phone would be paired with. The paired ones are listed
 under theirs, so the list says what it is.

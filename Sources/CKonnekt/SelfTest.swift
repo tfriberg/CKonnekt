@@ -35,6 +35,7 @@ enum SelfTest {
             checkDevicesThatLeft(model: model, context: context)
             checkRemovedDevicesThatLeft(model: model)
             checkMessagesSplit(model: model)
+            checkSearchFailure(model: model)
             checkStoredDevice(context: context)
             checkPairingSheet(model: model)
             checkStoredConversations(context: context)
@@ -390,6 +391,41 @@ enum SelfTest {
         model.messagesListFraction = 0.25
         check("the share of the thread list is kept",
               model.messagesListFraction == 0.25)
+    }
+
+    /// The failure of the search for devices.
+    ///
+    /// A link that fails is not a search that failed. The sheet must not
+    /// say that it cannot look for devices on the network while it is
+    /// showing the devices it found, and the failure must not stay after
+    /// the search works again.
+    private static func checkSearchFailure(model: AppModel) {
+        model.handle(.discoveryFailed(.transport("The search for phones could not be started.")))
+        check("the sheet says that the search failed",
+              model.discoveryError == "The search for phones could not be started.")
+
+        // A link that fails is a different thing: the device was found, and
+        // the dashboard says that it is offline.
+        model.handle(.failure(.transport("The connection closed.")))
+        check("a failed link is not a failed search",
+              model.discoveryError == "The search for phones could not be started.")
+
+        // A device that is seen again proves that the search works.
+        model.updateDevices([
+            LiveDevice(id: "seen-phone", name: "Seen Phone", status: .discovered,
+                       isPaired: false, lastSeen: Date()),
+        ])
+        check("the failure is forgotten when a device is seen",
+              model.discoveryError == nil)
+
+        // A scan asks the network again, so the failure of the last search
+        // no longer stands.
+        model.handle(.discoveryFailed(.transport("The search for phones could not be started.")))
+        check("the sheet says that the search failed again",
+              model.discoveryError != nil)
+        model.scanForDevices()
+        check("a scan forgets the failure of the last search",
+              model.discoveryError == nil)
     }
 
     /// The phone the store keeps.
