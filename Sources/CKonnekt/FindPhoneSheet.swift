@@ -2,9 +2,9 @@ import AppKit
 import CKonnektKit
 import SwiftUI
 
-/// The sheet that looks for phones on the network.
+/// The sheet that looks for devices on the network.
 ///
-/// It has two faces. The first lists the phones it found. The second waits
+/// It has two faces. The first lists the devices it found. The second waits
 /// for the user to pair with one of them. Both are one short task, so they
 /// share one sheet.
 struct FindPhoneSheet: View {
@@ -14,13 +14,13 @@ struct FindPhoneSheet: View {
         if let pairing = model.pairing {
             PairingView(state: pairing)
         } else {
-            PhoneListView()
+            DeviceListView()
         }
     }
 }
 
-/// The phones the search found.
-private struct PhoneListView: View {
+/// The devices the search found.
+private struct DeviceListView: View {
     @Environment(AppModel.self) private var model
     @State private var selection: String?
     @FocusState private var listHasFocus: Bool
@@ -41,10 +41,10 @@ private struct PhoneListView: View {
         .onExitCommand { model.closeFindPhone() }
     }
 
-    /// The list of phones.
+    /// The list of devices.
     private var list: some View {
         List(model.devices, selection: $selection) { device in
-            PhoneRow(device: device)
+            DeviceRow(device: device)
                 .tag(device.id)
                 .disabled(device.isPaired)
                 .onTapGesture {
@@ -84,14 +84,14 @@ private struct PhoneListView: View {
     }
 }
 
-/// One phone in the list.
-private struct PhoneRow: View {
+/// One device in the list.
+private struct DeviceRow: View {
     @Environment(AppModel.self) private var model
     let device: LiveDevice
 
     var body: some View {
         HStack(spacing: Space.md) {
-            Image(systemName: "iphone.gen3")
+            Image(systemName: DeviceKind(rawType: device.type).symbol)
                 .foregroundStyle(Palette.accent)
                 .frame(width: 20)
             VStack(alignment: .leading, spacing: Space.xs) {
@@ -126,7 +126,7 @@ private struct SearchingView: View {
         VStack(spacing: Space.md) {
             ProgressView()
                 .controlSize(.small)
-            Text("Looking for phones...")
+            Text("Looking for devices...")
                 .foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -143,7 +143,7 @@ private struct SearchFailedView: View {
             Image(systemName: "exclamationmark.circle")
                 .font(.system(size: 24))
                 .foregroundStyle(.secondary)
-            Text("Unable to look for phones on this network.")
+            Text("Unable to look for devices on this network.")
                 .multilineTextAlignment(.center)
             Text(message)
                 .font(.caption)
@@ -196,11 +196,19 @@ private struct PairingView: View {
 
     private var symbol: String {
         switch state.phase {
-        case .waiting: "iphone.gen3"
+        case .waiting: kind.symbol
         case .approvalRequired: "questionmark.circle"
         case .rejected: "xmark.circle"
         case .failed: "exclamationmark.circle"
         }
+    }
+
+    /// The kind of device that is being paired with.
+    private var kind: DeviceKind {
+        guard let device = model.devices.first(where: { $0.id == state.deviceId }) else {
+            return .unknown
+        }
+        return DeviceKind(rawType: device.type)
     }
 
     private var displayName: String {
@@ -210,17 +218,17 @@ private struct PairingView: View {
 
     private var title: String {
         switch state.phase {
-        case .waiting: "Waiting for approval on your phone"
+        case .waiting: "Waiting for approval on \(displayName)"
         case .approvalRequired: "Allow \(displayName) to connect?"
-        case .rejected: "Pairing was rejected on your phone"
-        case .failed: "Unable to pair with this phone."
+        case .rejected: "Pairing was rejected on \(displayName)"
+        case .failed: "Unable to pair with this device."
         }
     }
 
     private var detail: String {
         switch state.phase {
         case .waiting: "\(displayName) has to say yes on its screen."
-        case .approvalRequired: "The phone is asking to pair with this Mac."
+        case .approvalRequired: "The device is asking to pair with this Mac."
         case .rejected: "\(displayName) turned the request down."
         case .failed(let message): message
         }

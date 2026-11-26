@@ -303,6 +303,11 @@ final class PhoneNotification {
     /// becoming unread when the app is updated. A newly recorded alert sets
     /// this to false in its initializer.
     var isRead: Bool = true
+    /// Whether the user has asked to see this alert's secret in full.
+    ///
+    /// The secrets in an alert are hidden by default. The user can show one
+    /// alert in full, the way a phone shows it when the screen is unlocked.
+    var isRevealed: Bool = false
     /// A stable id for links, sync, and the agent CLI.
     var uid: UUID = UUID()
 
@@ -674,6 +679,23 @@ final class AppModel {
             )
         }
     }
+    /// Whether the secrets in a phone's alerts are hidden.
+    ///
+    /// This is on by default. A one-time code or a password in an alert is
+    /// shown as dots, so it cannot be read over a shoulder or from a lock
+    /// screen. The code can still be copied, and one alert at a time can be
+    /// shown in full.
+    var hidesSensitiveContent: Bool = true {
+        didSet {
+            // Test and snapshot runs use their own store. They must not
+            // change the preferences in the user's real app.
+            guard Store.isOverridden == false else { return }
+            UserDefaults.standard.set(
+                hidesSensitiveContent,
+                forKey: Self.hideSensitiveContentKey
+            )
+        }
+    }
     /// The last verification code copied on this Mac.
     ///
     /// The self-test uses this to check both the manual and automatic paths.
@@ -793,6 +815,12 @@ final class AppModel {
         self.copiesVerificationCodesAutomatically = Store.isOverridden
             ? false
             : UserDefaults.standard.bool(forKey: Self.copyVerificationCodesKey)
+        // The secrets in an alert are hidden unless the user says otherwise.
+        self.hidesSensitiveContent = Store.isOverridden
+            ? true
+            : (UserDefaults.standard.object(forKey: Self.hideSensitiveContentKey) == nil
+                ? true
+                : UserDefaults.standard.bool(forKey: Self.hideSensitiveContentKey))
         self.sharesClipboardAutomatically = Store.isOverridden
             ? false
             : UserDefaults.standard.bool(forKey: Self.sharesClipboardAutomaticallyKey)
@@ -917,6 +945,8 @@ final class AppModel {
 
     /// The setting that asks for automatic verification-code copying.
     private static let copyVerificationCodesKey = "notifications.copyVerificationCodesAutomatically"
+    /// The setting that asks for the secrets in an alert to be hidden.
+    private static let hideSensitiveContentKey = "notifications.hideSensitiveContent"
     /// The setting that asks for automatic clipboard sharing.
     private static let sharesClipboardAutomaticallyKey = "clipboard.sharesAutomatically"
     /// The phone used for new work when more than one phone is paired.
@@ -1059,13 +1089,13 @@ final class AppModel {
     func menuSnapshot() -> MenuSnapshot {
         var snapshot = MenuSnapshot()
         snapshot.clipboardHasContent = canSendClipboard
-        snapshot.pairedPhoneCount = pairedDevices.count
-        snapshot.discoveredPhoneCount = manager.devices.filter { $0.isPaired == false }.count
+        snapshot.pairedDeviceCount = pairedDevices.count
+        snapshot.discoveredDeviceCount = manager.devices.filter { $0.isPaired == false }.count
         guard let device = primaryDevice else { return snapshot }
-        snapshot.hasPhone = true
+        snapshot.hasDevice = true
         snapshot.isTargetConnected = device.status == .connected
         snapshot.canSendClipboard = snapshot.clipboardHasContent && snapshot.isTargetConnected
-        snapshot.phoneName = deviceDisplayName(for: device.id)
+        snapshot.deviceName = deviceDisplayName(for: device.id)
         var parts: [String] = []
         switch device.status {
         case .connected: parts.append("Connected")
@@ -1077,7 +1107,7 @@ final class AppModel {
         } else {
             parts.append("Battery unknown")
         }
-        snapshot.phoneSummary = parts.joined(separator: " · ")
+        snapshot.deviceSummary = parts.joined(separator: " · ")
         return snapshot
     }
 
@@ -1205,7 +1235,7 @@ final class AppModel {
     /// peers because their old rows can remain visible.
     func deviceName(for deviceId: String) -> String {
         guard deviceId.isEmpty == false else { return "" }
-        let name = devices.first(where: { $0.id == deviceId })?.name ?? "Phone"
+        let name = devices.first(where: { $0.id == deviceId })?.name ?? "Device"
         return DeviceRouting.ownerLabel(
             name: name,
             deviceId: deviceId,
@@ -1359,8 +1389,20 @@ final class AppModel {
     /// A second ring of the same phone within five seconds is ignored: the
     /// phone is already ringing, and the user is looking for it. Another
     /// phone has its own cooldown and can still be rung.
+    ///
+    /// A device without a ringer is not rung at all. A computer has nothing
+    /// to ring, so the request would only be noise on the network.
     @discardableResult
     func ring(deviceId: String) -> Bool {
+        if let device = devices.first(where: { $0.id == deviceId }) {
+            let kind = DeviceKind(rawType: device.type)
+            guard kind.canRing else {
+                DebugLog.write(
+                    "[CKonnekt] \(deviceDisplayName(for: deviceId)) was not rung: it is a \(kind.title.lowercased())"
+                )
+                return false
+            }
+        }
         guard ringPolicies.canRing(deviceId: deviceId) else { return false }
         let outcome = sendPacket(NetworkPacket(type: .findMyPhone), to: deviceId)
         guard outcome.isSent else { return false }
@@ -1397,10 +1439,10 @@ final class AppModel {
         if case .failed = clipboardDelivery { return true }
         return false
     }
-    /// The phone named by the last clipboard attempt.
+    /// The device named by the last clipboard attempt.
     var clipboardTargetName: String {
         guard let deviceId = clipboardTargetDeviceId, deviceId.isEmpty == false else {
-            return "the selected phone"
+            return "the selected device"
         }
         return deviceName(for: deviceId)
     }
@@ -1520,10 +1562,10 @@ final class AppModel {
         return pendingClipboardSend != nil
     }
 
-    /// The phone a clipboard retry is aimed at.
+    /// The device a clipboard retry is aimed at.
     var clipboardRetryTargetName: String {
         guard let deviceId = pendingClipboardSend?.deviceId else {
-            return selectedDevice.map { deviceDisplayName(for: $0.id) } ?? "phone"
+            return selectedDevice.map { deviceDisplayName(for: $0.id) } ?? "device"
         }
         return deviceName(for: deviceId)
     }
@@ -1538,8 +1580,8 @@ final class AppModel {
         let device = pairedDevices.first { $0.id == deviceId } ?? (deviceId == nil ? selectedDevice : nil)
         guard let device else {
             let reason = deviceId == nil
-                ? (SendOutcome.noPhone.reason ?? "There is no phone to send it to.")
-                : "The phone this clipboard was aimed at is no longer paired."
+                ? (SendOutcome.noPhone.reason ?? "There is no device to send it to.")
+                : "The device this clipboard was aimed at is no longer paired."
             return failClipboardSend(
                 payload: .text(text),
                 reason: reason,
@@ -1601,8 +1643,8 @@ final class AppModel {
         let device = pairedDevices.first { $0.id == deviceId } ?? (deviceId == nil ? selectedDevice : nil)
         guard let device else {
             let reason = deviceId == nil
-                ? (SendOutcome.noPhone.reason ?? "There is no phone to send it to.")
-                : "The phone this clipboard was aimed at is no longer paired."
+                ? (SendOutcome.noPhone.reason ?? "There is no device to send it to.")
+                : "The device this clipboard was aimed at is no longer paired."
             return failClipboardSend(
                 payload: payload,
                 reason: reason,
@@ -3855,19 +3897,33 @@ final class AppModel {
                pending.payloadHash.flatMap(NotificationIconPayload.normalizedHash) == requestedHash {
                 if let iconData = notificationIconCache.data(for: requestedHash) {
                     pendingNotificationIcons.removeValue(forKey: key)
-                    Task { await presenter.present(alert, from: deviceId, iconData: iconData) }
+                    Task { await presenter.present(
+                        alert,
+                        from: deviceId,
+                        iconData: iconData,
+                        hidesSecrets: hidesSensitiveContent
+                    ) }
                 }
                 return
             }
             // The phone named a different icon but did not send its bytes.
             // The notification is still shown, without an icon.
             pendingNotificationIcons.removeValue(forKey: key)
-            Task { await presenter.present(alert, from: deviceId) }
+            Task { await presenter.present(
+                alert,
+                from: deviceId,
+                hidesSecrets: hidesSensitiveContent
+            ) }
             return
         }
 
         let iconData = requestedHash.flatMap { notificationIconCache.data(for: $0) }
-        Task { await presenter.present(alert, from: deviceId, iconData: iconData) }
+        Task { await presenter.present(
+            alert,
+            from: deviceId,
+            iconData: iconData,
+            hidesSecrets: hidesSensitiveContent
+        ) }
     }
 
     /// Puts a phone notification's app icon in the macOS notification.
@@ -3889,7 +3945,12 @@ final class AppModel {
         } else {
             iconData = notificationIconCache.data(for: hash)
         }
-        Task { await presenter.present(alert, from: deviceId, iconData: iconData) }
+        Task { await presenter.present(
+            alert,
+            from: deviceId,
+            iconData: iconData,
+            hidesSecrets: hidesSensitiveContent
+        ) }
     }
 
     /// Shows a notification whose app icon did not arrive.
@@ -3904,7 +3965,12 @@ final class AppModel {
         else { return }
         pendingNotificationIcons.removeValue(forKey: key)
         let iconData = notificationIconCache.data(for: hash)
-        Task { await presenter.present(alert, from: deviceId, iconData: iconData) }
+        Task { await presenter.present(
+            alert,
+            from: deviceId,
+            iconData: iconData,
+            hidesSecrets: hidesSensitiveContent
+        ) }
     }
 
     /// The key used while one notification is waiting for its app icon.
@@ -3927,6 +3993,16 @@ final class AppModel {
             title: alert.title,
             text: alert.text
         )
+    }
+
+    /// Shows or hides the secret in one stored phone notification.
+    ///
+    /// The secrets in an alert are hidden by default. The user can show one
+    /// alert in full, the way a phone shows it when the screen is unlocked.
+    func setRevealed(_ revealed: Bool, for alert: PhoneNotification) {
+        guard alert.isRevealed != revealed else { return }
+        alert.isRevealed = revealed
+        try? container.mainContext.save()
     }
 
     /// Copies the likely verification code from a stored phone notification.
@@ -4012,6 +4088,11 @@ final class AppModel {
         }
         if deviceId.isEmpty == false {
             record.deviceId = deviceId
+        }
+        // A new version of the alert has its own secret, so what the user
+        // chose to see is forgotten.
+        if record.title != alert.title || record.text != alert.text {
+            record.isRevealed = false
         }
         record.appName = alert.appName
         record.title = alert.title

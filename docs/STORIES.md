@@ -58,13 +58,13 @@ Acceptance:
 - [unit] A TXT record missing `protocol` is treated as protocol version 0 and
   does not crash the parser.
 UX:
-- Flow: Open CKonnekt -> Dashboard -> Find Phone -> a list of discovered
-  phones -> click a phone -> pairing sheet
+- Flow: Open CKonnekt -> Dashboard -> Pair Another Device... -> a list of
+  discovered devices -> click a device -> pairing sheet
 - Surface: sidebar page, the Dashboard (a place people come back to)
-- States: empty "No phone connected" with a "Find Phone" button; loading
-  "Looking for phones..." with a Cancel; error "Unable to look for phones on
-  this network." with a "Open Network Settings" button
-- Words: "Find Phone", "Looking for phones...", "No phone connected"
+- States: empty "No device paired" with a "Pair a Device" button; loading
+  "Looking for devices..." with a Cancel; error "Unable to look for devices
+  on this network." with a "Open Network Settings" button
+- Words: "Pair a Device", "Looking for devices...", "No device paired"
 - Access: the list is a standard list, arrow keys move, Return pairs,
   Escape closes the sheet
 Status: done. Both paths were tested against the real phone. The mDNS
@@ -82,57 +82,67 @@ Acceptance:
 - [self] The app sends a `kdeconnect.pair` packet with `pair: true` and waits
   for the phone's reply.
 - [self] A reply with `pair: false` leaves the device unpaired and shows
-  "Pairing was rejected on the phone".
+  "Pairing was rejected on <name>".
 - [self] The peer's certificate is pinned in the app's own credential folder
   on success, keyed by device id.
 - [unit] A certificate whose CN does not match the claimed device id is
   rejected and the connection is aborted.
 - [manual] The phone shows a pairing prompt, and accepting it pairs both
   ways.
+- [snap] The list and the pairing sheet name the kind of device with an
+  icon, and the words do not call a computer a phone.
 UX:
-- Flow: Dashboard -> Find Phone -> click a phone -> pairing sheet shows
-  "Waiting for approval on your phone" -> the phone is accepted -> sheet
-  closes -> the phone appears on the Dashboard
+- Flow: Dashboard -> Pair Another Device... -> click a device -> pairing
+  sheet shows "Waiting for approval on <name>" -> the device is accepted ->
+  sheet closes -> the device appears on the Dashboard
 - Surface: sheet (one short task that must finish or cancel before going on)
-- States: waiting "Waiting for approval on your phone" with a Cancel button;
-  rejected "Pairing was rejected on your phone" with a "Try Again" button;
-  error "Unable to pair with this phone." with a "Try Again" button
-- Words: "Waiting for approval on your phone", "Pairing was rejected on your
-  phone", "Try Again", "Cancel"
+- States: waiting "Waiting for approval on <name>" with a Cancel button;
+  rejected "Pairing was rejected on <name>" with a "Try Again" button;
+  error "Unable to pair with this device." with a "Try Again" button
+- Words: "Waiting for approval on <name>", "Pairing was rejected on
+  <name>", "Try Again", "Cancel"
 - Access: Escape cancels the sheet, Cancel cancels it, VoiceOver reads
-  "Waiting for approval on your phone"
+  "Waiting for approval on <name>"
 Status: done. Tested against the real phone. The phone showed the prompt,
 accepted it, and the certificate was pinned. The pinned certificate is kept
 in the app's own folder under Application Support, with the folder at 0700
 and the file at 0600, because the login Keychain asks for permission on
-every launch when the app is signed ad hoc.
+every launch when the app is signed ad hoc. The sheet now names the device
+it is pairing with, because a paired peer can be a computer as well as a
+phone.
 
 ### S-003 See the phone on the dashboard
 As the user, I open the dashboard and see whether my phone is connected.
 Screens: 01-dashboard.png
 Depends: S-002
 Acceptance:
-- [snap] The dashboard shows a device card with the phone name, a connection
+- [snap] The dashboard shows a device card with the device name, a connection
   state, a battery pill and a last-seen time.
-- [snap] The empty state reads "No phone connected" with a "Find Phone"
+- [snap] The empty state reads "No device paired" with a "Pair a Device"
   button, in light and dark mode.
 - [self] The connection state reads Connected, Connecting or Offline and
   changes when the link drops.
 - [manual] Unplugging the phone's WiFi flips the state to Offline within ten
   seconds.
+- [snap] The card names the kind of device with an icon, and the actions on
+  it do not call a computer a phone: the card reads "Use" and "Remove...", and
+  a device without a ringer has no Ring action.
 UX:
-- Flow: Open CKonnekt -> the Dashboard shows the phone card -> the card
+- Flow: Open CKonnekt -> the Dashboard shows the device card -> the card
   reads Connected, Connecting or Offline
 - Surface: inline on the Dashboard, a status card (changes one value that is
   already on screen)
 - States: connected "Connected"; connecting "Connecting..." with a spinner;
   offline "Offline" with the last-seen time below it
-- Words: "Connected", "Connecting...", "Offline", "Last seen just now"
+- Words: "Connected", "Connecting...", "Offline", "Last seen just now",
+  "Use", "Remove..."
 - Access: the status is a text label, so VoiceOver reads it and the state is
   never conveyed by color alone
 Status: done. Tested against the real phone. The card reads "Sample Phone",
 "Connected", "Last seen just now" and the battery percentage, and the
-accessibility tree shows the same.
+accessibility tree shows the same. A paired computer shows the same card
+with a computer icon and without the Ring action, because a computer has no
+ringer to ring.
 
 ### S-004 Keep the connection alive
 As the user, I leave the app running and it reconnects when the network
@@ -335,6 +345,12 @@ Acceptance:
   the text.
 - [unit] A packet with `isCancel: true` removes the notification instead of
   showing it.
+- [unit] A one-time code or a password in an alert is shown as dots, in
+  Notification Center and in the app's own list, the way Android and
+  GrapheneOS keep them out of sight. The store keeps the whole alert, so the
+  code can still be copied, and one alert at a time can be shown in full.
+- [snap] Settings has a switch that turns the hiding of codes and passwords
+  on and off. It is on by default.
 Status: in progress. The packet is read, the notification is shown, and an
 alert the phone takes away is taken off the desktop. The list in the app
 keeps the same alerts, newest first. A reconnect now asks for the phone's
@@ -346,7 +362,9 @@ alert even while the app is in front. On this Mac the installed build is
 signed ad hoc, and macOS rejects Notification Center for such a build with
 `UNErrorDomain` code 1. The app says so instead of pretending the alert was
 delivered. A build signed with an Apple Development identity is still needed
-for the live phone test.
+for the live phone test. The secrets in an alert are now hidden as well: a
+code or a password is shown as dots until the user asks to see one alert in
+full.
 
 ### S-010 Reply to a notification inline
 As the user, I type a reply in the notification popup and send it.
@@ -540,8 +558,11 @@ Acceptance:
 - [self] A Ring action sends `kdeconnect.findmyphone.request`.
 - [manual] The phone rings and the action shows a success state.
 - [unit] A second Ring within five seconds is ignored.
+- [self] A device without a ringer is not rung at all: a computer has no
+  Ring action, and a request aimed at one is not sent.
 Status: done, except the test with the real phone. The button reads Ringing
-for three seconds after a tap, and the policy is a value with unit tests.
+for three seconds after a tap, and the policy is a value with unit tests. A
+paired computer has no Ring action, because it has nothing to ring.
 
 ---
 

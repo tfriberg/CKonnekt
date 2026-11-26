@@ -36,10 +36,10 @@ first and the record of what happened next.
 
 | Action | Where it lives | Shortcut |
 | --- | --- | --- |
-| Find Phone | Phone menu, Dashboard empty state | Command-F |
-| Ring Phone | Phone menu, phone card | |
+| Pair Device | Device menu, Dashboard empty state | Command-F |
+| Ring | Device menu, device card | |
 | Open CKonnekt | Menu Bar Item | |
-| Send Clipboard to Phone | Menu Bar Item, Clipboard page | |
+| Send Clipboard to Device | Menu Bar Item, Clipboard page | |
 | Show Sidebar | View menu | Command-Control-S |
 | Settings | CKonnekt menu | Command-, |
 
@@ -53,7 +53,7 @@ Every page says what will fill it, in one short line, and nothing else.
 
 | Page | What it says |
 | --- | --- |
-| Dashboard | No phone connected, with a Find Phone button |
+| Dashboard | No device paired, with a Pair a Device button |
 | Messages | Messages will appear here when received |
 | Calls | Call history will appear here |
 | Notifications | Notifications will appear here when received |
@@ -73,7 +73,7 @@ It says what the phone is doing, in words, and gets out of the way. The
 status is never a colour alone: "Connected", "Connecting..." and "Offline"
 are words, so they read the same for everyone and survive a screenshot.
 
-## The phone card
+## The device card
 
 One card at the top of the Dashboard, from the Bounce Connect reference.
 
@@ -87,10 +87,12 @@ One card at the top of the Dashboard, from the Bounce Connect reference.
 └──────────────────────────────────────────────┘
 ```
 
-The phone's name and its state are on the left, where the eye lands first.
-The battery is a pill at the top right, because that is the number people
-glance at. The last seen time and the Ring action sit under, in the order
-they matter.
+The device's name and its state are on the left, where the eye lands first.
+The icon says what kind of device it is, so the words next to it do not
+have to. The battery is a pill at the top right, because that is the number
+people glance at. The last seen time and the Ring action sit under, in the
+order they matter. A device without a ringer has no Ring action, and the
+card says "Use" and "Remove..." rather than naming a kind of device.
 
 One card, not a grid. A grid of tiles would make the phone one of many
 things on the page. It is the one thing.

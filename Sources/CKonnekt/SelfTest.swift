@@ -51,6 +51,8 @@ enum SelfTest {
             checkTransfers(model: model, context: context)
             checkContacts(model: model, context: context)
             checkMultiplePhones(model: model, context: context)
+            checkSensitiveAlerts(model: model, context: context)
+            checkComputerPeer(model: model)
             checkStoredItems(context: context)
 
             print(failures == 0 ? "SELFTEST PASS \(count) checks" : "SELFTEST FAIL \(failures) of \(count) checks")
@@ -176,9 +178,9 @@ enum SelfTest {
         model.pairing?.phase = .rejected
         check("a rejected pairing is shown", model.pairing?.phase == .rejected)
 
-        model.pairing?.phase = .failed("Unable to pair with this phone.")
+        model.pairing?.phase = .failed("Unable to pair with this device.")
         check("a failed pairing keeps its reason",
-              model.pairing?.phase == .failed("Unable to pair with this phone."))
+              model.pairing?.phase == .failed("Unable to pair with this device."))
 
         model.pairing = nil
         check("the pairing sheet closes", model.pairing == nil)
@@ -923,7 +925,7 @@ enum SelfTest {
                 && model.clipboardDeliveryDescription.contains(model.clipboardTargetName))
         let menu = model.menuSnapshot()
         check("the menu names the clipboard target",
-              menu.clipboardActionTitle == "Send Clipboard to \(menu.phoneName)")
+              menu.clipboardActionTitle == "Send Clipboard to \(menu.deviceName)")
         check("the menu enables clipboard sending for a connected target",
               menu.canSendClipboard)
 
@@ -1983,6 +1985,99 @@ enum SelfTest {
         context.delete(clipboard)
         context.delete(transfer)
         try? context.save()
+    }
+
+    /// The secrets in a phone's alert are hidden.
+    ///
+    /// The phone does not say which of its alerts are private, so the Mac
+    /// hides a code and a password by itself, the way Android and GrapheneOS
+    /// keep them out of sight.
+    private static func checkSensitiveAlerts(model: AppModel, context: ModelContext) {
+        var packet = NetworkPacket(type: .notification, body: [
+            "id": .string("secret-1"),
+            "appName": .string("Messages"),
+            "title": .string("Sign-in code"),
+            "text": .string("Your verification code is 482193."),
+        ])
+        guard let alert = PhoneAlert.parse(packet) else {
+            check("the alert with a code is read", false)
+            return
+        }
+
+        let hidden = NotificationPresenter.content(for: alert, hidesSecrets: true)
+        check("a code in an alert is hidden from Notification Center",
+              hidden.body.contains("482193") == false && hidden.body.contains("••••••"))
+        let shown = NotificationPresenter.content(for: alert, hidesSecrets: false)
+        check("the alert is shown in full when the hiding is turned off",
+              shown.body.contains("482193"))
+
+        // A password is hidden as well.
+        packet.body["id"] = .string("secret-2")
+        packet.body["title"] = .string("New sign-in")
+        packet.body["text"] = .string("Your password is Hunter2")
+        guard let password = PhoneAlert.parse(packet) else {
+            check("the alert with a password is read", false)
+            return
+        }
+        let hiddenPassword = NotificationPresenter.content(for: password, hidesSecrets: true)
+        check("a password in an alert is hidden from Notification Center",
+              hiddenPassword.body.contains("Hunter2") == false
+                && hiddenPassword.body.contains("•••"))
+
+        // An ordinary alert is left alone.
+        packet.body["id"] = .string("secret-3")
+        packet.body["title"] = .string("Alex")
+        packet.body["text"] = .string("Bring the good bread")
+        guard let ordinary = PhoneAlert.parse(packet) else {
+            check("the ordinary alert is read", false)
+            return
+        }
+        let kept = NotificationPresenter.content(for: ordinary, hidesSecrets: true)
+        check("an ordinary alert is shown as it came",
+              kept.body == "Bring the good bread")
+
+        // The store keeps the whole alert, so the code can still be copied.
+        model.record(alert)
+        let stored = (try? context.fetch(FetchDescriptor<PhoneNotification>())) ?? []
+        let row = stored.first { $0.notificationId == "secret-1" }
+        check("the alert keeps its full text in the store",
+              row?.text == "Your verification code is 482193.")
+        check("the hidden code can still be found",
+              model.verificationCode(for: row ?? PhoneNotification(notificationId: "none")) == "482193")
+        check("the secrets are hidden by default", model.hidesSensitiveContent)
+
+        // The user can show one alert in full.
+        if let row {
+            model.setRevealed(true, for: row)
+            check("the user can show one alert in full", row.isRevealed)
+            model.setRevealed(false, for: row)
+            check("the alert can be hidden again", row.isRevealed == false)
+        } else {
+            check("the user can show one alert in full", false)
+            check("the alert can be hidden again", false)
+        }
+
+        // The test leaves the store as it found it.
+        for row in stored where row.notificationId == "secret-1" || row.notificationId == "secret-2" {
+            context.delete(row)
+        }
+        try? context.save()
+    }
+
+    /// A paired computer is a device like any other, but it has no ringer.
+    private static func checkComputerPeer(model: AppModel) {
+        model.showSampleDevices([
+            LiveDevice(id: "computer-1", name: "Sample Desktop", type: "desktop",
+                       status: .connected, isPaired: true),
+        ])
+        SelfTestPacketTransport.shared.reset(outcome: .sent)
+        check("a computer cannot be rung", model.ring(deviceId: "computer-1") == false)
+        check("a computer gets no ring packet",
+              SelfTestPacketTransport.shared.attempts.isEmpty)
+        check("the computer is a paired device",
+              model.pairedDevices.contains { $0.id == "computer-1" })
+        check("the computer is shown as a computer",
+              DeviceKind(rawType: "desktop").title == "Computer")
     }
 
     private static func check(_ name: String, _ ok: Bool, _ detail: String = "") {

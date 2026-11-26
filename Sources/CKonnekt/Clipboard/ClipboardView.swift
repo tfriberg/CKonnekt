@@ -24,10 +24,10 @@ struct ClipboardView: View {
             Button {
                 model.sendClipboardNow()
             } label: {
-                Label("Send to Phone", systemImage: "paperplane")
+                Label("Send to Device", systemImage: "paperplane")
             }
             .disabled(model.canSendClipboard == false || model.selectedDevice?.status != .connected)
-            .help("Send what is on the Mac clipboard to your phone")
+            .help("Send what is on the Mac clipboard to the selected device")
         }
     }
 
@@ -45,25 +45,25 @@ struct ClipboardView: View {
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     } else {
-                        Text("No paired phone is selected")
+                        Text("No paired device is selected")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
                 }
                 Spacer()
-                Button("Send to Phone") { model.sendClipboardNow() }
+                Button("Send to Device") { model.sendClipboardNow() }
                     .buttonStyle(.borderedProminent)
                     .disabled(model.canSendClipboard == false || model.selectedDevice?.status != .connected)
-                    .help("Put what is on the Mac clipboard on your phone, where you can paste it")
+                    .help("Put what is on the Mac clipboard on the selected device, where you can paste it")
             }
             preview
                 .gridProbe("clipboard-preview", area: "page", edge: nil)
             Toggle("Share new copied text automatically", isOn: $model.sharesClipboardAutomatically)
                 .disabled(model.selectedDevice == nil)
-                .help("When on, newly copied text is sent automatically while the selected phone is connected")
+                .help("When on, newly copied text is sent automatically while the selected device is connected")
             Text(model.sharesClipboardAutomatically
                  ? automaticSharingDescription
-                 : "Nothing is sent automatically. Use Send to Phone when you want to share the clipboard.")
+                 : "Nothing is sent automatically. Use Send to Device when you want to share the clipboard.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .gridProbe("clipboard-promise", area: "page", edge: nil)
@@ -73,7 +73,7 @@ struct ClipboardView: View {
                     model.retryClipboard()
                 }
                 .buttonStyle(.borderedProminent)
-                .help("Send the same value again to the phone used by the failed attempt")
+                .help("Send the same value again to the device used by the failed attempt")
             }
         }
         .padding(Space.margin)
@@ -82,7 +82,7 @@ struct ClipboardView: View {
     /// What automatic sharing can promise while the phone may be offline.
     private var automaticSharingDescription: String {
         guard let device = model.selectedDevice else {
-            return "Choose a paired phone before turning on automatic sharing."
+            return "Choose a paired device before turning on automatic sharing."
         }
         return "New copied text is sent automatically while \(model.deviceDisplayName(for: device.id)) is connected. Copies made while it is offline are not queued. Manual Send is still available."
     }
@@ -154,7 +154,7 @@ private struct ClipboardRow: View {
             Image(systemName: symbol)
                 .foregroundStyle(.secondary)
                 .frame(width: 20)
-                .accessibilityLabel(entry.source == "phone" ? "From your phone" : "From this Mac")
+                .accessibilityLabel(entry.source == "phone" ? "From your device" : "From this Mac")
             VStack(alignment: .leading, spacing: Space.xs) {
                 if entry.kind == "image", let data = entry.imageData, let picture = NSImage(data: data) {
                     Image(nsImage: picture)
@@ -185,7 +185,7 @@ private struct ClipboardRow: View {
                     .accessibilityLabel(entry.kind == "image" ? "Copy this image" : "Copy this text")
                 Button("Send") { model.sendClipboardEntry(entry) }
                     .disabled(model.selectedDevice?.status != .connected)
-                    .help("Put this on the selected phone, where you can paste it")
+                    .help("Put this on the selected device, where you can paste it")
                     .accessibilityLabel(sendAccessibilityLabel)
             }
         }
@@ -194,15 +194,21 @@ private struct ClipboardRow: View {
 
     /// The target named for VoiceOver.
     private var sendAccessibilityLabel: String {
-        guard let device = model.selectedDevice else { return "Send to the selected phone" }
+        guard let device = model.selectedDevice else { return "Send to the selected device" }
         return "Send to \(model.deviceDisplayName(for: device.id))"
     }
 
     /// The symbol that says what the entry is.
+    ///
+    /// A text that came from a device shows the kind of device it came
+    /// from, the same icon the dashboard uses for it.
     private var symbol: String {
         switch entry.kind {
         case "image": return "photo"
-        default: return entry.source == "phone" ? "iphone.gen3" : "laptopcomputer"
+        default:
+            guard entry.source == "phone" else { return "laptopcomputer" }
+            let type = model.devices.first { $0.id == entry.deviceId }?.type ?? ""
+            return DeviceKind(rawType: type).symbol
         }
     }
 }

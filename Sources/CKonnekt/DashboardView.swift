@@ -12,9 +12,9 @@ struct DashboardView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: Space.md) {
                 if model.pairedDevices.isEmpty {
-                    NoPhoneView()
+                    NoDeviceView()
                 } else {
-                    PhoneSection(devices: model.pairedDevices) { device in
+                    DeviceSection(devices: model.pairedDevices) { device in
                         deviceToRemove = device
                     }
                 }
@@ -26,14 +26,14 @@ struct DashboardView: View {
         }
         .navigationTitle("Dashboard")
         .alert(
-            "Remove Phone?",
+            "Remove Device?",
             isPresented: Binding(
                 get: { deviceToRemove != nil },
                 set: { if $0 == false { deviceToRemove = nil } }
             ),
             presenting: deviceToRemove
         ) { device in
-            Button("Remove Phone", role: .destructive) {
+            Button("Remove", role: .destructive) {
                 model.unpair(deviceId: device.id)
                 deviceToRemove = nil
             }
@@ -41,7 +41,7 @@ struct DashboardView: View {
                 deviceToRemove = nil
             }
         } message: { device in
-            Text("\(model.deviceDisplayName(for: device.id)) will be unpaired and its trusted certificate will be removed. Other paired phones will keep working.")
+            Text("\(model.deviceDisplayName(for: device.id)) will be unpaired and its trusted certificate will be removed. Other paired devices will keep working.")
         }
     }
 }
@@ -124,10 +124,10 @@ private struct BuildStatusSection: View {
                 .gridProbe("runtime-section", area: "page", edge: nil)
             VStack(alignment: .leading, spacing: Space.md) {
                 runtimeRow(
-                    title: "Phone",
-                    detail: phoneDetail,
-                    symbol: "iphone.gen3",
-                    state: phoneState
+                    title: "Device",
+                    detail: deviceDetail,
+                    symbol: deviceSymbol,
+                    state: deviceState
                 )
                 runtimeRow(
                     title: "Clipboard",
@@ -192,7 +192,7 @@ private struct BuildStatusSection: View {
         }
     }
 
-    private var phoneState: RuntimeState {
+    private var deviceState: RuntimeState {
         guard let device = model.primaryDevice else { return .unavailable }
         switch device.status {
         case .connected: return .ready
@@ -201,12 +201,17 @@ private struct BuildStatusSection: View {
         }
     }
 
-    private var phoneDetail: String {
+    /// The icon of the kind of device that is selected.
+    private var deviceSymbol: String {
+        DeviceKind(rawType: model.selectedDevice?.type ?? "").symbol
+    }
+
+    private var deviceDetail: String {
         guard let device = model.selectedDevice else {
-            return "No phone is paired."
+            return "No device is paired."
         }
         let count = model.pairedDevices.count
-        let scope = count == 1 ? "" : " \(count) phones are paired; this one is selected."
+        let scope = count == 1 ? "" : " \(count) devices are paired; this one is selected."
         let name = model.deviceDisplayName(for: device.id)
         switch device.status {
         case .connected:
@@ -237,12 +242,12 @@ private struct BuildStatusSection: View {
         switch model.clipboardDelivery {
         case .idle:
             guard model.primaryDevice?.status == .connected else {
-                return "The phone is not connected. Phone-to-Mac can still arrive when the phone sends it."
+                return "The device is not connected. Device-to-Mac can still arrive when the device sends it."
             }
             guard model.canSendClipboard else {
-                return "The Mac clipboard is empty. Phone-to-Mac can still arrive when the phone sends it."
+                return "The Mac clipboard is empty. Device-to-Mac can still arrive when the device sends it."
             }
-            let target = model.selectedDevice.map { model.deviceDisplayName(for: $0.id) } ?? "the selected phone"
+            let target = model.selectedDevice.map { model.deviceDisplayName(for: $0.id) } ?? "the selected device"
             return model.sharesClipboardAutomatically
                 ? "Manual Send is ready. New copied text is sent automatically while \(target) is connected."
                 : "Manual Send is ready. Automatic sharing is off."
@@ -275,7 +280,7 @@ private struct BuildStatusSection: View {
 
     private var messageDetail: String {
         guard model.selectedDevice?.status == .connected else {
-            return "The phone is not connected."
+            return "The device is not connected."
         }
         guard let outgoing = selectedOutgoingMessages.first else {
             return "Ready. No text has been sent from this Mac yet."
@@ -320,21 +325,21 @@ private struct BuildStatusSection: View {
         }
         switch model.notificationPermission {
         case .allowed:
-            return "Phone alerts can be delivered to Notification Center."
+            return "Alerts can be delivered to Notification Center."
         case .provisional:
-            return "Phone alerts can be delivered quietly to Notification Center."
+            return "Alerts can be delivered quietly to Notification Center."
         case .denied:
-            return "Phone alerts are recorded in CKonnekt, but macOS blocks Notification Center delivery."
+            return "Alerts are recorded in CKonnekt, but macOS blocks Notification Center delivery."
         case .notDetermined:
-            return "Phone alerts are recorded in CKonnekt. Notification Center permission has not been requested."
+            return "Alerts are recorded in CKonnekt. Notification Center permission has not been requested."
         case .unknown:
-            return "Phone alerts are recorded in CKonnekt. Notification Center permission is being checked."
+            return "Alerts are recorded in CKonnekt. Notification Center permission is being checked."
         }
     }
 }
 
-/// The paired phones and the controls that choose or remove one.
-private struct PhoneSection: View {
+/// The paired devices and the controls that choose or remove one.
+private struct DeviceSection: View {
     @Environment(AppModel.self) private var model
     let devices: [LiveDevice]
     let onRemove: (LiveDevice) -> Void
@@ -342,15 +347,15 @@ private struct PhoneSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Space.md) {
             HStack {
-                Text(devices.count == 1 ? "Phone" : "Paired Phones")
+                Text(devices.count == 1 ? "Device" : "Paired Devices")
                     .font(.headline)
                 Spacer()
-                Button("Pair Another Phone…") { model.showFindPhone() }
-                    .help("Pair another phone without removing the phones already paired")
+                Button("Pair Another Device…") { model.showFindPhone() }
+                    .help("Pair another device without removing the devices already paired")
             }
             .gridProbe("phone-section", area: "page")
             if devices.count > 1 {
-                Text("New clipboard sends, messages, and file transfers go to the selected phone. A reply in an existing conversation stays with the phone that supplied it.")
+                Text("New clipboard sends, messages, and file transfers go to the selected device. A reply in an existing conversation stays with the device that supplied it.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -361,7 +366,7 @@ private struct PhoneSection: View {
     }
 }
 
-/// The card that shows the phone: who it is, whether it is connected, how
+/// The card that shows the device: who it is, whether it is connected, how
 /// much battery it has, and when it was last seen.
 struct DeviceCard: View {
     @Environment(AppModel.self) private var model
@@ -370,6 +375,14 @@ struct DeviceCard: View {
 
     private var isSelected: Bool {
         model.selectedDeviceId == device.id
+    }
+
+    /// What kind of device this is.
+    ///
+    /// The icon beside the name says it too, so the actions do not have to
+    /// name the kind again.
+    private var kind: DeviceKind {
+        DeviceKind(rawType: device.type)
     }
 
     var body: some View {
@@ -398,19 +411,22 @@ struct DeviceCard: View {
                 LastSeenLabel(date: device.lastSeen)
                     .gridProbe("last-seen", area: "card", edge: "foot")
                 Spacer(minLength: Space.md)
-                RingButton(device: device)
-                    .gridProbe("ring", area: "card", edge: "=trail>")
+                // A computer has no ringer, so there is nothing to ring.
+                if kind.canRing {
+                    RingButton(device: device)
+                        .gridProbe("ring", area: "card", edge: "=trail>")
+                }
             }
             HStack(spacing: Space.sm) {
                 if isSelected == false {
-                    Button("Use This Phone") { model.selectDevice(device.id) }
-                        .help("Use this phone for new clipboard sends, messages, and file transfers")
+                    Button("Use") { model.selectDevice(device.id) }
+                        .help("Use this device for new clipboard sends, messages, and file transfers")
                 }
                 Spacer(minLength: Space.md)
-                Button("Remove Phone…", role: .destructive) {
+                Button("Remove…", role: .destructive) {
                     onRemove()
                 }
-                .help("Unpair this phone and remove only this phone")
+                .help("Unpair this device and remove only this device")
             }
         }
         .padding(Space.lg)
@@ -441,8 +457,8 @@ private struct RingButton: View {
             Label(justRang ? "Ringing…" : "Ring", systemImage: "bell")
         }
         .disabled(device.status != .connected || justRang)
-        .help("Make the phone ring, so you can find it")
-        .accessibilityLabel(justRang ? "The phone is ringing" : "Ring the phone")
+        .help("Make the device ring, so you can find it")
+        .accessibilityLabel(justRang ? "The device is ringing" : "Ring the device")
     }
 }
 
@@ -451,21 +467,11 @@ private struct DeviceGlyph: View {
     let type: String
 
     var body: some View {
-        Image(systemName: symbol)
+        Image(systemName: DeviceKind(rawType: type).symbol)
             .font(.system(size: 16, weight: .medium))
             .foregroundStyle(Palette.accent)
             .frame(width: 32, height: 32)
             .background(Palette.accent.opacity(0.15), in: RoundedRectangle(cornerRadius: 8))
-    }
-
-    private var symbol: String {
-        switch type {
-        case "tablet": "ipad"
-        case "tv": "tv"
-        case "laptop": "laptopcomputer"
-        case "desktop": "desktopcomputer"
-        default: "iphone.gen3"
-        }
     }
 }
 
@@ -516,7 +522,7 @@ private struct BatteryPill: View {
         .padding(.horizontal, Space.sm)
         .padding(.vertical, Space.xs)
         .background(.quaternary, in: Capsule())
-        .help("Battery level of your phone")
+        .help("Battery level of the device")
     }
 
     /// The glyph. A charging phone gets the bolt, the rest get the level.
@@ -550,17 +556,17 @@ private struct LastSeenLabel: View {
     }
 }
 
-/// The state before a phone has been found.
-private struct NoPhoneView: View {
+/// The state before a device has been found.
+private struct NoDeviceView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
         ContentUnavailableView {
-            Label("No phone paired", systemImage: "iphone.slash")
+            Label("No device paired", systemImage: "square.dashed")
         } description: {
-            Text("Look for your phone on this network to get started.")
+            Text("Look for a device on this network to get started.")
         } actions: {
-            Button("Pair a Phone") { model.showFindPhone() }
+            Button("Pair a Device") { model.showFindPhone() }
                 .buttonStyle(.borderedProminent)
         }
     }

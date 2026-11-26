@@ -21,9 +21,9 @@ public enum SendOutcome: String, Sendable, Equatable {
     public var reason: String? {
         switch self {
         case .sent: return nil
-        case .noPhone: return "There is no phone to send it to."
-        case .linkNotReady: return "The phone is not connected."
-        case .notPaired: return "The phone is not paired with this Mac."
+        case .noPhone: return "There is no device to send it to."
+        case .linkNotReady: return "The device is not connected."
+        case .notPaired: return "The device is not paired with this Mac."
         }
     }
 }

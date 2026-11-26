@@ -153,7 +153,16 @@ final class NotificationPresenter {
 
     /// Shows an alert from the phone, or takes it away when the phone has
     /// dismissed it.
-    func present(_ alert: PhoneAlert, from deviceId: String, iconData: Data? = nil) async {
+    ///
+    /// The secrets in the alert are hidden when `hidesSecrets` is true, so a
+    /// one-time code or a password is not read out from a banner or from the
+    /// lock screen.
+    func present(
+        _ alert: PhoneAlert,
+        from deviceId: String,
+        iconData: Data? = nil,
+        hidesSecrets: Bool = false
+    ) async {
         guard alert.isCancelled == false else {
             await remove(alert.id, from: deviceId)
             return
@@ -163,8 +172,13 @@ final class NotificationPresenter {
             return
         }
 
-        let content = Self.content(for: alert, from: deviceId, iconData: iconData)
-        let category = Self.category(for: alert, from: deviceId)
+        let content = Self.content(
+            for: alert,
+            from: deviceId,
+            iconData: iconData,
+            hidesSecrets: hidesSecrets
+        )
+        let category = Self.category(for: alert, from: deviceId, hidesSecrets: hidesSecrets)
         register(category)
         content.categoryIdentifier = category.identifier
 
@@ -224,20 +238,25 @@ final class NotificationPresenter {
     }
 
     /// The content of a notification from the phone.
+    ///
+    /// The secrets in the alert are hidden when `hidesSecrets` is true.
     static func content(
         for alert: PhoneAlert,
         from deviceId: String = "",
-        iconData: Data? = nil
+        iconData: Data? = nil,
+        hidesSecrets: Bool = false
     ) -> UNMutableNotificationContent {
         let content = UNMutableNotificationContent()
-        if alert.title.isEmpty {
+        let masked = hidesSecrets ? SensitiveContent.mask(alert) : nil
+        let title = masked?.title ?? alert.title
+        if title.isEmpty {
             // An alert without a title still has to say where it came from.
             content.title = alert.appName
         } else {
-            content.title = alert.title
+            content.title = title
             content.subtitle = alert.appName
         }
-        content.body = body(for: alert)
+        content.body = body(for: alert, hidesSecrets: hidesSecrets)
         if alert.isSilent == false {
             content.sound = .default
         }
@@ -281,12 +300,26 @@ final class NotificationPresenter {
     ///
     /// The phone can offer more actions than one notification carries. The
     /// ones that do not fit are written into the body, so nothing is lost.
-    static func body(for alert: PhoneAlert) -> String {
-        AlertActions.body(text: alert.text, titles: alert.actionTitles)
+    ///
+    /// The secrets in the alert are hidden when `hidesSecrets` is true.
+    static func body(for alert: PhoneAlert, hidesSecrets: Bool = false) -> String {
+        let masked = hidesSecrets ? SensitiveContent.mask(alert) : nil
+        return AlertActions.body(
+            text: masked?.text ?? alert.text,
+            titles: masked?.actionTitles ?? alert.actionTitles
+        )
     }
 
     /// The category that carries the phone's actions.
-    static func category(for alert: PhoneAlert, from deviceId: String = "") -> UNNotificationCategory {
+    ///
+    /// The secrets in the alert are hidden when `hidesSecrets` is true. The
+    /// action keeps the phone's own title as its identifier, so the phone
+    /// still gets back the action it offered.
+    static func category(
+        for alert: PhoneAlert,
+        from deviceId: String = "",
+        hidesSecrets: Bool = false
+    ) -> UNNotificationCategory {
         var actions: [UNNotificationAction] = []
         if VerificationCode.find(in: alert) != nil {
             actions.append(
@@ -297,8 +330,11 @@ final class NotificationPresenter {
                 )
             )
         }
-        for title in AlertActions.shown(alert.actionTitles) where title.isEmpty == false {
-            actions.append(UNNotificationAction(identifier: title, title: title, options: []))
+        let masked = hidesSecrets ? SensitiveContent.mask(alert) : nil
+        let shown = AlertActions.shown(alert.actionTitles)
+        for (index, title) in shown.enumerated() where title.isEmpty == false {
+            let visible = masked.map { index < $0.actionTitles.count ? $0.actionTitles[index] : title } ?? title
+            actions.append(UNNotificationAction(identifier: title, title: visible, options: []))
         }
         if alert.replyId != nil {
             actions.append(

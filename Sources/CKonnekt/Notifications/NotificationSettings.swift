@@ -34,7 +34,7 @@ struct NotificationSettings: View {
             } header: {
                 Text("Quiet Mode")
             } footer: {
-                Text("Phone alerts are still saved in CKonnekt while quiet mode is on, but they do not appear in Notification Center.")
+                Text("Alerts are still saved in CKonnekt while quiet mode is on, but they do not appear in Notification Center.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -43,7 +43,16 @@ struct NotificationSettings: View {
             } header: {
                 Text("Verification Codes")
             } footer: {
-                Text("Off by default. When on, a likely code in a phone alert is copied to this Mac as soon as the alert arrives.")
+                Text("Off by default. When on, a likely code in an alert is copied to this Mac as soon as the alert arrives.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Section {
+                Toggle("Hide codes and passwords in notifications", isOn: hideSensitiveContentBinding)
+            } header: {
+                Text("Sensitive Content")
+            } footer: {
+                Text("On by default. A one-time code or a password in an alert is shown as dots, in Notification Center and in this app. The code can still be copied, and one alert at a time can be shown in full.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -99,6 +108,14 @@ struct NotificationSettings: View {
         )
     }
 
+    /// Whether the secrets in a phone's alerts are hidden.
+    private var hideSensitiveContentBinding: Binding<Bool> {
+        Binding(
+            get: { model.hidesSensitiveContent },
+            set: { model.hidesSensitiveContent = $0 }
+        )
+    }
+
     /// What the quiet-mode control says right now.
     private var suppressionStatus: String {
         guard let suppression = model.notificationSuppression,
@@ -135,7 +152,7 @@ struct NotificationSettings: View {
                 .foregroundStyle(.orange)
             } else {
                 Label(
-                    "Phone alerts stay in this app, but macOS will not show them in Notification Center.",
+                    "Alerts stay in this app, but macOS will not show them in Notification Center.",
                     systemImage: "exclamationmark.triangle.fill"
                 )
                 .foregroundStyle(.orange)
@@ -144,10 +161,10 @@ struct NotificationSettings: View {
                 }
             }
         case .allowed:
-            Label("Phone alerts can appear in Notification Center.", systemImage: "checkmark.circle.fill")
+            Label("Alerts can appear in Notification Center.", systemImage: "checkmark.circle.fill")
                 .foregroundStyle(.secondary)
         case .provisional:
-            Label("Phone alerts can appear in Notification Center, without sound.", systemImage: "checkmark.circle.fill")
+            Label("Alerts can appear in Notification Center, without sound.", systemImage: "checkmark.circle.fill")
                 .foregroundStyle(.secondary)
         }
     }

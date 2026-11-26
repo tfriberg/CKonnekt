@@ -12,6 +12,8 @@ enum SeedData {
     /// The device id of the sample phone. It has the shape the protocol wants:
     /// 32 to 38 letters, digits, underscore and dash.
     static let sampleDeviceId = "ckonnektsamplephone000000000001"
+    /// The device id of the sample computer.
+    static let sampleComputerId = "ckonnektsamplecomputer0000000001"
 
     static func insertIfRequested(into model: AppModel) {
         guard ProcessInfo.processInfo.environment["APP_SEED"] == "1" else { return }
@@ -48,6 +50,16 @@ enum SeedData {
                 lastSeen: Date(timeIntervalSinceNow: -45),
                 batteryPercent: 82,
                 isCharging: false
+            ),
+            LiveDevice(
+                id: sampleComputerId,
+                name: "Sample Desktop",
+                type: "desktop",
+                host: "192.0.2.77",
+                port: 1716,
+                status: .connected,
+                isPaired: true,
+                lastSeen: Date(timeIntervalSinceNow: -90)
             )
         ])
 
@@ -106,6 +118,13 @@ enum SeedData {
         phone.isCharging = false
         phone.lastSeen = Date(timeIntervalSinceNow: -45)
         context.insert(phone)
+
+        // A computer that is paired as well, so the dashboard shows what a
+        // device that is not a phone looks like.
+        let computer = Device(deviceId: sampleComputerId, name: "Sample Desktop", type: "desktop")
+        computer.isReachable = true
+        computer.lastSeen = Date(timeIntervalSinceNow: -90)
+        context.insert(computer)
     }
 
     /// Two conversations with a few messages in them.
@@ -220,6 +239,17 @@ enum SeedData {
         )
         code.timestamp = Date(timeIntervalSinceNow: -180)
         context.insert(code)
+
+        // A password, so the page shows what a hidden secret looks like.
+        let password = PhoneNotification(
+            notificationId: "n4",
+            deviceId: sampleDeviceId,
+            appName: "Password Manager",
+            title: "New sign-in",
+            text: "Your password is Hunter2"
+        )
+        password.timestamp = Date(timeIntervalSinceNow: -240)
+        context.insert(password)
     }
 
     /// The apps that have sent alerts, so the settings screen has something

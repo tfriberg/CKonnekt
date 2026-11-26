@@ -592,7 +592,7 @@ public final class ConnectionManager: @unchecked Sendable {
             }
             onEvent(.pairingFinished(
                 deviceId: deviceId,
-                result: .failed("The phone is not connected."),
+                result: .failed("The device is not connected."),
                 trustEpoch: epoch
             ))
             return

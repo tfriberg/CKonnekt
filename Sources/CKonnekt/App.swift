@@ -37,13 +37,13 @@ struct CKonnektApp: App {
         .commands {
             SidebarCommands()
             ToolbarCommands()
-            CommandMenu("Phone") {
-                Button("Pair Phone…") { model.showFindPhone() }
+            CommandMenu("Device") {
+                Button("Pair Device…") { model.showFindPhone() }
                     .keyboardShortcut("f")
                 Divider()
-                Button("Ring Phone") { ringThePhone() }
+                Button("Ring") { ringThePhone() }
                     .disabled(!menu.canRing)
-                    .help("Make the phone ring, so you can find it")
+                    .help("Make the device ring, so you can find it")
             }
         }
 
@@ -94,8 +94,10 @@ struct CKonnektApp: App {
         let id = paired?.id
         if pairedDeviceId != id { pairedDeviceId = id }
         // Ring is a live network action. It is available only while the
-        // selected phone is connected.
+        // selected device is connected, and only for a device that has a
+        // ringer at all.
         let canRingNow = paired?.status == .connected
+            && DeviceKind(rawType: paired?.type ?? "").canRing
         if canRing != canRingNow { canRing = canRingNow }
     }
 }

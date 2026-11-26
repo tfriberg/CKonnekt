@@ -36,7 +36,7 @@ struct FilesView: View {
             } label: {
                 Label("Send File…", systemImage: "paperplane")
             }
-            .help("Send a file to your phone")
+            .help("Send a file to your device")
         }
         .onDrop(of: [UTType.fileURL], isTargeted: $isDropTargeted) { providers in
             send(providers)
@@ -49,7 +49,7 @@ struct FilesView: View {
         panel.canChooseFiles = true
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = true
-        panel.message = "Choose a file to send to your phone"
+        panel.message = "Choose a file to send to your device"
         guard panel.runModal() == .OK else { return }
         for url in panel.urls {
             model.sendFile(at: url)
@@ -81,10 +81,10 @@ private struct TransferRow: View {
 
     var body: some View {
         HStack(spacing: Space.md) {
-            Image(systemName: transfer.direction == "toPhone" ? "iphone.gen3" : "arrow.down.circle")
+            Image(systemName: transfer.direction == "toPhone" ? "paperplane" : "arrow.down.circle")
                 .foregroundStyle(.secondary)
                 .frame(width: 20)
-                .accessibilityLabel(transfer.direction == "toPhone" ? "To your phone" : "From your phone")
+                .accessibilityLabel(transfer.direction == "toPhone" ? "To your device" : "From your device")
             VStack(alignment: .leading, spacing: Space.xs) {
                 Text(transfer.filename)
                     .lineLimit(1)

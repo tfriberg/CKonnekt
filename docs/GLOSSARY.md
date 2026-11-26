@@ -4,11 +4,11 @@ CKonnekt. Every name the app puts on screen lives here. One word per idea.
 
 | Term | Means | Not |
 | --- | --- | --- |
-| Phone | The paired Android device | device, peer, remote |
-| Device | Any discovered KDE Connect participant, paired or not | phone, gadget |
-| Pair | Make the Mac and the phone trust each other | link, connect, bind |
-| Connect | A live link to the phone | pair, attach |
-| Dashboard | The first page, showing phone status | Home, Overview |
+| Phone | A device that is a phone, such as the paired Android phone | computer, desktop |
+| Device | Any KDE Connect participant, paired or not, a phone or a computer | phone, gadget, peer |
+| Pair | Make the Mac and the device trust each other | link, connect, bind |
+| Connect | A live link to the device | pair, attach |
+| Dashboard | The first page, showing device status | Home, Overview |
 | Messages | SMS threads from the phone | SMS, Texts, Chat |
 | Conversation | One message thread with one address | thread, chat, session |
 | Message | One text inside a conversation | SMS, text, bubble |
@@ -18,15 +18,15 @@ CKonnekt. Every name the app puts on screen lives here. One word per idea.
 | Notification | An alert mirrored from the phone | alert, toast, banner |
 | Clipboard | The shared text and image buffer | pasteboard, copy buffer |
 | Copy | Put an item on the Mac clipboard | copy to, grab |
-| Transfer | A file moving to or from the phone | share, send file, job |
-| Send to Phone | Move a file to the phone | upload, push |
-| Receive from Phone | Move a file to the Mac | download, pull |
+| Transfer | A file moving to or from the device | share, send file, job |
+| Send to Device | Move a file to the device | upload, push |
+| Receive from Device | Move a file to the Mac | download, pull |
 | Files | The page listing transfers | Transfers, Sharing |
 | File Browser | The page showing the phone's folders | Remote Files, Explorer |
 | Contacts | The phone's address book | People, Address Book |
 | Call | A phone call placed on the phone | Ring, Dial |
-| Ring | Make the phone make a sound | Ping, Find Phone |
-| Battery | The phone's remaining charge | Power, Charge |
+| Ring | Make a device that has a ringer make a sound | Ping, Find Phone |
+| Battery | The device's remaining charge | Power, Charge |
 | Settings | The preferences pages | Preferences, Options |
 | Menu Bar | The strip along the top of the screen | Status Bar, Toolbar |
 | Menu Bar Item | The CKonnekt icon in the menu bar | status item, tray icon |
@@ -35,10 +35,13 @@ CKonnekt. Every name the app puts on screen lives here. One word per idea.
 
 | Term | Means | Not |
 | --- | --- | --- |
-| Find Phone | Search for a phone to pair with | Discover, Scan, Add Device |
+| Pair Device | Search for a device to pair with | Discover, Scan, Find Phone |
+| Use | Make a device the target for new work | Select, Choose, Activate |
+| Remove | Unpair a device and forget its certificate | Delete, Erase, Unpair |
 | Open CKonnekt | Bring the main window forward | Show, Launch, Reveal |
-| Send Clipboard to Phone | Send the current clipboard to the phone at once | Push Clipboard, Sync Now |
+| Send Clipboard to Device | Send the current clipboard to the selected device at once | Push Clipboard, Sync Now |
 | Mark as Read | Clear a notification's unread state | Read, Acknowledge |
+| Clear on Device | Remove an alert on the device it came from | Clear on Phone, Dismiss |
 | Dismiss | Clear a notification without acting on it | Clear, Remove, Close |
 | Delete | Erase something that cannot be brought back | Remove, Erase |
 | Allow | Let an app send notifications to the Mac | Enable, Permit |

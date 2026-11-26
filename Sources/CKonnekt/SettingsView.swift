@@ -72,8 +72,8 @@ struct GeneralSettings: View {
                 LabeledContent("Name", value: Host.current().localizedName ?? "Mac")
                 LabeledContent("Protocol version", value: "\(NetworkPacket.protocolVersion)")
                 if let device = model.primaryDevice {
-                    LabeledContent("Selected phone", value: model.deviceDisplayName(for: device.id))
-                    LabeledContent("Phone status", value: status(device))
+                    LabeledContent("Selected device", value: model.deviceDisplayName(for: device.id))
+                    LabeledContent("Device status", value: status(device))
                 }
             }
             Section {
@@ -85,7 +85,7 @@ struct GeneralSettings: View {
             } header: {
                 Text("Clipboard")
             } footer: {
-                Text("Automatic sharing is off by default. When on, it sends newly copied text while the selected phone is connected, without requiring background clipboard access on Android. Copies made while the phone is offline are not queued.")
+                Text("Automatic sharing is off by default. When on, it sends newly copied text while the selected device is connected, without requiring background clipboard access on Android. Copies made while the device is offline are not queued.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

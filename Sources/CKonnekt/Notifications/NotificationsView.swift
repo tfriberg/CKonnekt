@@ -1,3 +1,4 @@
+import CKonnektKit
 import SwiftData
 import SwiftUI
 
@@ -41,7 +42,7 @@ struct NotificationsView: View {
                 Label("Refresh Notifications", systemImage: "arrow.clockwise")
             }
             .disabled(model.selectedDevice?.status != .connected)
-            .help("Ask the phone for the notifications it is showing now")
+            .help("Ask the device for the notifications it is showing now")
         }
     }
 
@@ -52,15 +53,46 @@ struct NotificationsView: View {
     @ViewBuilder
     private func menu(for alert: PhoneNotification) -> some View {
         if alert.actionTitles.isEmpty == false {
-            ForEach(alert.actionTitles, id: \.self) { title in
-                Button(title) { model.trigger(action: title, on: alert) }
+            ForEach(Array(alert.actionTitles.enumerated()), id: \.offset) { index, title in
+                Button(shownActionTitle(index, title, for: alert)) { model.trigger(action: title, on: alert) }
             }
             Divider()
         }
         if model.verificationCode(for: alert) != nil {
             Button("Copy Code") { model.copyVerificationCode(from: alert) }
         }
-        Button("Clear on Phone") { model.clear(alert) }
+        if model.hidesSensitiveContent && masked(alert).holdsSecret {
+            Button(alert.isRevealed ? "Hide Content" : "Show Content") {
+                model.setRevealed(alert.isRevealed == false, for: alert)
+            }
+            Divider()
+        }
+        Button("Clear on Device") { model.clear(alert) }
+    }
+
+    /// The alert with its secrets hidden.
+    private func masked(_ alert: PhoneNotification) -> SensitiveContent.Masked {
+        SensitiveContent.mask(
+            title: alert.title,
+            text: alert.text,
+            actionTitles: alert.actionTitles,
+            appName: alert.appName
+        )
+    }
+
+    /// The name of an action, with the secret in it hidden.
+    ///
+    /// The phone still gets its own title back, so the action it offered is
+    /// the action that happens.
+    private func shownActionTitle(
+        _ index: Int,
+        _ title: String,
+        for alert: PhoneNotification
+    ) -> String {
+        guard model.hidesSensitiveContent, alert.isRevealed == false else { return title }
+        let hidden = masked(alert)
+        guard index < hidden.actionTitles.count else { return title }
+        return hidden.actionTitles[index]
     }
 }
 
@@ -70,6 +102,19 @@ private struct AlertRow: View {
     let alert: PhoneNotification
 
     var body: some View {
+        // The mask is worked out once, so a long list does not run the same
+        // rules over every row again and again.
+        let masked = SensitiveContent.mask(
+            title: alert.title,
+            text: alert.text,
+            actionTitles: alert.actionTitles,
+            appName: alert.appName
+        )
+        let hidesSecret = model.hidesSensitiveContent
+            && alert.isRevealed == false
+            && masked.holdsSecret
+        let title = hidesSecret ? masked.title : alert.title
+        let text = hidesSecret ? masked.text : alert.text
         VStack(alignment: .leading, spacing: Space.xs) {
             HStack(alignment: .firstTextBaseline, spacing: Space.sm) {
                 Text(alert.appName)
@@ -85,22 +130,27 @@ private struct AlertRow: View {
                     .font(.caption)
                     .foregroundStyle(.tertiary)
             }
-            if alert.title.isEmpty == false {
-                Text(alert.title)
+            if title.isEmpty == false {
+                Text(title)
                     .font(.headline)
             }
-            if alert.text.isEmpty == false {
-                Text(alert.text)
+            if text.isEmpty == false {
+                Text(text)
                     .foregroundStyle(.secondary)
                     .lineLimit(3)
             }
-            if model.verificationCode(for: alert) != nil {
-                HStack {
-                    Spacer()
+            HStack {
+                if hidesSecret {
+                    Button("Show Content") { model.setRevealed(true, for: alert) }
+                        .buttonStyle(.link)
+                        .help("Show the hidden part of this alert in full")
+                }
+                if model.verificationCode(for: alert) != nil {
                     Button("Copy Code") { model.copyVerificationCode(from: alert) }
                         .buttonStyle(.link)
                         .help("Copy the likely verification code to this Mac")
                 }
+                Spacer()
             }
         }
         .padding(.vertical, Space.xs)

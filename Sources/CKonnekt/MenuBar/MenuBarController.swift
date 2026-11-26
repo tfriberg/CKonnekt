@@ -6,16 +6,16 @@ import CKonnektKit
 /// The menu is built when it opens, so the values are always the ones of
 /// that moment.
 struct MenuSnapshot {
-    /// The name of the phone, when there is one.
-    var phoneName: String = ""
-    /// The phone's state and battery in one line.
-    var phoneSummary: String = ""
-    /// Whether a paired phone is selected as the target.
-    var hasPhone: Bool = false
-    /// How many phones are paired.
-    var pairedPhoneCount: Int = 0
-    /// How many discovered phones are not paired.
-    var discoveredPhoneCount: Int = 0
+    /// The name of the device, when there is one.
+    var deviceName: String = ""
+    /// The device's state and battery in one line.
+    var deviceSummary: String = ""
+    /// Whether a paired device is selected as the target.
+    var hasDevice: Bool = false
+    /// How many devices are paired.
+    var pairedDeviceCount: Int = 0
+    /// How many discovered devices are not paired.
+    var discoveredDeviceCount: Int = 0
     /// Whether the selected target is connected now.
     var isTargetConnected: Bool = false
     /// Whether the Mac clipboard has something to send.
@@ -25,7 +25,7 @@ struct MenuSnapshot {
 
     /// The title that names the exact clipboard target.
     var clipboardActionTitle: String {
-        hasPhone ? "Send Clipboard to \(phoneName)" : "Send Clipboard"
+        hasDevice ? "Send Clipboard to \(deviceName)" : "Send Clipboard"
     }
 }
 
@@ -121,18 +121,18 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         menu.removeAllItems()
         let snapshot = MenuState.shared.snapshot()
 
-        if snapshot.hasPhone {
-            menu.addItem(disabledItem(snapshot.phoneName))
-            menu.addItem(disabledItem(snapshot.phoneSummary))
+        if snapshot.hasDevice {
+            menu.addItem(disabledItem(snapshot.deviceName))
+            menu.addItem(disabledItem(snapshot.deviceSummary))
         } else {
-            menu.addItem(disabledItem("No paired phone"))
+            menu.addItem(disabledItem("No paired device"))
         }
-        if snapshot.pairedPhoneCount > 1 {
-            menu.addItem(disabledItem("\(snapshot.pairedPhoneCount) paired phones"))
+        if snapshot.pairedDeviceCount > 1 {
+            menu.addItem(disabledItem("\(snapshot.pairedDeviceCount) paired devices"))
         }
-        if snapshot.discoveredPhoneCount > 0 {
-            let noun = snapshot.discoveredPhoneCount == 1 ? "phone" : "phones"
-            menu.addItem(disabledItem("\(snapshot.discoveredPhoneCount) unpaired \(noun) found"))
+        if snapshot.discoveredDeviceCount > 0 {
+            let noun = snapshot.discoveredDeviceCount == 1 ? "device" : "devices"
+            menu.addItem(disabledItem("\(snapshot.discoveredDeviceCount) unpaired \(noun) found"))
         }
         menu.addItem(.separator())
 
@@ -144,11 +144,11 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         send.target = self
         send.isEnabled = snapshot.canSendClipboard
         if snapshot.canSendClipboard {
-            send.toolTip = "Send what is on the Mac clipboard to \(snapshot.phoneName), so you can paste it there"
-        } else if snapshot.hasPhone == false {
-            send.toolTip = "No paired phone is selected"
+            send.toolTip = "Send what is on the Mac clipboard to \(snapshot.deviceName), so you can paste it there"
+        } else if snapshot.hasDevice == false {
+            send.toolTip = "No paired device is selected"
         } else if snapshot.isTargetConnected == false {
-            send.toolTip = "The selected phone is not connected"
+            send.toolTip = "The selected device is not connected"
         } else {
             send.toolTip = "The clipboard is empty"
         }

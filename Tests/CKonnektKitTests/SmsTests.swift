@@ -319,6 +319,6 @@ struct SendOutcomeTests {
         #expect(SendOutcome.notPaired.isSent == false)
         #expect(SendOutcome.noPhone.reason?.isEmpty == false)
         #expect(SendOutcome.linkNotReady.reason?.isEmpty == false)
-        #expect(SendOutcome.notPaired.reason == "The phone is not paired with this Mac.")
+        #expect(SendOutcome.notPaired.reason == "The device is not paired with this Mac.")
     }
 }

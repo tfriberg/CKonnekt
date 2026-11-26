@@ -24,7 +24,7 @@ struct ContentView: View {
             ComposeSheet(
                 model: model,
                 deviceId: model.composeDeviceId,
-                deviceName: model.composeDeviceId.map(model.deviceName(for:)) ?? "No phone",
+                deviceName: model.composeDeviceId.map(model.deviceName(for:)) ?? "No device",
                 preset: model.composePreset,
                 textPreset: model.composeTextPreset
             ) { address, text in
