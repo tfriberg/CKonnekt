@@ -25,11 +25,17 @@ private struct DeviceListView: View {
     @State private var selection: String?
     @FocusState private var listHasFocus: Bool
 
+    /// The height of the device list.
+    ///
+    /// Five devices fit without scrolling, so a short list is read at a
+    /// glance and a long one scrolls.
+    private static let listHeight: CGFloat = 240
+
     var body: some View {
         VStack(spacing: 0) {
             if let error = model.discoveryError {
                 SearchFailedView(message: error)
-            } else if model.devices.isEmpty {
+            } else if model.listedDevices.isEmpty {
                 SearchingView()
             } else {
                 list
@@ -43,7 +49,7 @@ private struct DeviceListView: View {
 
     /// The list of devices.
     private var list: some View {
-        List(model.devices, selection: $selection) { device in
+        List(model.listedDevices, selection: $selection) { device in
             DeviceRow(device: device)
                 .tag(device.id)
                 .disabled(device.isPaired)
@@ -53,34 +59,63 @@ private struct DeviceListView: View {
                 }
         }
         .listStyle(.inset)
+        .frame(height: Self.listHeight)
         .focused($listHasFocus)
         .onChange(of: listHasFocus) { _, focused in
             if focused == false { return }
             // The first phone starts out selected, so the arrow keys work
             // right away.
-            if selection == nil { selection = model.devices.first?.id }
+            if selection == nil { selection = model.listedDevices.first?.id }
         }
-        .onChange(of: model.devices.count) { _, _ in
-            if selection == nil { selection = model.devices.first?.id }
+        .onChange(of: model.listedDevices.count) { _, _ in
+            if selection == nil { selection = model.listedDevices.first?.id }
             listHasFocus = true
         }
         .onKeyPress(.return) {
             guard let selection,
-                  let device = model.devices.first(where: { $0.id == selection })
+                  let device = model.listedDevices.first(where: { $0.id == selection })
             else { return .ignored }
             model.pair(with: device)
             return .handled
         }
     }
 
-    /// The Cancel button.
+    /// The buttons under the list.
     private var buttonBar: some View {
-        HStack {
+        HStack(spacing: Space.sm) {
+            removedDevices
             Spacer(minLength: Space.md)
+            if model.listedDevices.contains(where: { $0.isPaired == false }) {
+                Button("Remove Unpaired Devices") { model.removeUnpairedDevices() }
+                    .help("Take every device that is not paired out of the list. They can be shown again from the Removed menu.")
+            }
             Button("Cancel") { model.closeFindPhone() }
                 .keyboardShortcut(.cancelAction)
         }
         .padding(Space.md)
+    }
+
+    /// The devices that were taken out of the list, and a way to get them back.
+    ///
+    /// A device on the network cannot be removed from the network, so the
+    /// app forgets it instead. This menu is where it comes back.
+    @ViewBuilder
+    private var removedDevices: some View {
+        if model.ignoredDevices.isEmpty == false {
+            Menu {
+                ForEach(model.ignoredDevices.sorted { $0.value < $1.value }, id: \.key) { device in
+                    Button("Show \(Self.name(of: device)) Again") { model.restoreDevice(device.key) }
+                }
+            } label: {
+                Label("Removed (\(model.ignoredDevices.count))", systemImage: "eye.slash")
+            }
+            .help("The devices that were taken out of the list. They can be shown again.")
+        }
+    }
+
+    /// The name of a removed device.
+    private static func name(of device: (key: String, value: String)) -> String {
+        device.value.isEmpty ? device.key : device.value
     }
 }
 
@@ -114,6 +149,21 @@ private struct DeviceRow: View {
                 Image(systemName: "checkmark.circle.fill")
                     .foregroundStyle(.green)
                     .help("Connected")
+            }
+            if device.isPaired == false {
+                // A device cannot be removed from the network, so the app
+                // forgets it instead. It then stays out of the list.
+                Button {
+                    model.ignoreDevice(device.id)
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.secondary)
+                .help("Take this device out of the list")
+                .accessibilityLabel(
+                    "Take \(model.deviceDisplayName(for: device.id)) out of the list"
+                )
             }
         }
         .padding(.vertical, Space.xs)

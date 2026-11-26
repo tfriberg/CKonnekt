@@ -2,8 +2,8 @@ import Foundation
 
 /// A phone number, in the ways the phone and the Mac write it.
 ///
-/// The phone writes a number the way the network gives it: `+46700000001`.
-/// A person writes the same number the way they dial it: `0700000001`.
+/// The phone writes a number the way the network gives it: `+12025550101`.
+/// A person writes the same number the way they dial it: `02025550101`.
 /// They are one number, so the app has to know that, or the conversations
 /// and the contacts do not line up.
 ///
@@ -42,7 +42,7 @@ public enum PhoneNumber {
     /// True when both are the same number.
     ///
     /// Two numbers that both carry a country code are only the same when
-    /// they agree all the way, so `+46700000001` and `+44700000001` stay
+    /// they agree all the way, so `+12025550101` and `+447700900001` stay
     /// two numbers. When only one carries a country code, the last nine
     /// digits are compared, because that is the part both of them have.
     public static func same(_ first: String, _ second: String) -> Bool {

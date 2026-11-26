@@ -57,11 +57,14 @@ enum SeedData {
                 type: "desktop",
                 host: "192.0.2.77",
                 port: 1716,
-                status: .connected,
+                status: .offline,
                 isPaired: true,
-                lastSeen: Date(timeIntervalSinceNow: -90)
+                lastSeen: Date(timeIntervalSinceNow: -5_400)
             )
         ])
+        // The sample phone is the one that is connected, so it is the one
+        // the app sends new work to.
+        model.selectDevice(sampleDeviceId)
 
         // The Clipboard page shows what is on the Mac clipboard, so the
         // sample data puts something there.
@@ -120,17 +123,19 @@ enum SeedData {
         context.insert(phone)
 
         // A computer that is paired as well, so the dashboard shows what a
-        // device that is not a phone looks like.
+        // device that is not a phone looks like. It is offline, so the card
+        // shows the Reconnect action the Mac offers for a device it cannot
+        // reach.
         let computer = Device(deviceId: sampleComputerId, name: "Sample Desktop", type: "desktop")
-        computer.isReachable = true
-        computer.lastSeen = Date(timeIntervalSinceNow: -90)
+        computer.isReachable = false
+        computer.lastSeen = Date(timeIntervalSinceNow: -5_400)
         context.insert(computer)
     }
 
     /// Two conversations with a few messages in them.
     private static func insertThreads(into context: ModelContext) {
-        let anna = MessageThread(
-            threadId: "thread-anna",
+        let alex = MessageThread(
+            threadId: "thread-alex",
             address: "+1 202 555 0100",
             contactName: "Alex",
             deviceId: sampleDeviceId
@@ -147,7 +152,7 @@ enum SeedData {
                 date: Date(timeIntervalSinceNow: TimeInterval(-secondsAgo)),
                 isOutgoing: outgoing
             )
-            message.thread = anna
+            message.thread = alex
             context.insert(message)
         }
         // A picture with a message, so the conversation shows what an image
@@ -158,7 +163,7 @@ enum SeedData {
             date: Date(timeIntervalSinceNow: -170),
             isOutgoing: false
         )
-        pictureMessage.thread = anna
+        pictureMessage.thread = alex
         context.insert(pictureMessage)
         if let picture = samplePicture() {
             let attachment = MessageAttachment(
@@ -179,12 +184,12 @@ enum SeedData {
             isOutgoing: true
         )
         lost.deliveryState = "failed"
-        lost.thread = anna
+        lost.thread = alex
         context.insert(lost)
-        anna.unreadCount = 1
-        anna.snippet = "On my way home"
-        anna.lastMessageDate = Date(timeIntervalSinceNow: -60)
-        context.insert(anna)
+        alex.unreadCount = 1
+        alex.snippet = "On my way home"
+        alex.lastMessageDate = Date(timeIntervalSinceNow: -60)
+        context.insert(alex)
 
         let work = MessageThread(
             threadId: "thread-work",
@@ -333,40 +338,40 @@ enum SeedData {
 
     /// A few of the contacts on the phone.
     private static func insertContacts(into context: ModelContext) {
-        let anna = Contact(
-            uid: "contact-anna",
+        let alex = Contact(
+            uid: "contact-alex",
             name: "Alex Sample",
             number: "+1 202 555 0100",
             deviceId: sampleDeviceId
         )
-        context.insert(anna)
+        context.insert(alex)
 
-        let jonas = Contact(
-            uid: "contact-jonas",
+        let jordan = Contact(
+            uid: "contact-jordan",
             name: "Jordan Sample",
             number: "+1 202 555 0101",
             deviceId: sampleDeviceId
         )
-        context.insert(jonas)
+        context.insert(jordan)
 
         let reception = Contact(uid: "contact-reception", name: "Reception", deviceId: sampleDeviceId)
         context.insert(reception)
 
-        let annika = Contact(
-            uid: "contact-annika",
+        let robin = Contact(
+            uid: "contact-robin",
             name: "Robin Sample",
             number: "+1 202 555 0102",
             deviceId: sampleDeviceId
         )
-        context.insert(annika)
+        context.insert(robin)
 
-        let anders = Contact(
-            uid: "contact-anders",
+        let casey = Contact(
+            uid: "contact-casey",
             name: "Casey Sample",
             numbers: ["+1 202 555 0103", "+1 202 555 0104"],
             deviceId: sampleDeviceId
         )
-        context.insert(anders)
+        context.insert(casey)
 
         let receptionNorth = Contact(
             uid: "contact-reception-north",

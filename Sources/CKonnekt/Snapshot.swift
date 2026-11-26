@@ -86,6 +86,66 @@ enum Snapshot {
         window.setContentSize(NSSize(width: width, height: height))
     }
 
+    /// The devices the sheet's list shows.
+    ///
+    /// The sample data puts two devices on the dashboard. Three more are
+    /// added here, so the list has five devices in it, which is what the
+    /// list is made to fit.
+    private static let sampleListDevices: [LiveDevice] = [
+        LiveDevice(
+            id: SeedData.sampleDeviceId,
+            name: "Sample Phone",
+            type: "phone",
+            host: "192.0.2.42",
+            port: 1716,
+            status: .connected,
+            isPaired: true,
+            lastSeen: Date(timeIntervalSinceNow: -45),
+            batteryPercent: 82,
+            isCharging: false
+        ),
+        LiveDevice(
+            id: SeedData.sampleComputerId,
+            name: "Sample Desktop",
+            type: "desktop",
+            host: "192.0.2.77",
+            port: 1716,
+            status: .offline,
+            isPaired: true,
+            lastSeen: Date(timeIntervalSinceNow: -5_400)
+        ),
+        LiveDevice(
+            id: "ckonnektsampletablet00000000001",
+            name: "Sample Tablet",
+            type: "tablet",
+            host: "192.0.2.51",
+            port: 1716,
+            status: .discovered,
+            isPaired: false,
+            lastSeen: Date(timeIntervalSinceNow: -20)
+        ),
+        LiveDevice(
+            id: "ckonnektsamplelaptop00000000001",
+            name: "Sample Laptop",
+            type: "laptop",
+            host: "192.0.2.52",
+            port: 1716,
+            status: .discovered,
+            isPaired: false,
+            lastSeen: Date(timeIntervalSinceNow: -30)
+        ),
+        LiveDevice(
+            id: "ckonnektsampletv000000000000000001",
+            name: "Sample TV",
+            type: "tv",
+            host: "192.0.2.53",
+            port: 1716,
+            status: .discovered,
+            isPaired: false,
+            lastSeen: Date(timeIntervalSinceNow: -40)
+        ),
+    ]
+
     /// The Settings window.
     ///
     /// The menu bar item is a window too, and it sits above the normal level.
@@ -100,6 +160,9 @@ enum Snapshot {
     /// Captures the sheets: the list of phones, and the pairing that follows.
     private static func captureSheets(model: AppModel, into dir: String) async {
         let main = NSApp.windows.first { $0.canBecomeMain && !$0.isSheet }
+        // The device list is made for five devices. The snapshot shows five,
+        // so the height of the sheet can be seen.
+        model.showSampleDevices(sampleListDevices)
         model.showFindPhone()
         try? await Task.sleep(for: .seconds(1))
         for mode in ["light", "dark"] {

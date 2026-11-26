@@ -91,6 +91,13 @@ Acceptance:
   ways.
 - [snap] The list and the pairing sheet name the kind of device with an
   icon, and the words do not call a computer a phone.
+- [snap] The device list is 240 points tall, so five devices are read at a
+  glance without scrolling, and a longer list scrolls inside it.
+- [self] A device the user took out of the list stays out: it is not
+  listed again, not even after a restart, and it is not written to the
+  store.
+- [self] A paired device cannot be taken out of the list. It is unpaired
+  first, so the trust between the two is ended on purpose.
 UX:
 - Flow: Dashboard -> Pair Another Device... -> click a device -> pairing
   sheet shows "Waiting for approval on <name>" -> the device is accepted ->
@@ -100,9 +107,11 @@ UX:
   rejected "Pairing was rejected on <name>" with a "Try Again" button;
   error "Unable to pair with this device." with a "Try Again" button
 - Words: "Waiting for approval on <name>", "Pairing was rejected on
-  <name>", "Try Again", "Cancel"
+  <name>", "Try Again", "Cancel", "Remove Unpaired Devices", "Removed (N)",
+  "Show <name> Again"
 - Access: Escape cancels the sheet, Cancel cancels it, VoiceOver reads
-  "Waiting for approval on <name>"
+  "Waiting for approval on <name>". The row button reads "Take <name> out
+  of the list".
 Status: done. Tested against the real phone. The phone showed the prompt,
 accepted it, and the certificate was pinned. The pinned certificate is kept
 in the app's own folder under Application Support, with the folder at 0700
@@ -110,6 +119,13 @@ and the file at 0600, because the login Keychain asks for permission on
 every launch when the app is signed ad hoc. The sheet now names the device
 it is pairing with, because a paired peer can be a computer as well as a
 phone.
+
+A network can hold a lot of devices that are not the user's own. The list
+is therefore tall enough for five devices at a glance, and a device can be
+taken out of it with the button on its row. "Remove Unpaired Devices" does
+the same for every unpaired device in one go, and the "Removed (N)" menu
+puts them back. A device the user removed stays removed after a restart,
+because it is still on the network and would otherwise come straight back.
 
 ### S-003 See the phone on the dashboard
 As the user, I open the dashboard and see whether my phone is connected.
@@ -127,6 +143,12 @@ Acceptance:
 - [snap] The card names the kind of device with an icon, and the actions on
   it do not call a computer a phone: the card reads "Use" and "Remove...", and
   a device without a ringer has no Ring action.
+- [snap] The card is one row and 68 points tall: the icon, the name and its
+  state, the Use action, the Ring or Reconnect action, the Remove action
+  and the battery. Many devices fit on the page, and the actions keep the
+  same place on every card.
+- [snap] The Dashboard page scrolls the whole detail panel, so a long
+  device list is reached by scrolling and nothing is cut off at the side.
 - [self] A peer that has not said what it is yet is shown as a device and not
   as a phone, and it is not rung. The kind is learned from the peer's
   announcement on the network.
@@ -138,7 +160,7 @@ UX:
 - States: connected "Connected"; connecting "Connecting..." with a spinner;
   offline "Offline" with the last-seen time below it
 - Words: "Connected", "Connecting...", "Offline", "Last seen just now",
-  "Use", "Remove..."
+  "Use", "Reconnect", "Ring", "Remove..."
 - Access: the status is a text label, so VoiceOver reads it and the state is
   never conveyed by color alone
 Status: done. Tested against the real phone. The card reads "Sample Phone",
@@ -148,31 +170,54 @@ with a computer icon and without the Ring action, because a computer has no
 ringer to ring. The kind is not guessed: a peer that has not announced one
 yet is shown as an unnamed device until it does, and it is not rung.
 
+The card was two rows and 148 points tall, and the Dashboard page stopped
+at 560 points, so a few devices filled the whole screen. The card is now
+one row of 68 points, the page takes the whole detail panel and scrolls it,
+and the action column keeps its width, so the Ring and Reconnect buttons
+and the battery sit in the same place on every card.
+
 ### S-004 Keep the connection alive
 As the user, I leave the app running and it reconnects when the network
 comes back.
 Screens: 01-dashboard.png
 Depends: S-002
 Acceptance:
-- [self] A dropped link retries with exponential backoff, starting at one
-  second and capping at thirty.
+- [self] A dropped link is tried again at most three times, a second
+  later, then two, then four. After that the Mac stops and waits for the
+  device, instead of trying it forever.
 - [self] TCP keepalive is set to 30 seconds idle, 10 second interval, 3
   probes, so a phone that vanishes is noticed in about a minute.
 - [self] The paired device and its pinned certificate survive an app restart.
+- [self] A device that announces itself on the network is noticed again,
+  even after the Mac stopped trying it.
+- [self] The Reconnect action on the device card and in the Device menu
+  starts a try at once, gives back the tries that were spent, and fails
+  with a clear answer when the device has no known address.
 - [manual] Walking out of WiFi range and back restores the connection
   without touching the app.
 UX:
 - Flow: no user action, the app reconnects on its own -> the Dashboard
-  status changes from Offline to Connecting to Connected
+  status changes from Offline to Connecting to Connected; when the device
+  does not come back, the card offers "Reconnect" and the user asks for it
 - Surface: inline on the Dashboard, same status card as S-003
 - States: offline "Offline" with "Last seen 2 minutes ago"; reconnecting
   "Connecting..."
-- Words: "Reconnecting...", "Last seen 2 minutes ago"
+- Words: "Reconnect", "Reconnecting...", "Last seen 2 minutes ago"
 - Access: status changes announce through VoiceOver without stealing focus
 Status: in progress. The backoff, the keepalive settings and the durable
 record of a paired phone are done, and the paired phone came back on its
 own after the app was restarted. What is left is the test that walks out of
 range and back with the phone.
+
+The Mac used to try a device that could not be reached for as long as the
+app ran, once every half minute, for every device that had ever been seen.
+That is a lot of traffic for a device that is simply gone. The Mac now
+makes three tries and stops, and the way back is either the device
+announcing itself on the network, which the passive discovery still
+notices, or the user's own Reconnect action. The action is on the device
+card, where an offline device has a Reconnect button instead of a Ring
+button, and in the Device menu of the app. The waiting times live in one
+place, `ReconnectPolicy`, with unit tests.
 
 The link to one phone is kept the way the phone keeps it: the connection
 whose handshake finished last. Both sides open a connection when they find
@@ -236,7 +281,7 @@ unread messages. The phone's thread id is kept apart from the id the Mac
 gives the thread, so the two can never be mixed up.
 
 The phone can know one number by two ids, when the number is written in
-two ways: `+46700000001` from the network and `0700000001` from the
+two ways: `+12025550101` from the network and `02025550101` from the
 person. The app finds the conversation by the number as well as by the id,
 keeps every id the phone knows the conversation by, and puts two rows for
 one number into one. The phone is asked for both of its threads, so no
@@ -544,15 +589,18 @@ As the user, I send the clipboard to the phone from the menu bar, right now.
 Screens: 10-menubar.png
 Depends: S-017
 Acceptance:
-- [manual] Choosing "Send Clipboard to Phone" in the menu bar sends the
-  current clipboard immediately.
-- [self] The action is disabled with a tooltip when the pasteboard is empty.
-- [snap] The menu bar dropdown shows the phone name, the battery pill, the
-  Send Clipboard to Phone action and the Open CKonnekt action.
-Status: done, except the test with the real phone. The dropdown shows the
-phone name, its state and battery, Send Clipboard to Phone, and Open
-CKonnekt. A menu cannot hold a pill, so the battery is a line of text. The
-dropdown itself has no snapshot: screencapture cannot open a menu bar menu.
+- [manual] Choosing "Send Clipboard" in the phone's menu in the menu bar
+  sends the current clipboard immediately.
+- [self] The action is disabled with a tooltip when the pasteboard is empty
+  or when the device is not connected.
+- [snap] The menu bar dropdown has an item per paired device, and each of
+  them has a menu of its own with the Send Clipboard action.
+Status: done, except the test with the real phone. The dropdown has one
+item per paired device, and each device's menu shows its battery, its
+state, and the commands that act on it. A menu cannot hold a pill, so the
+battery is a line of text. The dropdown itself has no snapshot:
+screencapture cannot open a menu bar menu, so the menu is checked by
+building it and reading its titles.
 
 ### S-020 Ring the phone
 As the user, I make my phone ring, to find it in the room.
@@ -777,6 +825,36 @@ a change in spacing or country-code form does not leave a call open. A call
 that was active when the app stopped is closed on the next start, and only
 the ringing call that just ended can become missed; old rows in the store
 stay as they were.
+
+### S-028 Command the devices from the menu bar
+As the user, I open the menu bar icon and work with any of my devices
+without opening the window.
+Screens: 10-menubar.png
+Depends: S-019
+Acceptance:
+- [self] The menu is shaped like KDE Connect's: "Open CKonnekt", one item
+  per paired device, and "Quit CKonnekt".
+- [self] The menu of a device shows its battery, its state, and the
+  commands that act on it: "Use This Device", "Send Clipboard",
+  "Ring Device", "Send Files…" and "SMS Messages…".
+- [self] Every command in a device's menu acts on that device. The device
+  travels with the command, so a command cannot land on another device by
+  accident.
+- [self] The device the app sends new work to is marked with a check, and
+  the other devices offer "Use This Device".
+- [self] A command that cannot work now is greyed out with a tooltip that
+  says why: the clipboard send on a device that is not connected, and the
+  ring on a device that has no ringer.
+- [self] The number of discovered devices that are not paired is shown as
+  a line of its own.
+- [self] The self-test builds the menu and reads its titles.
+Status: done. The menu is an AppKit menu rather than a SwiftUI menu bar
+extra, because the icon has to take a file drop. The menu is built when it
+opens, so the state it shows is the state of that moment. The commands of a
+device's menu are carried by the menu item itself, and the model acts on
+the device id that came with it. The menu is checked by building it in the
+self-test and reading its titles, because a screenshot of an open menu bar
+menu cannot be taken.
 
 ---
 

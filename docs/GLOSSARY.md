@@ -30,6 +30,7 @@ CKonnekt. Every name the app puts on screen lives here. One word per idea.
 | Settings | The preferences pages | Preferences, Options |
 | Menu Bar | The strip along the top of the screen | Status Bar, Toolbar |
 | Menu Bar Item | The CKonnekt icon in the menu bar | status item, tray icon |
+| Removed Devices | The devices the user took out of the device list | hidden devices, blocked devices |
 
 ## Verbs
 
@@ -37,6 +38,10 @@ CKonnekt. Every name the app puts on screen lives here. One word per idea.
 | --- | --- | --- |
 | Pair Device | Search for a device to pair with | Discover, Scan, Find Phone |
 | Use | Make a device the target for new work | Select, Choose, Activate |
+| Use This Device | The menu bar wording for Use | Select, Choose |
+| Reconnect | Try a device again now, by hand | Retry, Connect again, Keep trying |
+| Remove Unpaired Devices | Take every device that is not paired out of the list | Clear, Clean up, Forget all |
+| Show Again | Put a removed device back in the list | Restore, Undo |
 | Remove | Unpair a device and forget its certificate | Delete, Erase, Unpair |
 | Open CKonnekt | Bring the main window forward | Show, Launch, Reveal |
 | Send Clipboard to Device | Send the current clipboard to the selected device at once | Push Clipboard, Sync Now |

@@ -59,4 +59,23 @@ public enum DeviceKind: String, Sendable, CaseIterable, Equatable {
         case .unknown: "Device"
         }
     }
+
+    /// The action a device card offers for a device in this state.
+    ///
+    /// A device that is offline gets a way back: the Mac does not keep
+    /// trying a device it cannot reach, so the card offers to try it again.
+    /// A device that is there gets the Ring action, when it has a ringer.
+    public func action(for status: ConnectionManager.Device.Status) -> DeviceAction? {
+        if status == .offline { return .reconnect }
+        guard canRing else { return nil }
+        return .ring
+    }
+}
+
+/// The action a device card offers.
+public enum DeviceAction: String, Sendable, CaseIterable, Equatable {
+    /// Make the device ring, so it can be found in the room.
+    case ring
+    /// Try the device again, because it is offline.
+    case reconnect
 }

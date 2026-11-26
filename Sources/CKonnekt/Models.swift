@@ -652,6 +652,13 @@ final class AppModel {
 
     /// The phones we know about. The paired one comes first.
     private(set) var devices: [LiveDevice] = []
+    /// The devices the user asked not to see in the device list.
+    ///
+    /// A device on the network cannot be removed from the network, so the
+    /// app forgets it instead: it is not listed, and it is not written to
+    /// the store. The name is kept, so old rows can still say which device
+    /// they came from.
+    private(set) var ignoredDevices: [String: String] = [:]
     /// True while the Find Phone sheet is open.
     var isFindPhonePresented = false
     /// True while the sheet for a new text is open. Snapshot mode uses it.
@@ -827,6 +834,9 @@ final class AppModel {
         self.selectedDeviceId = Store.isOverridden
             ? nil
             : UserDefaults.standard.string(forKey: Self.selectedDeviceKey)
+        self.ignoredDevices = Store.isOverridden
+            ? [:]
+            : Self.loadIgnoredDevices()
         self.notificationSuppression = Store.isOverridden
             ? nil
             : Self.loadNotificationSuppression()
@@ -867,8 +877,22 @@ final class AppModel {
         // The menu bar is an AppKit status item, so it asks the model what
         // it should show and what it should do.
         MenuState.shared.snapshot = { [weak self] in self?.menuSnapshot() ?? MenuSnapshot() }
-        MenuState.shared.sendClipboard = { [weak self] in self?.sendClipboardNow() }
         MenuState.shared.sendFiles = { [weak self] files in self?.sendFiles(files) }
+        MenuState.shared.sendClipboardTo = { [weak self] deviceId in
+            self?.sendClipboardNow(to: deviceId)
+        }
+        MenuState.shared.sendFilesTo = { [weak self] deviceId, files in
+            self?.sendFiles(files, to: deviceId)
+        }
+        MenuState.shared.ringDevice = { [weak self] deviceId in
+            self?.ring(deviceId: deviceId)
+        }
+        MenuState.shared.openMessages = { [weak self] deviceId in
+            self?.startMessage(from: deviceId)
+        }
+        MenuState.shared.useDevice = { [weak self] deviceId in
+            self?.selectDevice(deviceId)
+        }
         loadKnownDevices()
         adoptLegacyOwnershipIfUnambiguous()
         // The store can hold two rows for one number, from before the app
@@ -951,6 +975,8 @@ final class AppModel {
     private static let sharesClipboardAutomaticallyKey = "clipboard.sharesAutomatically"
     /// The phone used for new work when more than one phone is paired.
     private static let selectedDeviceKey = "devices.selectedDeviceId"
+    /// The devices the user asked not to see in the device list.
+    private static let ignoredDevicesKey = "devices.ignored"
     /// The saved quiet period for phone notifications.
     private static let notificationSuppressionKey = "notifications.suppression"
 
@@ -1086,29 +1112,37 @@ final class AppModel {
     }
 
     /// What the menu bar shows.
+    ///
+    /// The menu groups its commands by device, the way KDE Connect does, so
+    /// every device gets a menu of the commands that act on it.
     func menuSnapshot() -> MenuSnapshot {
         var snapshot = MenuSnapshot()
         snapshot.clipboardHasContent = canSendClipboard
-        snapshot.pairedDeviceCount = pairedDevices.count
         snapshot.discoveredDeviceCount = manager.devices.filter { $0.isPaired == false }.count
-        guard let device = primaryDevice else { return snapshot }
-        snapshot.hasDevice = true
-        snapshot.isTargetConnected = device.status == .connected
-        snapshot.canSendClipboard = snapshot.clipboardHasContent && snapshot.isTargetConnected
-        snapshot.deviceName = deviceDisplayName(for: device.id)
-        var parts: [String] = []
-        switch device.status {
-        case .connected: parts.append("Connected")
-        case .connecting, .discovered: parts.append("Connecting…")
-        case .offline: parts.append("Offline")
+        snapshot.devices = pairedDevices.map { device in
+            MenuDevice(
+                id: device.id,
+                name: deviceDisplayName(for: device.id),
+                status: statusWord(for: device.status),
+                batteryPercent: device.batteryPercent,
+                isCharging: device.isCharging == true,
+                isSelected: device.id == selectedDeviceId,
+                isConnected: device.status == .connected,
+                canRing: device.status == .connected
+                    && DeviceKind(rawType: device.type).canRing,
+                canSendClipboard: snapshot.clipboardHasContent && device.status == .connected
+            )
         }
-        if let percent = device.batteryPercent {
-            parts.append(device.isCharging == true ? "Charging \(percent)%" : "\(percent)%")
-        } else {
-            parts.append("Battery unknown")
-        }
-        snapshot.deviceSummary = parts.joined(separator: " · ")
         return snapshot
+    }
+
+    /// The state of a device in one word, as the menu shows it.
+    private func statusWord(for status: LiveDevice.Status) -> String {
+        switch status {
+        case .connected: "Connected"
+        case .connecting, .discovered: "Connecting…"
+        case .offline: "Offline"
+        }
     }
 
     // MARK: - Lifecycle
@@ -1232,10 +1266,13 @@ final class AppModel {
     /// Two phones may have the same name. In that case the label carries a
     /// short stable id suffix, so every owner shown in the interface is
     /// exact rather than merely plausible. Removed phones still count as
-    /// peers because their old rows can remain visible.
+    /// peers because their old rows can remain visible. A phone the user
+    /// took out of the list is known by the name it had then.
     func deviceName(for deviceId: String) -> String {
         guard deviceId.isEmpty == false else { return "" }
-        let name = devices.first(where: { $0.id == deviceId })?.name ?? "Device"
+        let name = devices.first(where: { $0.id == deviceId })?.name
+            ?? ignoredDevices[deviceId]
+            ?? "Device"
         return DeviceRouting.ownerLabel(
             name: name,
             deviceId: deviceId,
@@ -1410,6 +1447,23 @@ final class AppModel {
         return true
     }
 
+    /// Tries a device again, now.
+    ///
+    /// The Mac does not keep trying a device it cannot reach, so this is the
+    /// way back to one that is offline. It answers false when there is no
+    /// address to try: the device is then heard again when it comes back on
+    /// the network.
+    @discardableResult
+    func reconnect(deviceId: String) -> Bool {
+        let started = manager.reconnect(deviceId: deviceId)
+        if started == false {
+            DebugLog.write(
+                "[CKonnekt] \(deviceDisplayName(for: deviceId)) was not tried: it has no address yet"
+            )
+        }
+        return started
+    }
+
     // MARK: - Clipboard
 
     /// Sends one protocol packet and reports what really happened.
@@ -1513,13 +1567,15 @@ final class AppModel {
     ///
     /// The menu bar calls this, and so does the Clipboard page. It returns
     /// false when there is nothing to send or when the packet did not leave
-    /// the Mac, so the action can say why.
+    /// the Mac, so the action can say why. A device id aims the send at that
+    /// device, the way the menu bar groups its commands by device.
     @discardableResult
-    func sendClipboardNow() -> Bool {
+    func sendClipboardNow(to deviceId: String? = nil) -> Bool {
+        let target = deviceId ?? selectedDeviceId
         if let text = pasteboard.string(forType: .string), text.isEmpty == false {
-            return sendClipboardText(text, to: selectedDeviceId)
+            return sendClipboardText(text, to: target)
         }
-        return sendClipboardImage()
+        return sendClipboardImage(to: target)
     }
 
     /// Sends one entry of the clipboard history to the selected phone.
@@ -1624,9 +1680,13 @@ final class AppModel {
     /// takes text only, so the image goes to it as a shared file, which it
     /// can open and pass on.
     @discardableResult
-    func sendClipboardImage() -> Bool {
+    func sendClipboardImage(to deviceId: String? = nil) -> Bool {
         guard let data = ClipboardImage.pngData(from: pasteboard) else { return false }
-        return sendImageToPhone(data, filename: ClipboardImage.filename(), to: selectedDeviceId)
+        return sendImageToPhone(
+            data,
+            filename: ClipboardImage.filename(),
+            to: deviceId ?? selectedDeviceId
+        )
     }
 
     /// Sends a picture to one phone.
@@ -3453,9 +3513,28 @@ final class AppModel {
     /// way.
     func sendFiles(_ urls: [URL]) {
         guard let deviceId = selectedDevice?.id else { return }
+        sendFiles(urls, to: deviceId)
+    }
+
+    /// Sends files to one device.
+    ///
+    /// The menu bar groups its commands by device, so a file the user chose
+    /// there goes to the device it was chosen from, and not to whichever
+    /// device happens to be selected.
+    func sendFiles(_ urls: [URL], to deviceId: String) {
         for url in urls {
             sendFile(at: url, to: deviceId)
         }
+    }
+
+    /// Starts a new text from one device.
+    ///
+    /// The Messages page opens, and the sheet for a new text comes up with
+    /// that device as the one it writes from.
+    func startMessage(from deviceId: String) {
+        sidebar = .messages
+        selection = nil
+        beginCompose(deviceId: deviceId)
     }
 
     /// Sends a file to one phone.
@@ -4303,7 +4382,11 @@ final class AppModel {
         // Device-list events can be delivered out of order. The manager
         // rejects a snapshot from an older trust lifecycle, so it cannot put
         // a removed phone back into the paired list.
-        let current = live.filter { manager.acceptsDeviceSnapshot($0) }
+        //
+        // A device the user took out of the list is not put back either.
+        let current = live.filter {
+            manager.acceptsDeviceSnapshot($0) && ignoredDevices[$0.id] == nil
+        }
         var merged: [LiveDevice] = []
         for device in current {
             let wasConnected = known[device.id]?.status == .connected
@@ -4360,10 +4443,89 @@ final class AppModel {
         MenuState.shared.update(paired: selectedDevice)
     }
 
+    // MARK: - The device list
+
+    /// The devices the list offers, without the ones the user removed.
+    var listedDevices: [LiveDevice] {
+        devices.filter { ignoredDevices[$0.id] == nil }
+    }
+
+    /// Reads the devices the user asked not to see.
+    private static func loadIgnoredDevices() -> [String: String] {
+        let stored = UserDefaults.standard.dictionary(forKey: ignoredDevicesKey) ?? [:]
+        return stored.reduce(into: [String: String]()) { result, entry in
+            guard let name = entry.value as? String else { return }
+            result[entry.key] = name
+        }
+    }
+
+    /// Keeps the devices the user asked not to see.
+    ///
+    /// The list survives a restart, so a device that is still on the network
+    /// does not come back on its own.
+    private func saveIgnoredDevices() {
+        guard Store.isOverridden == false else { return }
+        UserDefaults.standard.set(ignoredDevices, forKey: Self.ignoredDevicesKey)
+    }
+
+    /// Takes a device out of the device list.
+    ///
+    /// The device stays on the network, so the app remembers that the user
+    /// does not want to see it. It is not listed, and it is not written to
+    /// the store. The name is kept, so old rows can still say which device
+    /// they came from.
+    func ignoreDevice(_ deviceId: String) {
+        guard deviceId.isEmpty == false else { return }
+        // A paired device is not taken out of the list. It is unpaired
+        // first, so the trust between the two is ended on purpose.
+        guard known[deviceId]?.isPaired != true else { return }
+        let name = known[deviceId]?.name ?? ignoredDevices[deviceId] ?? ""
+        ignoredDevices[deviceId] = name
+        known.removeValue(forKey: deviceId)
+        forgetStoredDevice(deviceId)
+        saveIgnoredDevices()
+        sortKnownDevices()
+    }
+
+    /// Puts a removed device back in the device list.
+    ///
+    /// The device is not on the list until it is heard from again. The
+    /// address it was last seen at is enough to reach it now.
+    func restoreDevice(_ deviceId: String) {
+        guard ignoredDevices.removeValue(forKey: deviceId) != nil else { return }
+        saveIgnoredDevices()
+        if let live = manager.device(id: deviceId) {
+            known[deviceId] = live
+        }
+        sortKnownDevices()
+    }
+
+    /// Takes every unpaired device out of the device list.
+    ///
+    /// A network can hold a lot of devices that are not the user's own. The
+    /// paired ones stay, because they are the ones the app works with.
+    func removeUnpairedDevices() {
+        for device in devices where device.isPaired == false {
+            ignoreDevice(device.id)
+        }
+    }
+
+    /// Removes one device from the store.
+    private func forgetStoredDevice(_ deviceId: String) {
+        let context = container.mainContext
+        let stored = (try? context.fetch(FetchDescriptor<Device>())) ?? []
+        for record in stored where record.deviceId == deviceId {
+            context.delete(record)
+        }
+        try? context.save()
+    }
+
     /// Reads the phones we knew about the last time the app ran.
     private func loadKnownDevices() {
         let stored = (try? container.mainContext.fetch(FetchDescriptor<Device>())) ?? []
         for device in stored {
+            // A device the user took out of the list is not put back.
+            guard ignoredDevices[device.deviceId] == nil else { continue }
             known[device.deviceId] = LiveDevice(
                 id: device.deviceId,
                 name: device.name,
@@ -4438,14 +4600,17 @@ final class AppModel {
     /// Tells the connection manager where the phones were last seen.
     ///
     /// The phone's mDNS record goes stale now and then, so the address from
-    /// last time is a way back to it.
+    /// last time is a way back to it. A device the user took out of the list
+    /// is left alone, so the app does not reach for it either.
     private func rememberKnownAddresses() {
         let stored = (try? container.mainContext.fetch(FetchDescriptor<Device>())) ?? []
         for device in stored where device.host.isEmpty == false {
+            guard ignoredDevices[device.deviceId] == nil else { continue }
             manager.remember(
                 host: device.host,
                 port: UInt16(clamping: device.port),
                 name: device.name,
+                type: device.type,
                 for: device.deviceId
             )
         }

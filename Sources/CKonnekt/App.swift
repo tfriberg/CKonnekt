@@ -44,6 +44,9 @@ struct CKonnektApp: App {
                 Button("Ring") { ringThePhone() }
                     .disabled(!menu.canRing)
                     .help("Make the device ring, so you can find it")
+                Button("Reconnect") { reconnectTheDevice() }
+                    .disabled(!menu.canReconnect)
+                    .help("Try the device again now. The Mac does not keep trying a device it cannot reach.")
             }
         }
 
@@ -66,6 +69,15 @@ struct CKonnektApp: App {
         guard let deviceId = model.selectedDevice?.id else { return }
         model.ring(deviceId: deviceId)
     }
+
+    /// Tries the selected device again.
+    ///
+    /// The target is resolved when the menu item is pressed, the same way the
+    /// Ring item does it.
+    private func reconnectTheDevice() {
+        guard let deviceId = model.selectedDevice?.id else { return }
+        model.reconnect(deviceId: deviceId)
+    }
 }
 
 /// What the menus need to know about the phone.
@@ -80,15 +92,25 @@ struct CKonnektApp: App {
     @Published private(set) var pairedDeviceId: String?
     /// Whether there is a phone to ring.
     @Published private(set) var canRing = false
+    /// Whether the selected device is offline and can be tried again.
+    @Published private(set) var canReconnect = false
 
     /// What the menu bar shows, asked for when the menu opens.
     var snapshot: () -> MenuSnapshot = { MenuSnapshot() }
-    /// Sends the Mac clipboard to the phone.
-    var sendClipboard: () -> Void = {}
     /// Brings the main window forward.
     var openWindow: () -> Void = {}
     /// Sends files the user dropped on the menu bar icon.
     var sendFiles: ([URL]) -> Void = { _ in }
+    /// Sends the Mac clipboard to one device.
+    var sendClipboardTo: (String) -> Void = { _ in }
+    /// Sends files the user chose to one device.
+    var sendFilesTo: (String, [URL]) -> Void = { _, _ in }
+    /// Makes one device ring.
+    var ringDevice: (String) -> Void = { _ in }
+    /// Starts a new text from one device.
+    var openMessages: (String) -> Void = { _ in }
+    /// Makes one device the target for new work.
+    var useDevice: (String) -> Void = { _ in }
 
     func update(paired: LiveDevice?) {
         let id = paired?.id
@@ -99,6 +121,10 @@ struct CKonnektApp: App {
         let canRingNow = paired?.status == .connected
             && DeviceKind(rawType: paired?.type ?? "").canRing
         if canRing != canRingNow { canRing = canRingNow }
+        // Reconnect is for a device that is offline. The Mac does not keep
+        // trying a device it cannot reach, so this is the way back to it.
+        let canReconnectNow = paired?.status == .offline
+        if canReconnect != canReconnectNow { canReconnect = canReconnectNow }
     }
 }
 

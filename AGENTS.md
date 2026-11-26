@@ -29,8 +29,9 @@ and a long session accumulates them.
 
 ## The phone
 
-The phone used for the live tests is **Sample Phone**, device id
-`ckonnektsamplephone000000000001`, KDE Connect for Android on GrapheneOS.
+The live tests run against the user's own phone: KDE Connect for Android on
+GrapheneOS. Its name and its device id are personal, so they are not written
+here. Ask the user for them, or read them from the app's store.
 
 Its address changes when it takes another network. The app keeps the address
 from the last sighting in its store, so it can reach the phone even when the

@@ -87,20 +87,20 @@ struct ContactPacketsTests {
             "vCards": .array([
                 .object([
                     "uid": .string("uid-2"),
-                    "vCard": .array([.string("BEGIN:VCARD"), .string("FN:Jordan Sample"), .string("TEL:02025550100")]),
+                    "vCard": .array([.string("BEGIN:VCARD"), .string("FN:Jordan Sample"), .string("TEL:202-555-0100")]),
                 ]),
             ]),
         ])
         let contact = try #require(ContactPackets.parseVCards(packet).first)
         #expect(contact.name == "Jordan Sample")
-        #expect(contact.number == "02025550100")
+        #expect(contact.number == "202-555-0100")
     }
 
     @Test("A card without a full name falls back to its parts")
     func nameFromParts() throws {
         let packet = NetworkPacket(type: .contactsResponseVCards, body: [
             "vCards": .array([
-                .object(["uid": .string("uid-3"), "vCard": .string("N:Sample;Alex;;;\nTEL:070")]),
+                .object(["uid": .string("uid-3"), "vCard": .string("N:Sample;Alex;;;\nTEL:2025550100")]),
             ]),
         ])
         let contact = try #require(ContactPackets.parseVCards(packet).first)
@@ -140,7 +140,7 @@ struct ContactPacketsTests {
     func noteIsNotAName() throws {
         let packet = NetworkPacket(type: .contactsResponseVCards, body: [
             "vCards": .array([
-                .object(["uid": .string("uid-6"), "vCard": .string("NOTE:Met at the fair\nTEL:070")]),
+                .object(["uid": .string("uid-6"), "vCard": .string("NOTE:Met at the fair\nTEL:2025550100")]),
             ]),
         ])
         let contact = try #require(ContactPackets.parseVCards(packet).first)
@@ -162,7 +162,7 @@ struct ContactPacketsTests {
 @Suite("The names the phone writes")
 struct VCardTests {
     /// The card the phone sends for a name with letters outside plain
-    /// ASCII, taken from the phone itself.
+    /// ASCII. The name and the number are made up.
     private static let escapedCard = """
     BEGIN:VCARD
     VERSION:2.1
@@ -234,7 +234,7 @@ struct VCardTests {
         let card = """
         BEGIN:VCARD
         VERSION:2.1
-        N;CHARSET=UTF-8;ENCODING=QUOTED-PRINTABLE:=4C=69=6E=64=65;=41=6E=6E=61;;;
+        N;CHARSET=UTF-8;ENCODING=QUOTED-PRINTABLE:=53=61=6D=70=6C=65;=41=6C=65=78;;;
         END:VCARD
         """
         let packet = NetworkPacket(type: .contactsResponseVCards, body: [
@@ -272,7 +272,7 @@ struct VCardTests {
         BEGIN:VCARD
         VERSION:2.1
         NOTE:Met at the fair
-        TEL:02025550100
+        TEL:202-555-0100
         END:VCARD
         """
         let packet = NetworkPacket(type: .contactsResponseVCards, body: [
@@ -281,12 +281,12 @@ struct VCardTests {
         ])
         let contact = try #require(ContactPackets.parseVCards(packet).first)
         #expect(contact.name.isEmpty)
-        #expect(contact.number == "02025550100")
+        #expect(contact.number == "202-555-0100")
     }
 
     @Test("A soft line break is not part of the name")
     func softBreak() {
-        let bytes = VCardText.quotedPrintableBytes("=41=6E=6E=61=")
+        let bytes = VCardText.quotedPrintableBytes("=41=6C=65=78=")
         #expect(VCardText.string(from: bytes, charset: "UTF-8") == "Alex")
     }
 
@@ -360,35 +360,35 @@ struct VCardTests {
 struct PhoneNumberTests {
     @Test("A national number and the same number with a country code are one")
     func nationalAndInternational() {
-        #expect(PhoneNumber.same("0700000001", "+46700000001"))
-        #expect(PhoneNumber.same("+46700000001", "0700000001"))
-        #expect(PhoneNumber.same("070-000 00 01", "+46 70 000 00 01"))
+        #expect(PhoneNumber.same("02025550101", "+12025550101"))
+        #expect(PhoneNumber.same("+12025550101", "02025550101"))
+        #expect(PhoneNumber.same("0202-555-0195", "+1 202 555 0195"))
     }
 
     @Test("The 00 in front of a country code is an international prefix")
     func internationalPrefix() {
-        #expect(PhoneNumber.same("0046700000001", "+46700000001"))
-        #expect(PhoneNumber.normalized("0046700000001") == "46700000001")
+        #expect(PhoneNumber.same("0012025550101", "+12025550101"))
+        #expect(PhoneNumber.normalized("0012025550101") == "12025550101")
     }
 
     @Test("Two numbers with different country codes are two numbers")
     func differentCountries() {
-        #expect(PhoneNumber.same("+46700000001", "+44700000001") == false)
-        #expect(PhoneNumber.same("0700000001", "0700000002") == false)
+        #expect(PhoneNumber.same("+12025550101", "+447700900001") == false)
+        #expect(PhoneNumber.same("02025550101", "02025550102") == false)
     }
 
     @Test("The number with a country code is the one to show")
     func preferred() {
-        #expect(PhoneNumber.preferred("0700000001", "+46700000001") == "+46700000001")
-        #expect(PhoneNumber.preferred("+46700000001", "0700000001") == "+46700000001")
-        #expect(PhoneNumber.preferred("", "0700000001") == "0700000001")
+        #expect(PhoneNumber.preferred("02025550101", "+12025550101") == "+12025550101")
+        #expect(PhoneNumber.preferred("+12025550101", "02025550101") == "+12025550101")
+        #expect(PhoneNumber.preferred("", "02025550101") == "02025550101")
     }
 
     @Test("The name a service gives its messages is not a number")
     func serviceName() {
         #expect(PhoneNumber.same("Telegram", "Telegram"))
         #expect(PhoneNumber.same("Telegram", "Signal") == false)
-        #expect(PhoneNumber.same("Telegram", "+46700000001") == false)
+        #expect(PhoneNumber.same("Telegram", "+12025550101") == false)
     }
 }
 
@@ -404,8 +404,8 @@ struct DialActionTests {
     @Test("The punctuation people write numbers with is taken away")
     func cleaned() {
         #expect(DialAction.cleaned("+1 202 555 0100") == "+12025550100")
-        #expect(DialAction.cleaned("02025550100") == "02025550100")
-        #expect(DialAction.cleaned("(020) 2555.0100") == "02025550100")
+        #expect(DialAction.cleaned("202-555-0100") == "2025550100")
+        #expect(DialAction.cleaned("(202) 555.01.00") == "2025550100")
     }
 
     @Test("A contact without a number cannot be dialled")

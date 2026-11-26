@@ -6,3 +6,7 @@ xcuserdata/
 .DS_Store
 .env*
 /shots/
+# Exported icon renderings, made by the icon export script.
+Icon/*@1x.png
+# Screenshots that are not part of the app.
+docs/screens/

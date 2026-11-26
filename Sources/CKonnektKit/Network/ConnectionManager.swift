@@ -272,12 +272,6 @@ public final class ConnectionManager: @unchecked Sendable {
         var trustEpoch: UUID
     }
 
-    /// The delays between retries, in seconds.
-    ///
-    /// The first try comes a second after the link drops. Then it waits
-    /// longer each time, up to half a minute.
-    private static let retryDelays: [TimeInterval] = [1, 2, 4, 8, 16, 30]
-
     /// How long the phone has to answer a pairing request.
     private static let pairingTimeout: TimeInterval = 30
 
@@ -534,7 +528,13 @@ public final class ConnectionManager: @unchecked Sendable {
     /// The address of a phone changes when it takes another network, so the
     /// name is kept and resolved again when the link is made. A paired phone
     /// is reached at once, without waiting for the search to find it.
-    public func remember(host: String, port: UInt16, name: String, for deviceId: String) {
+    public func remember(
+        host: String,
+        port: UInt16,
+        name: String,
+        type: String = "unknown",
+        for deviceId: String
+    ) {
         guard host.isEmpty == false else { return }
 
         let shouldConnect = lock.withLock { () -> Bool in
@@ -544,7 +544,7 @@ public final class ConnectionManager: @unchecked Sendable {
             let peer = peers[deviceId] ?? Peer(device: Device(
                 id: deviceId,
                 name: name,
-                type: "phone",
+                type: type,
                 host: host,
                 port: port,
                 status: .discovered,
@@ -554,6 +554,9 @@ public final class ConnectionManager: @unchecked Sendable {
             peer.device.host = host
             peer.device.port = port
             if peer.device.name.isEmpty { peer.device.name = name }
+            // The kind is remembered with the address. A computer that was
+            // paired is not turned into a phone when the app starts.
+            if peer.device.type == "unknown" { peer.device.type = type }
             peers[deviceId] = peer
             return peer.device.isPaired && peer.link == nil && peer.pendingLink == nil
         }
@@ -563,7 +566,7 @@ public final class ConnectionManager: @unchecked Sendable {
         connect(to: DiscoveredDevice(
             id: deviceId,
             name: name,
-            type: "phone",
+            type: type,
             protocolVersion: NetworkPacket.protocolVersion,
             host: host,
             port: port
@@ -2066,7 +2069,10 @@ public final class ConnectionManager: @unchecked Sendable {
 
     /// Waits a while and tries again.
     ///
-    /// The wait grows with every try, up to half a minute.
+    /// The wait grows with every try, up to half a minute. After a few tries
+    /// the Mac stops: a device that cannot be reached is not tried again and
+    /// again for as long as the app runs. The device is heard again when it
+    /// announces itself, and the user can ask for a reconnect.
     private func scheduleRetry(for deviceId: String) {
         let peer = lock.withLock { peers[deviceId] }
         guard let peer else { return }
@@ -2078,7 +2084,14 @@ public final class ConnectionManager: @unchecked Sendable {
         // A link that is still up does not need a new one.
         guard peer.link == nil || peer.device.status != .connected else { return }
 
-        let delay = Self.retryDelays[min(peer.attempt, Self.retryDelays.count - 1)]
+        // The tries are spent. The device stays offline until it comes back
+        // on its own, or the user asks for a reconnect.
+        guard let delay = ReconnectPolicy.delay(afterTries: peer.attempt) else {
+            DebugLog.write(
+                "[CKonnekt] stopped trying \(deviceId): it is offline, and the Mac waits for it"
+            )
+            return
+        }
         peer.attempt += 1
 
         peer.retry?.cancel()
@@ -2098,6 +2111,39 @@ public final class ConnectionManager: @unchecked Sendable {
                 port: device.port
             ))
         }
+    }
+
+    /// Tries a device again now.
+    ///
+    /// The Mac does not keep trying a device it cannot reach, so this is the
+    /// way back: it starts one try, and the short burst of tries again if
+    /// that try fails. It answers false when there is no address to try,
+    /// which happens when the device was never seen with one.
+    @discardableResult
+    public func reconnect(deviceId: String) -> Bool {
+        let found = lock.withLock { () -> DiscoveredDevice? in
+            guard let peer = peers[deviceId] else { return nil }
+            peer.retry?.cancel()
+            peer.retry = nil
+            // The tries that were spent are given back, so the burst can run
+            // again after this try.
+            peer.attempt = 0
+            guard peer.device.host.isEmpty == false else { return nil }
+            return DiscoveredDevice(
+                id: peer.device.id,
+                name: peer.device.name,
+                type: peer.device.type,
+                protocolVersion: peer.device.protocolVersion,
+                host: peer.device.host,
+                port: peer.device.port
+            )
+        }
+        guard let found else {
+            DebugLog.write("[CKonnekt] \(deviceId) has no address to try")
+            return false
+        }
+        connect(to: found)
+        return true
     }
 
     // MARK: - Helpers

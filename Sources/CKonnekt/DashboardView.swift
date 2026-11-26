@@ -21,7 +21,10 @@ struct DashboardView: View {
                 BuildStatusSection()
             }
             .padding(Space.margin)
-            .frame(maxWidth: 560, alignment: .leading)
+            // The page is as wide as the window. The scroll view then covers
+            // the whole panel, so the page can be scrolled with the mouse
+            // anywhere over it, and nothing is cut off on a narrow window.
+            .frame(maxWidth: .infinity, alignment: .leading)
             .gridArea("page")
         }
         .navigationTitle("Dashboard")
@@ -386,48 +389,62 @@ struct DeviceCard: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.lg) {
-            HStack(alignment: .top, spacing: Space.md) {
-                DeviceGlyph(type: device.type)
-                VStack(alignment: .leading, spacing: Space.xs) {
-                    HStack(spacing: Space.sm) {
-                        Text(model.deviceDisplayName(for: device.id))
-                            .font(.headline)
-                            .gridProbe("name", area: "card")
-                        if isSelected {
-                            Label("Selected", systemImage: "checkmark.circle.fill")
-                                .font(.caption)
-                                .foregroundStyle(Palette.accent)
-                        }
+        HStack(alignment: .center, spacing: Space.md) {
+            DeviceGlyph(type: device.type)
+            VStack(alignment: .leading, spacing: Space.xs) {
+                HStack(spacing: Space.sm) {
+                    Text(model.deviceDisplayName(for: device.id))
+                        .font(.headline)
+                        .gridProbe("name", area: "card")
+                    if isSelected {
+                        Label("Selected", systemImage: "checkmark.circle.fill")
+                            .font(.caption)
+                            .foregroundStyle(Palette.accent)
+                    } else {
+                        // The choice of device sits with the name it is
+                        // about, so the actions on the right of the card keep
+                        // their places on every card.
+                        Button("Use") { model.selectDevice(device.id) }
+                            .buttonStyle(.link)
+                            .help("Use this device for new clipboard sends, messages, and file transfers")
                     }
+                }
+                HStack(spacing: Space.sm) {
                     ConnectionStateLabel(status: device.status)
                         .gridProbe("state", area: "card")
-                }
-                Spacer(minLength: Space.md)
-                BatteryPill(device: device)
-                    .gridProbe("battery", area: "card", edge: "=trail>")
-            }
-            HStack(alignment: .firstTextBaseline, spacing: Space.md) {
-                LastSeenLabel(date: device.lastSeen)
-                    .gridProbe("last-seen", area: "card", edge: "foot")
-                Spacer(minLength: Space.md)
-                // A computer has no ringer, so there is nothing to ring.
-                if kind.canRing {
-                    RingButton(device: device)
-                        .gridProbe("ring", area: "card", edge: "=trail>")
+                    LastSeenLabel(date: device.lastSeen)
+                        // The time sits beside the state, so its place in the
+                        // row is given by the text next to it.
+                        .gridProbe("last-seen", area: "card", edge: "=meta")
                 }
             }
-            HStack(spacing: Space.sm) {
-                if isSelected == false {
-                    Button("Use") { model.selectDevice(device.id) }
-                        .help("Use this device for new clipboard sends, messages, and file transfers")
-                }
-                Spacer(minLength: Space.md)
-                Button("Remove…", role: .destructive) {
-                    onRemove()
-                }
-                .help("Unpair this device and remove only this device")
+            Spacer(minLength: Space.md)
+            // The Mac does not keep trying a device it cannot reach, so an
+            // offline device is tried again by hand. A device that is there
+            // gets the Ring action, when it has a ringer.
+            switch kind.action(for: device.status) {
+            case .ring:
+                RingButton(device: device)
+                    .gridProbe("ring", area: "card", edge: "=action")
+            case .reconnect:
+                ReconnectButton(device: device)
+                    .gridProbe("reconnect", area: "card", edge: "=action")
+            case nil:
+                // The slot keeps its place, so the buttons after it do not
+                // move when a card has no action of its own.
+                Color.clear
+                    .frame(width: deviceActionWidth)
             }
+            Button("Remove…", role: .destructive) {
+                onRemove()
+            }
+            .help("Unpair this device and remove only this device")
+            BatteryPill(device: device)
+                // The battery says a number or says that it is unknown, and
+                // the two are not the same length. The column keeps its
+                // width, so the actions before it stay in the same place.
+                .frame(width: deviceBatteryWidth, alignment: .trailing)
+                .gridProbe("battery", area: "card", edge: "=trail>")
         }
         .padding(Space.lg)
         .background(.quaternary, in: RoundedRectangle(cornerRadius: 12))
@@ -436,6 +453,36 @@ struct DeviceCard: View {
                 .stroke(isSelected ? Palette.accent : .clear, lineWidth: 2)
         }
         .gridArea("card", inset: Space.lg)
+    }
+}
+
+/// The width of the action column on a device card.
+///
+/// The action is Ring or Reconnect, and the two words are not the same
+/// length. The column keeps its width, so the button sits in the same place
+/// on every card.
+private let deviceActionWidth: CGFloat = 96
+
+/// The width of the battery column on a device card.
+///
+/// The battery says a number or says that it is unknown, and the two are not
+/// the same length. The column keeps its width, so the actions before it
+/// sit in the same place on every card.
+private let deviceBatteryWidth: CGFloat = 116
+
+/// The action that tries an offline device again.
+private struct ReconnectButton: View {
+    @Environment(AppModel.self) private var model
+    let device: LiveDevice
+
+    var body: some View {
+        Button {
+            model.reconnect(deviceId: device.id)
+        } label: {
+            Label("Reconnect", systemImage: "arrow.clockwise")
+                .frame(width: deviceActionWidth)
+        }
+        .help("Try the device again now. The Mac does not keep trying a device it cannot reach.")
     }
 }
 
@@ -455,6 +502,7 @@ private struct RingButton: View {
             }
         } label: {
             Label(justRang ? "Ringing…" : "Ring", systemImage: "bell")
+                .frame(width: deviceActionWidth)
         }
         .disabled(device.status != .connected || justRang)
         .help("Make the device ring, so you can find it")
@@ -485,8 +533,10 @@ private struct ConnectionStateLabel: View {
     var body: some View {
         HStack(spacing: Space.xs) {
             if isWorking {
+                // The spinner is small, so the line keeps its height when it
+                // appears and the card does not move.
                 ProgressView()
-                    .controlSize(.small)
+                    .controlSize(.mini)
             }
             Text(label)
                 .foregroundStyle(.secondary)

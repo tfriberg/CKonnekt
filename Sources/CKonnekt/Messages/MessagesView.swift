@@ -59,12 +59,15 @@ struct MessagesView: View {
     }
 
     /// The two columns side by side.
+    ///
+    /// The list keeps a width that fits a name, even when the window is
+    /// made narrow. The conversation gives up its space first.
     private var wideLayout: some View {
         HSplitView {
             threadList
-                .frame(minWidth: 200, idealWidth: 288, maxWidth: 400)
+                .frame(minWidth: 260, idealWidth: 300, maxWidth: 420)
             conversation
-                .frame(minWidth: 300, maxWidth: .infinity)
+                .frame(minWidth: 320, maxWidth: .infinity)
         }
     }
 
@@ -139,10 +142,14 @@ private struct ThreadRow: View {
                     Text(thread.title)
                         .font(.headline)
                         .lineLimit(1)
+                        // The name is what the row is for, so it gets the
+                        // room when the list is narrow.
+                        .layoutPriority(1)
                     Spacer(minLength: Space.sm)
                     Text(RelativeTime.describe(thread.lastMessageDate))
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                        .fixedSize()
                 }
                 HStack(spacing: Space.xs) {
                     Text(thread.snippet)

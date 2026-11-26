@@ -170,7 +170,7 @@ struct SmsRequestsTests {
 
     @Test("A thread id that is text stays text")
     func textThreadId() {
-        #expect(SmsRequests.threadIdValue("thread-anna") == .string("thread-anna"))
+        #expect(SmsRequests.threadIdValue("thread-alex") == .string("thread-alex"))
     }
 
     @Test("A text goes out as a request with the body and the number")

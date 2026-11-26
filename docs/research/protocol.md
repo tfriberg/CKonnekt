@@ -230,7 +230,8 @@ GrapheneOS" below. [V]
 ### The cards the phone sends
 
 The card in the answer is the vCard the phone's own contacts provider
-writes, and it is version 2.1. A card from Sample Phone, taken from the wire:
+writes, and it is version 2.1. A card from a test phone, with the name and
+the number made up so that nobody can be called by accident:
 
 ```text
 BEGIN:VCARD
@@ -246,7 +247,7 @@ Three things in that card catch a reader out:
 - **A name with letters outside plain ASCII comes quoted-printable.** Every
   byte is written as `=XX`, and the character set is named in the property,
   as `CHARSET=UTF-8`. The name of the shop above is `Blåbärshuset`. Read
-  as it comes, the Mac shows `=53=C3=B6=64=65=72=73`.
+  as it comes, the Mac shows `=42=6C=C3=A5=62`.
 - **The lines end with a carriage return and a line feed.** In Swift those
   two are one character, so a reader that splits on a line feed alone sees
   the whole card as one line and finds no name in it.
@@ -271,8 +272,8 @@ Mac asks the card for. [V](https://github.com/KDE/kdeconnect-android/blob/master
 
 ### One number, written in different ways
 
-The phone writes a number the way the network gives it: `+46700000001`.
-A person writes the same number the way they dial it: `0700000001`. The
+The phone writes a number the way the network gives it: `+12025550101`.
+A person writes the same number the way they dial it: `02025550101`. The
 phone can hold both as two different conversations, so the Mac has to know
 that they are one number, or the list has a conversation twice and the
 contacts do not line up with it.
@@ -282,7 +283,7 @@ The rules are the ones a phone's own contact list uses:
 - the `00` in front of a country code is an international prefix,
 - the `0` in front of a national number is a trunk prefix,
 - two numbers that both carry a country code are only the same when they
-  agree all the way, so `+46700000001` and `+44700000001` stay two numbers,
+  agree all the way, so `+12025550101` and `+447700900001` stay two numbers,
 - when only one carries a country code, the last nine digits are compared,
   because that is the part both of them have,
 - an address that is not a number at all is the name a service gives its
@@ -591,7 +592,7 @@ Patterns: users love the native Mac feel and drop-a-file-on-the-menu-bar trick. 
 8. Keep one connection per device and pick it the way the phone picks it: the connection whose handshake finished last. See "The link to one device" above. [V]
 9. Keep the identity and the pinned certificates in the app's own folder under Application Support, with the folder at 0700 and the files at 0600. The login Keychain asks for permission on every launch, because the app is signed ad hoc and the signature changes with every build. [V]
 10. Ask the phone for its contacts in batches of fifty, and keep the time each contact last changed, so only the contacts that changed are asked for again. One request for every contact answers with a packet of megabytes, which no reader can take in one piece. [V]
-11. Match a number by its digits, not by its spelling, so one number is one conversation and one contact, however the phone and the person wrote it. The country code decides when two numbers are the same, so `+46` and `+44` numbers never are. [V]
+11. Match a number by its digits, not by its spelling, so one number is one conversation and one contact, however the phone and the person wrote it. The country code decides when two numbers are the same, so `+1` and `+44` numbers never are. [V]
 12. Keep the calls the phone reports in a history of their own. The protocol has no packet for a call log, so the history is what the Mac has seen, and it says so when it is empty. [V]
 13. Read a missing capability as "the phone may not be allowed", and say where to fix it on the phone. The phone advertises the packet types of every plugin it was built with, so the Mac cannot tell a missing permission from a missing plugin. [V]
 

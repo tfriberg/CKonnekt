@@ -6,26 +6,45 @@ import CKonnektKit
 /// The menu is built when it opens, so the values are always the ones of
 /// that moment.
 struct MenuSnapshot {
-    /// The name of the device, when there is one.
-    var deviceName: String = ""
-    /// The device's state and battery in one line.
-    var deviceSummary: String = ""
-    /// Whether a paired device is selected as the target.
-    var hasDevice: Bool = false
-    /// How many devices are paired.
-    var pairedDeviceCount: Int = 0
+    /// The paired devices, each with the commands that act on it.
+    var devices: [MenuDevice] = []
     /// How many discovered devices are not paired.
     var discoveredDeviceCount: Int = 0
-    /// Whether the selected target is connected now.
-    var isTargetConnected: Bool = false
     /// Whether the Mac clipboard has something to send.
     var clipboardHasContent: Bool = false
-    /// Whether Send Clipboard can work right now.
-    var canSendClipboard: Bool = false
+}
 
-    /// The title that names the exact clipboard target.
-    var clipboardActionTitle: String {
-        hasDevice ? "Send Clipboard to \(deviceName)" : "Send Clipboard"
+/// One device in the menu bar.
+///
+/// The commands in a device's menu act on that device. The device travels
+/// with every one of them, so a command can never land on another device by
+/// accident.
+struct MenuDevice {
+    /// The device id.
+    var id: String
+    /// The name of the device.
+    var name: String
+    /// The state of the device in one word.
+    var status: String
+    /// The battery level in percent, or nil when the device has not said.
+    var batteryPercent: Int?
+    /// Whether the device is charging.
+    var isCharging: Bool
+    /// Whether this device is the one the app sends new work to.
+    var isSelected: Bool
+    /// Whether the device is connected now.
+    var isConnected: Bool
+    /// Whether the device has a ringer that can be rung.
+    var canRing: Bool
+    /// Whether the Mac clipboard can be sent to it now.
+    var canSendClipboard: Bool
+
+    /// The battery line, as the menu shows it.
+    var batteryLine: String {
+        guard let batteryPercent else { return "Battery: unknown" }
+        return isCharging
+            ? "Battery: \(batteryPercent)% (Charging)"
+            : "Battery: \(batteryPercent)%"
     }
 }
 
@@ -65,6 +84,14 @@ final class MenuBarController: NSObject, NSMenuDelegate {
               let menuBarImage
         else { return false }
         return currentImage === menuBarImage && currentImage.isTemplate
+    }
+
+    /// The button of the menu bar item.
+    ///
+    /// The snapshot mode clicks it, so the menu can be seen as a person sees
+    /// it.
+    var statusItemButton: NSStatusBarButton? {
+        statusItem?.button
     }
 
     /// Puts the icon in the menu bar.
@@ -117,57 +144,148 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     }
 
     /// Builds the menu when it is about to open.
+    ///
+    /// The menu is shaped like KDE Connect's: the app opens, every paired
+    /// device has a menu of its own with the commands that act on it, and
+    /// the app quits.
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
         let snapshot = MenuState.shared.snapshot()
 
-        if snapshot.hasDevice {
-            menu.addItem(disabledItem(snapshot.deviceName))
-            menu.addItem(disabledItem(snapshot.deviceSummary))
-        } else {
+        let open = NSMenuItem(title: "Open CKonnekt", action: #selector(openWindow), keyEquivalent: "")
+        open.target = self
+        open.toolTip = "Bring the CKonnekt window forward"
+        menu.addItem(open)
+
+        menu.addItem(.separator())
+        if snapshot.devices.isEmpty {
             menu.addItem(disabledItem("No paired device"))
-        }
-        if snapshot.pairedDeviceCount > 1 {
-            menu.addItem(disabledItem("\(snapshot.pairedDeviceCount) paired devices"))
+        } else {
+            for device in snapshot.devices {
+                menu.addItem(deviceItem(device))
+            }
         }
         if snapshot.discoveredDeviceCount > 0 {
             let noun = snapshot.discoveredDeviceCount == 1 ? "device" : "devices"
             menu.addItem(disabledItem("\(snapshot.discoveredDeviceCount) unpaired \(noun) found"))
         }
-        menu.addItem(.separator())
-
-        let send = NSMenuItem(
-            title: snapshot.clipboardActionTitle,
-            action: #selector(sendClipboard),
-            keyEquivalent: ""
-        )
-        send.target = self
-        send.isEnabled = snapshot.canSendClipboard
-        if snapshot.canSendClipboard {
-            send.toolTip = "Send what is on the Mac clipboard to \(snapshot.deviceName), so you can paste it there"
-        } else if snapshot.hasDevice == false {
-            send.toolTip = "No paired device is selected"
-        } else if snapshot.isTargetConnected == false {
-            send.toolTip = "The selected device is not connected"
-        } else {
-            send.toolTip = "The clipboard is empty"
-        }
-        menu.addItem(send)
 
         menu.addItem(.separator())
-        let open = NSMenuItem(title: "Open CKonnekt", action: #selector(openWindow), keyEquivalent: "")
-        open.target = self
-        menu.addItem(open)
+        let quit = NSMenuItem(title: "Quit CKonnekt", action: #selector(quitApp), keyEquivalent: "")
+        quit.target = self
+        menu.addItem(quit)
     }
 
-    /// Sends the clipboard to the phone.
-    @objc private func sendClipboard() {
-        MenuState.shared.sendClipboard()
+    /// The menu of one device, with the commands that act on it.
+    ///
+    /// The commands are the ones the device can carry out. A computer has no
+    /// ringer, so it is not rung. A device that is not connected cannot
+    /// take the clipboard or files yet, so those commands are greyed.
+    private func deviceItem(_ device: MenuDevice) -> NSMenuItem {
+        let item = NSMenuItem(title: device.name, action: nil, keyEquivalent: "")
+        if device.isSelected { item.state = .on }
+
+        let submenu = NSMenu()
+        submenu.addItem(disabledItem(device.batteryLine))
+        submenu.addItem(disabledItem(device.status))
+        submenu.addItem(.separator())
+
+        if device.isSelected == false {
+            let use = NSMenuItem(title: "Use This Device", action: #selector(useDevice(_:)), keyEquivalent: "")
+            use.target = self
+            use.representedObject = device
+            use.toolTip = "Make \(device.name) the device that receives new clipboard sends, messages, and file transfers"
+            submenu.addItem(use)
+            submenu.addItem(.separator())
+        }
+
+        let clipboard = NSMenuItem(title: "Send Clipboard", action: #selector(sendClipboard(_:)), keyEquivalent: "")
+        clipboard.target = self
+        clipboard.representedObject = device
+        clipboard.isEnabled = device.canSendClipboard
+        if device.canSendClipboard {
+            clipboard.toolTip = "Send what is on the Mac clipboard to \(device.name), so you can paste it there"
+        } else if device.isConnected == false {
+            clipboard.toolTip = "\(device.name) is not connected"
+        } else {
+            clipboard.toolTip = "The clipboard is empty"
+        }
+        submenu.addItem(clipboard)
+
+        let ring = NSMenuItem(title: "Ring Device", action: #selector(ringDevice(_:)), keyEquivalent: "")
+        ring.target = self
+        ring.representedObject = device
+        ring.isEnabled = device.canRing
+        if device.canRing {
+            ring.toolTip = "Make \(device.name) ring, so you can find it in the room"
+        } else {
+            ring.toolTip = "\(device.name) has no ringer to ring"
+        }
+        submenu.addItem(ring)
+
+        let files = NSMenuItem(title: "Send Files…", action: #selector(sendFiles(_:)), keyEquivalent: "")
+        files.target = self
+        files.representedObject = device
+        files.isEnabled = device.isConnected
+        files.toolTip = "Choose files and send them to \(device.name)"
+        submenu.addItem(files)
+
+        let messages = NSMenuItem(title: "SMS Messages…", action: #selector(sendMessages(_:)), keyEquivalent: "")
+        messages.target = self
+        messages.representedObject = device
+        messages.isEnabled = device.isConnected
+        messages.toolTip = "Write a text from \(device.name)"
+        submenu.addItem(messages)
+
+        item.submenu = submenu
+        return item
     }
 
     /// Brings the window forward.
     @objc private func openWindow() {
         MenuState.shared.openWindow()
+    }
+
+    /// Quits the app.
+    @objc private func quitApp() {
+        NSApp.terminate(nil)
+    }
+
+    /// Sends the clipboard to one device.
+    @objc private func sendClipboard(_ sender: NSMenuItem) {
+        guard let device = sender.representedObject as? MenuDevice else { return }
+        MenuState.shared.sendClipboardTo(device.id)
+    }
+
+    /// Makes one device ring.
+    @objc private func ringDevice(_ sender: NSMenuItem) {
+        guard let device = sender.representedObject as? MenuDevice else { return }
+        MenuState.shared.ringDevice(device.id)
+    }
+
+    /// Lets the user choose files, and sends them to one device.
+    @objc private func sendFiles(_ sender: NSMenuItem) {
+        guard let device = sender.representedObject as? MenuDevice else { return }
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = true
+        panel.message = "Choose files to send to \(device.name)"
+        panel.prompt = "Send"
+        guard panel.runModal() == .OK else { return }
+        MenuState.shared.sendFilesTo(device.id, panel.urls)
+    }
+
+    /// Starts a new text from one device.
+    @objc private func sendMessages(_ sender: NSMenuItem) {
+        guard let device = sender.representedObject as? MenuDevice else { return }
+        MenuState.shared.openMessages(device.id)
+    }
+
+    /// Makes one device the target for new work.
+    @objc private func useDevice(_ sender: NSMenuItem) {
+        guard let device = sender.representedObject as? MenuDevice else { return }
+        MenuState.shared.useDevice(device.id)
     }
 
     /// A line of text that cannot be chosen.
