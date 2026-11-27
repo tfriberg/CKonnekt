@@ -22,7 +22,8 @@ CKonnekt. Every name the app puts on screen lives here. One word per idea.
 | Send to Device | Move a file to the device | upload, push |
 | Receive from Device | Move a file to the Mac | download, pull |
 | Files | The page listing transfers | Transfers, Sharing |
-| File Browser | The page showing the phone's folders | Remote Files, Explorer |
+| Phone Files | The page browsing the phone's storage | File Browser, Remote Files, Explorer |
+| Places | The folders the phone shares, beside the files | Locations, Bookmarks |
 | Contacts | The phone's address book | People, Address Book |
 | Call | A phone call placed on the phone | Ring, Dial |
 | Ring | Make a device that has a ringer make a sound | Ping, Find Phone |

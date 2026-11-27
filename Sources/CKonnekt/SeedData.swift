@@ -72,6 +72,16 @@ enum SeedData {
 
         // The file browser reads the phone, so its sample folders are put
         // in directly.
+        showSamplePhoneFiles(into: model)
+    }
+
+    /// Puts the sample folders in the phone's file browser.
+    ///
+    /// The browser is in a folder below the top one, the way it is after
+    /// the user has opened a folder on the phone. The snapshot puts the
+    /// sample back before it takes the picture, because opening the page
+    /// asks the phone for its files and there is no phone to answer.
+    static func showSamplePhoneFiles(into model: AppModel) {
         model.showSamplePhoneFiles(
             places: [
                 PhoneFilePlace(name: "Phone", path: "/storage/emulated/0"),

@@ -691,6 +691,11 @@ Acceptance:
 - [self] The browser lists directories over SFTP with those credentials.
 - [snap] The file browser shows a column of folders with a back button and a
   sidebar of common places such as DCIM and Downloads.
+- [self] The places and the files share the width of the page, and the line
+  between them can be dragged, so the places can be made narrower or wider.
+  The places keep at least 180 points and the files at least 300.
+- [snap] Both columns take the whole height of the page, so a folder with
+  nothing in it does not cut the places off or leave a hole under them.
 - [manual] A photo in DCIM/Camera can be pulled to the Mac.
 Status: done, except the test with the real phone. The Mac asks the phone
 for its file server with `kdeconnect.sftp.request`, not `kdeconnect.sftp`,

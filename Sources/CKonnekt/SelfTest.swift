@@ -36,6 +36,7 @@ enum SelfTest {
             checkDevicesThatLeft(model: model, context: context)
             checkRemovedDevicesThatLeft(model: model)
             checkMessagesSplit(model: model)
+            checkPhoneFilesSplit(model: model)
             checkSearchFailure(model: model)
             checkStoredDevice(context: context)
             checkPairingSheet(model: model)
@@ -404,6 +405,51 @@ enum SelfTest {
         model.messagesListFraction = 0.25
         check("the share of the thread list is kept",
               model.messagesListFraction == 0.25)
+    }
+
+    /// The split between the places and the files on the phone.
+    ///
+    /// The two columns are the same width to begin with, and the divider
+    /// can be dragged, so the places can be made narrower or wider. The
+    /// places keep room for a folder name and the files keep room to be
+    /// read in.
+    private static func checkPhoneFilesSplit(model: AppModel) {
+        // The default window: the page is 880 points, and the two columns
+        // are the same width.
+        let page = 880
+        let room = CGFloat(page) - PhoneFilesLayout.dividerWidth
+        let half = PhoneFilesLayout.placesWidth(fraction: 0.5, room: room)
+        check("the places take half of the phone files page",
+              half == room / 2)
+        check("the files take the other half",
+              room - half == room / 2)
+
+        // The smallest window: the places keep room for a folder name, and
+        // the files keep room to be read in.
+        let narrowRoom = CGFloat(540) - PhoneFilesLayout.dividerWidth
+        let narrow = PhoneFilesLayout.placesWidth(fraction: 0.5, room: narrowRoom)
+        check("the places keep room for a folder name",
+              narrow >= PhoneFilesLayout.placesMinWidth)
+        check("the files keep room to be read in",
+              narrowRoom - narrow >= PhoneFilesLayout.contentsMinWidth)
+        check("the edge of the files sits on the grid",
+              narrow.truncatingRemainder(dividingBy: 4) == 0)
+
+        // The divider can be dragged, and the places can be made narrower
+        // or wider, but not past what the two columns need.
+        let narrowPlaces = PhoneFilesLayout.placesWidth(fraction: 0.1, room: room)
+        check("the places can be made narrower", narrowPlaces < half)
+        check("the places do not get too narrow",
+              narrowPlaces >= PhoneFilesLayout.placesMinWidth)
+        let widePlaces = PhoneFilesLayout.placesWidth(fraction: 0.9, room: room)
+        check("the places can be made wider", widePlaces > half)
+        check("the files do not get too narrow",
+              room - widePlaces >= PhoneFilesLayout.contentsMinWidth)
+
+        // The share the user chose is kept.
+        model.phoneFilesPlacesFraction = 0.25
+        check("the share of the places is kept",
+              model.phoneFilesPlacesFraction == 0.25)
     }
 
     /// The failure of the search for devices.

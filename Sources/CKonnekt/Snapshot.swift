@@ -42,6 +42,14 @@ enum Snapshot {
                 for page in SidebarItem.allCases where only?.contains(page.rawValue) ?? true {
                     model.sidebar = page
                     try? await Task.sleep(for: .seconds(0.8))
+                    if page == .phoneFiles {
+                        // Opening the page asks the phone for its files, and
+                        // there is no phone to answer in a snapshot. The
+                        // sample goes back in, so the picture shows the
+                        // browser as it looks after a folder was opened.
+                        SeedData.showSamplePhoneFiles(into: model)
+                        try? await Task.sleep(for: .seconds(0.4))
+                    }
                     capture(to: "\(dir)/\(page.rawValue)-\(mode).png")
                 }
             }

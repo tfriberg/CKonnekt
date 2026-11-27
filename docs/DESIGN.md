@@ -124,7 +124,7 @@ by 480. The sidebar keeps 220 points, so the page has 700 points at the
 smallest window. The Messages page puts its thread list and its
 conversation side by side in those 700 points, because the columns need
 580 of them. The Phone Files page does the same with its places and its
-files, which need 460.
+files, which need 480.
 
 The two columns of the Messages page are the same width to begin with, so
 the page is divided equally and neither column is the one that got the
@@ -134,6 +134,16 @@ long name; a narrower one gives the conversation more room to read. The
 list keeps at least 260 points and the conversation at least 320, so a
 drag can never take a column away. The width that was dragged to is kept
 between launches, the way the width of a list in Mail is.
+
+The Phone Files page is split the same way. The places and the files share
+the width, and the line between them can be dragged, so a folder with a
+long name can have more room, or the files can have more of it. The places
+keep at least 180 points and the files at least 300.
+
+Both columns of both pages take the whole height of the page. A folder
+with nothing in it shows an empty view, and that view must not take the
+height away from the places beside it, or the places are cut off and the
+page has a hole under it.
 
 A window that is too narrow for a page is a window that shows the page
 wrong. The minimum width is therefore the width at which every page is

@@ -122,8 +122,9 @@ struct MessagesView: View {
             threadList
                 .frame(width: listWidth)
                 .gridProbe("thread-list", area: "messages-columns", edge: nil)
-            MessagesDivider(
-                listWidth: listWidth,
+            SplitDivider(
+                space: MessagesLayout.columnsSpace,
+                leadingWidth: listWidth,
                 onMove: { newWidth in
                     let width = MessagesLayout.listWidth(fraction: newWidth / room, room: room)
                     model.messagesListFraction = width / room
@@ -189,63 +190,6 @@ struct MessagesView: View {
         guard let thread = threads.first(where: { $0.uid == selectedThreadUid }) else { return }
         model.openConversation(thread)
     }
-}
-
-/// The line between the thread list and the conversation.
-///
-/// Dragging it gives the list more room or less. The list keeps a width
-/// that fits a name, and the conversation keeps enough room to read.
-private struct MessagesDivider: View {
-    /// The width the list has now.
-    let listWidth: CGFloat
-    /// What happens when the line is moved.
-    let onMove: (CGFloat) -> Void
-    /// How far from the edge of the list the line was taken hold of.
-    @State private var grabOffset: CGFloat?
-    /// Whether the pointer is on the line.
-    @State private var isHovering = false
-
-    var body: some View {
-        Rectangle()
-            .fill(Color(nsColor: .separatorColor))
-            .frame(width: 1)
-            .frame(width: Self.hitWidth)
-            .background(Color.clear)
-            .contentShape(Rectangle())
-            .onHover { inside in
-                guard inside != isHovering else { return }
-                isHovering = inside
-                if inside {
-                    NSCursor.resizeLeftRight.push()
-                } else {
-                    NSCursor.pop()
-                }
-            }
-            .onDisappear {
-                guard isHovering else { return }
-                isHovering = false
-                NSCursor.pop()
-            }
-            .gesture(
-                DragGesture(
-                    minimumDistance: 1,
-                    coordinateSpace: .named(MessagesLayout.columnsSpace)
-                )
-                    .onChanged { value in
-                        // The place of the pointer is measured in the space
-                        // of the two columns, which does not move when the
-                        // line is dragged. The line therefore stays under
-                        // the pointer, and the list follows it exactly.
-                        let offset = grabOffset ?? (value.startLocation.x - listWidth)
-                        if grabOffset == nil { grabOffset = offset }
-                        onMove(value.location.x - offset)
-                    }
-                    .onEnded { _ in grabOffset = nil }
-            )
-    }
-
-    /// The area around the line that can be taken hold of.
-    private static let hitWidth: CGFloat = 8
 }
 
 /// One conversation in the list: who it is with, the newest text, and how
