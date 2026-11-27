@@ -6,6 +6,8 @@
 # Usage: ./build.sh            release build, install
 #        ./build.sh --debug    debug build, install
 #        ./build.sh --open     install, then quit the running copy and open the new one
+#        ./build.sh --sign "Developer ID Application: Name (TEAMID)"
+#                              sign with that identity, not the one we pick
 set -euo pipefail
 here=${0:A:h}
 name="CKonnekt"
@@ -40,14 +42,58 @@ commit=$(git -C "$here" rev-parse --short=12 HEAD 2>/dev/null || echo unknown)
 # alerts to Notification Center. An Apple Development certificate does the
 # same on this Mac. Without either, the app is signed ad hoc, and macOS
 # keeps its alerts out of Notification Center.
-identity="${SIGN_IDENTITY:-}"
+#
+# The identity can be picked for you, or named. A name is what
+# `security find-identity -v -p codesigning` prints; the SHA-1 hash of a
+# certificate works too.
+#
+#   ./build.sh
+#   ./build.sh --sign "Developer ID Application: Name (TEAMID)"
+#   CKONNEKT_SIGN_IDENTITY="..." ./build.sh
+#
+# When no identity shows up, run tools/setup-signing.sh: macOS cannot build
+# the certificate chain without Apple's intermediate certificate.
+args=("$@")
+requested=""
+index=1
+while (( index <= ${#args} )); do
+  arg="${args[$index]}"
+  case "$arg" in
+    --sign)
+      (( index++ ))
+      requested="${args[$index]:-}"
+      [[ -n "$requested" ]] || { echo "build failed: --sign needs an identity"; exit 1; }
+      ;;
+    --sign=*) requested="${arg#--sign=}" ;;
+  esac
+  (( index++ ))
+done
+identity="$requested"
+[[ -n "$identity" ]] || identity="${CKONNEKT_SIGN_IDENTITY:-${SIGN_IDENTITY:-}}"
 if [[ -z "$identity" ]]; then
   identity=$(security find-identity -v -p codesigning 2>/dev/null | grep -m1 -o '"Developer ID Application: [^"]*"' | tr -d '"' || true)
 fi
 if [[ -z "$identity" ]]; then
   identity=$(security find-identity -v -p codesigning 2>/dev/null | grep -m1 -o '"Apple Development: [^"]*"' | tr -d '"' || true)
 fi
+# An identity that was asked for by name has to be one macOS can use. Say so
+# here, instead of shipping an app that did not get signed.
+if [[ -n "$requested" && -n "$identity" ]]; then
+  if ! security find-identity -v -p codesigning 2>/dev/null | grep -Fq "$identity"; then
+    echo "build failed: macOS has no code signing identity for '$requested'"
+    echo "see what this Mac has with: security find-identity -v -p codesigning"
+    echo "and run tools/setup-signing.sh when it comes up empty"
+    exit 1
+  fi
+fi
 [[ -n "$identity" ]] || identity=-
+# A hash says nothing about what kind of certificate it is, so look up the
+# name that goes with it. The app reports the kind in its settings.
+identity_name="$identity"
+if [[ "$identity" =~ '^[0-9A-Fa-f]{40}$' ]]; then
+  found=$(security find-identity -v -p codesigning 2>/dev/null | grep -i -m1 "$identity" || true)
+  [[ -n "$found" ]] && identity_name=$(print -r -- "$found" | sed 's/.*"\(.*\)".*/\1/')
+fi
 
 build_log=$(mktemp)
 build_ok=1
@@ -110,9 +156,11 @@ rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$bin" "$app/Contents/MacOS/$name"
 signing=adhoc
-case "$identity" in
+case "$identity_name" in
   "Developer ID Application:"*) signing=developer-id ;;
   "Apple Development:"*) signing=apple-development ;;
+  -) ;;
+  *) signing=signed ;;
 esac
 sed -e "s/__BUNDLE_VERSION__/$bundle_version/" \
     -e "s/__SHORT_VERSION__/$bundle_version/" \
@@ -132,19 +180,37 @@ cp "$here/LICENSE" "$here/NOTICE" "$app/Contents/Resources/Licenses/"
 cp "$here/THIRD_PARTY_NOTICES.md" "$app/Contents/Resources/Licenses/THIRD_PARTY_NOTICES.md"
 cp "$here/Resources/Licenses/"*.txt "$app/Contents/Resources/Licenses/"
 xattr -cr "$app"
+sign_log=$(mktemp)
 if [[ "$identity" == "-" ]]; then
   # An ad-hoc signature has no identity of its own. Give it a stable
   # designated requirement so macOS can keep permission decisions when the
   # app is rebuilt.
-  codesign --force --sign - \
-    --requirements "=designated => identifier \"$bundle_id\"" \
-    "$app" 2>&1 | grep -v "replacing existing signature" || true
+  if ! codesign --force --sign - \
+      --requirements "=designated => identifier \"$bundle_id\"" \
+      "$app" >"$sign_log" 2>&1; then
+    cat "$sign_log"; rm -f "$sign_log"
+    echo "build failed: the ad-hoc signature did not take"
+    exit 1
+  fi
 else
-  codesign --force --sign "$identity" "$app" 2>&1 | grep -v "replacing existing signature" || true
+  if ! codesign --force --sign "$identity" "$app" >"$sign_log" 2>&1; then
+    cat "$sign_log"; rm -f "$sign_log"
+    echo "build failed: the signature with '$identity_name' did not take"
+    echo "run tools/setup-signing.sh to check this Mac's certificate chain"
+    exit 1
+  fi
 fi
-echo "installed $app (signed: ${identity})"
+grep -v "replacing existing signature" "$sign_log" || true
+rm -f "$sign_log"
+if ! codesign --verify --deep --strict "$app" 2>/dev/null; then
+  echo "build failed: the signature does not verify"
+  exit 1
+fi
+team=$(codesign -dv --verbose=4 "$app" 2>&1 | sed -n 's/^TeamIdentifier=//p')
+echo "installed $app (signed: ${identity_name}${team:+, team: $team})"
 if [[ "$identity" == "-" ]]; then
   echo "warning: no Developer ID or Apple Development certificate was found; the app is signed ad hoc and Notification Center is blocked for it"
+  echo "         run tools/setup-signing.sh to make this Mac ready to sign"
 fi
 
 if [[ " $* " == *" --open "* ]]; then

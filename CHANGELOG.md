@@ -20,6 +20,11 @@ and the project uses [semantic versioning](https://semver.org/).
   in a development build.
 - `build.sh` signs the app with a Developer ID certificate when there is
   one, and an Apple Development certificate when there is not.
+- `build.sh` takes `--sign "identity"`, or `CKONNEKT_SIGN_IDENTITY`, when
+  more than one certificate is on the Mac, and it fails the build when the
+  signature does not take instead of leaving the app unsigned.
+- `tools/setup-signing.sh` installs the Apple intermediate certificate that
+  macOS needs to build a signing chain, and reports what is left to do.
 
 ### Fixed
 

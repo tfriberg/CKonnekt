@@ -40,6 +40,50 @@ account, no server, and nothing leaves the machine.
 Developer ID or Apple Development certificate when one is available (and ad
 hoc otherwise), and installs it.
 
+### Signing
+
+macOS delivers the phone's alerts to Notification Center only for an app that
+carries a real signature. An ad-hoc build runs fine, but its alerts stay
+inside the app.
+
+Signing needs two things:
+
+1. **A certificate with its private key** in your login keychain. Xcode
+   makes one: **Settings → Accounts → Manage Certificates → + → Apple
+   Development**. That one is free and is enough for your own Mac.
+   **Developer ID Application** needs a paid Apple Developer Program
+   membership, and it is the one to use for a build you hand to other
+   people.
+2. **The Apple intermediate certificate** that issued it. macOS builds no
+   signing chain without that intermediate, and a Mac that has not signed
+   anything for a while often carries only the retired ones. When it is
+   missing, `security find-identity` comes up empty and `codesign` says
+   `unable to build chain to self-signed root`.
+
+`tools/setup-signing.sh` installs the intermediates that are missing and
+tells you what is left to do:
+
+```sh
+tools/setup-signing.sh
+```
+
+`build.sh` then picks the identity for you: Developer ID Application first,
+then Apple Development, then ad hoc. To name one yourself:
+
+```sh
+./build.sh --sign "Developer ID Application: Your Name (TEAMID)"
+CKONNEKT_SIGN_IDENTITY="Your Name (TEAMID)" ./build.sh
+```
+
+To see what a Mac has:
+
+```sh
+security find-identity -v -p codesigning
+```
+
+A build you share with other people needs a Developer ID signature **and**
+notarisation, or Gatekeeper will ask the person to approve it by hand.
+
 ## Run the checks
 
 ```sh

@@ -27,6 +27,39 @@ swift build
 
 `build.sh` installs the app to `~/Applications/CKonnekt.app`.
 
+## Signing your build
+
+The app builds and runs without a certificate, signed ad hoc. macOS then
+keeps the phone's alerts inside the app instead of Notification Center, so a
+signed build is worth having while you work on it.
+
+Two things are needed:
+
+1. A certificate with its private key in your login keychain. Xcode makes
+   one: **Settings → Accounts → Manage Certificates → + → Apple
+   Development**. Free, and enough for your own Mac. **Developer ID
+   Application** needs a paid Apple Developer Program membership, and it is
+   the one to use for a build you share.
+2. The Apple intermediate certificate that issued it. macOS builds no
+   signing chain without it, and a Mac that has not signed anything for a
+   while often carries only the retired ones. The symptom is an empty
+   `security find-identity -v -p codesigning` and `codesign` saying
+   `unable to build chain to self-signed root`.
+
+`tools/setup-signing.sh` installs the intermediates that are missing:
+
+```sh
+tools/setup-signing.sh
+```
+
+`build.sh` picks the identity for you: Developer ID Application first, then
+Apple Development, then ad hoc. Name one yourself when you have more than
+one:
+
+```sh
+./build.sh --sign "Developer ID Application: Your Name (TEAMID)"
+```
+
 ## The layout
 
 - `Sources/CKonnekt/` — the app: windows, menus, views, the model.
