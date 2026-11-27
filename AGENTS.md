@@ -62,6 +62,12 @@ prose, and link to the source.
   limits the pages.
   For a panel, sheet, or popover, add a capture to `Snapshot.swift` like the
   Settings loop.
+- **Look at the snapshots as text, never as pictures.** The provider accepts at
+  most 8 images in one prompt, and reading a PNG into the model is what has
+  stopped work fourteen times. Judge a snapshot with local Vision OCR and the
+  layout probes — `tools/ocr.sh <png>` prints the text on the image, and the
+  `*-layout.json` files carry the measured geometry. Never open a `.png` or
+  `.jpg` with the `read` tool, and never attach one to a thread or prompt.
 - Snapshots, seed data, and the self-test refuse to run without `APP_STORE`
   in /tmp.
 - Never test against the real database in `~/Library/Application Support/CKonnekt/`.
