@@ -159,8 +159,12 @@ public enum AnnouncedName {
     /// The local host name is used, not the friendly name. The friendly name
     /// on a Mac often carries the name of the person who owns it, and this
     /// name is announced to everyone on the network in the clear.
+    ///
+    /// The short host name is used, without the domain, because the phone
+    /// shows the name on one line and the domain only adds noise.
     public static func defaultName() -> String {
         let host = Host.current().name ?? Host.current().localizedName ?? "Mac"
-        return sanitize(host)
+        let short = host.split(separator: ".").first.map(String.init) ?? host
+        return sanitize(short)
     }
 }

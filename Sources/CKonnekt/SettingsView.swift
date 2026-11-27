@@ -84,7 +84,7 @@ struct GeneralSettings: View {
             } header: {
                 Text("Announced Name")
             } footer: {
-                Text("The name is sent to every device on the network in the clear. The KDE Connect apps let you rename the device; this does the same, and keeps the name of this Mac as the starting point.")
+                Text("The name is sent to every device on the network in the clear. The KDE Connect apps let you rename the device; this does the same, and keeps the name of this Mac as the starting point. Press Return to apply.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
