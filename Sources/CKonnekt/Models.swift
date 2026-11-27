@@ -1120,10 +1120,12 @@ final class AppModel {
 
     /// True when this build is signed only with an ad-hoc signature.
     ///
-    /// macOS does not allow an ad-hoc app to use Notification Center. The
-    /// build writes this into the app's Info.plist so the settings screen
-    /// can explain the block instead of sending the user to a setting that
-    /// is not there.
+    /// macOS does not deliver the alerts of an ad-hoc app to Notification
+    /// Center. Any certificate that carries a team does: an Apple
+    /// Development one for this Mac, a Developer ID one for an app that is
+    /// shared. The build writes this into the app's Info.plist so the
+    /// settings screen can explain the block instead of sending the user to
+    /// a setting that is not there.
     var usesAdHocCodeSignature: Bool {
         Bundle.main.object(forInfoDictionaryKey: "CKonnektSigning") as? String == "adhoc"
     }

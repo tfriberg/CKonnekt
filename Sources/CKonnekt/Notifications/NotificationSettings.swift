@@ -146,7 +146,7 @@ struct NotificationSettings: View {
         case .denied:
             if model.usesAdHocCodeSignature {
                 Label(
-                    "This build is ad-hoc signed. macOS blocks Notification Center until CKonnekt is signed with an Apple Development identity.",
+                    "This build is signed ad hoc. macOS does not deliver CKonnekt's alerts to Notification Center until the app is signed with an Apple Development or Developer ID certificate.",
                     systemImage: "exclamationmark.triangle.fill"
                 )
                 .foregroundStyle(.orange)

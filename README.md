@@ -37,8 +37,8 @@ account, no server, and nothing leaves the machine.
 ```
 
 `build.sh` compiles the package, builds the icon, signs the app with your
-Apple Development certificate when one is available (and ad hoc otherwise),
-and installs it.
+Developer ID or Apple Development certificate when one is available (and ad
+hoc otherwise), and installs it.
 
 ## Run the checks
 

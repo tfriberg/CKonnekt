@@ -33,9 +33,17 @@ bundle_version=$(tr -d '[:space:]' < "$version_file")
 [[ ${#build_number} -ge 19 ]] || { echo "build failed: build number is not nanosecond precision"; exit 1; }
 commit=$(git -C "$here" rev-parse --short=12 HEAD 2>/dev/null || echo unknown)
 
-# Sign with your Apple Development certificate when you have one (Xcode >
-# Settings > Accounts). Otherwise sign ad hoc, which is fine for your own Mac.
+# Sign with a certificate when there is one.
+#
+# A Developer ID certificate is the one to use for a build that is shared: it
+# is trusted on other Macs, and it is what makes macOS deliver the phone's
+# alerts to Notification Center. An Apple Development certificate does the
+# same on this Mac. Without either, the app is signed ad hoc, and macOS
+# keeps its alerts out of Notification Center.
 identity="${SIGN_IDENTITY:-}"
+if [[ -z "$identity" ]]; then
+  identity=$(security find-identity -v -p codesigning 2>/dev/null | grep -m1 -o '"Developer ID Application: [^"]*"' | tr -d '"' || true)
+fi
 if [[ -z "$identity" ]]; then
   identity=$(security find-identity -v -p codesigning 2>/dev/null | grep -m1 -o '"Apple Development: [^"]*"' | tr -d '"' || true)
 fi
@@ -101,8 +109,11 @@ mkdir -p "$HOME/Applications"
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$bin" "$app/Contents/MacOS/$name"
-signing=apple
-[[ "$identity" == "-" ]] && signing=adhoc
+signing=adhoc
+case "$identity" in
+  "Developer ID Application:"*) signing=developer-id ;;
+  "Apple Development:"*) signing=apple-development ;;
+esac
 sed -e "s/__BUNDLE_VERSION__/$bundle_version/" \
     -e "s/__SHORT_VERSION__/$bundle_version/" \
     -e "s/__BUILD_NUMBER__/$build_number/" \
@@ -133,7 +144,7 @@ else
 fi
 echo "installed $app (signed: ${identity})"
 if [[ "$identity" == "-" ]]; then
-  echo "warning: no Apple Development identity was found; Notification Center is blocked for ad-hoc builds"
+  echo "warning: no Developer ID or Apple Development certificate was found; the app is signed ad hoc and Notification Center is blocked for it"
 fi
 
 if [[ " $* " == *" --open "* ]]; then

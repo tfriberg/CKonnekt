@@ -12,6 +12,19 @@ and the project uses [semantic versioning](https://semver.org/).
 - The debug log lives in the app's own folder in Application Support
   instead of the shared temporary folder, is readable only by the user, is
   capped in size, and no longer records the contents of packets.
+- Settings > General is shorter and reads better: fewer rows, shorter
+  sentences, and a panel that fits on the screen without scrolling.
+- Settings asks the system for the login item and the name of this Mac when
+  the panel opens, not every time it draws.
+- A release build leaves the build card off the Dashboard. It is still there
+  in a development build.
+- `build.sh` signs the app with a Developer ID certificate when there is
+  one, and an Apple Development certificate when there is not.
+
+### Fixed
+
+- The warning about Notification Center names both certificates that make it
+  work, instead of only the one for a development build.
 
 ## [0.1.0] - 2026-11-27
 
