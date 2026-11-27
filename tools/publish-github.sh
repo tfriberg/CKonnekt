@@ -103,8 +103,9 @@ git -c user.name="${author_name:-$(git -C "$root" config user.name)}" \
 This is the source and everything needed to build it on a Mac."
 
 # Bring the branch back into the repository, without touching the files
-# that are checked out here.
-git -C "$root" fetch --quiet "$work/repo" "+refs/heads/$branch:refs/heads/$branch"
+# that are checked out here. The braces keep zsh from reading the colon
+# as a modifier on the branch name.
+git -C "$root" fetch --quiet "$work/repo" "+refs/heads/${branch}:refs/heads/${branch}"
 
 echo "made $branch with $(git -C "$root" ls-tree -r --name-only "$branch" | wc -l | tr -d ' ') files"
 echo "push it with:"
