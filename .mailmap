@@ -1,0 +1,14 @@
+# The public identity of the author, as used in LICENSE and NOTICE.
+#
+# The first two commits were made before the project had a licence. They
+# are kept under the same identity as the rest of the work, so the history
+# reads as one person's work.
+Tomas Friberg <github@designpending.com> Tomas Friberg <github@designpending.com>
+
+# The agent identities are kept apart on purpose. The suffix says which
+# model wrote the commit, and that is worth keeping. They are listed here
+# so a later rewrite does not merge them by accident.
+#
+# jens (MiniMax M3.1 Flash) <jens@localhost>
+# jens (DeepSeek V4.1 Flash Free) <jens@localhost>
+# jens (minimax-m3.1-flash) <jens@localhost>
