@@ -87,7 +87,7 @@ public enum LegacyMigration {
         let copiedSupportData = try copySupportData(configuration: configuration)
         let copiedPreferences = try copyPreferences(configuration: configuration)
 
-        try FilePrivacy.makePrivateDirectory(at: configuration.newSupportDirectory)
+        FilePrivacy.makePrivateDirectory(at: configuration.newSupportDirectory)
         try FilePrivacy.writePrivate(
             Data("CKonnekt legacy migration complete\n".utf8),
             to: marker
