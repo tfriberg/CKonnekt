@@ -44,6 +44,15 @@ struct BuildInfo: Equatable {
             : "\(commit) (clean build inputs)"
     }
 
+    /// True when this build is one made while working on the app.
+    ///
+    /// The build card on the Dashboard is for the person building CKonnekt.
+    /// A release build leaves it out, so the people who use the app do not
+    /// see the commit and the build number.
+    var isDevelopmentBuild: Bool {
+        configuration != "release"
+    }
+
     /// The version and build number in one line.
     var versionDescription: String {
         "Version \(version) (Build \(number))"

@@ -7,6 +7,7 @@ import SwiftUI
 struct DashboardView: View {
     @Environment(AppModel.self) private var model
     @State private var deviceToRemove: LiveDevice?
+    private let build = BuildInfo.current
 
     var body: some View {
         ScrollView {
@@ -18,7 +19,12 @@ struct DashboardView: View {
                         deviceToRemove = device
                     }
                 }
-                BuildStatusSection()
+                // The build card is for the person building CKonnekt. A
+                // release build leaves it out.
+                if build.isDevelopmentBuild {
+                    BuildCard(build: build)
+                }
+                RuntimeStatusSection()
             }
             .padding(Space.margin)
             // The page is as wide as the window. The scroll view then covers
@@ -49,16 +55,65 @@ struct DashboardView: View {
     }
 }
 
-/// The installed build and the four runtime paths that matter now.
+/// The installed build: which binary is running and what it was made from.
 ///
 /// This is deliberately on the Dashboard while CKonnekt is being developed.
 /// It makes it clear which binary is running and whether a feature can work
 /// with the phone that is connected now, rather than merely being present in
-/// the source.
-private struct BuildStatusSection: View {
+/// the source. A release build does not show it.
+private struct BuildCard: View {
+    let build: BuildInfo
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.md) {
+            Text("Build")
+                .font(.headline)
+                .gridProbe("build-section", area: "page", edge: nil)
+            VStack(alignment: .leading, spacing: Space.sm) {
+                buildRow(
+                    title: "Version",
+                    value: build.versionDescription,
+                    symbol: "number"
+                )
+                buildRow(
+                    title: "Source",
+                    value: build.sourceDescription,
+                    symbol: "chevron.left.forwardslash.chevron.right"
+                )
+                buildRow(
+                    title: "Configuration",
+                    value: build.configuration.capitalized,
+                    symbol: "hammer"
+                )
+                buildRow(
+                    title: "Built",
+                    value: build.builtAtDescription,
+                    symbol: "clock"
+                )
+            }
+            .padding(Space.lg)
+            .background(.quaternary, in: RoundedRectangle(cornerRadius: 12))
+            .gridArea("build-card", inset: Space.lg)
+        }
+    }
+
+    private func buildRow(title: String, value: String, symbol: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: Space.md) {
+            Label(title, systemImage: symbol)
+                .foregroundStyle(.secondary)
+                .frame(width: 112, alignment: .leading)
+            Text(value)
+                .textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
+/// The four runtime paths that matter now: the device, the clipboard, the
+/// messages, and the alerts.
+private struct RuntimeStatusSection: View {
     @Environment(AppModel.self) private var model
     @Query(sort: \Message.attemptedAt, order: .reverse) private var messages: [Message]
-    private let build = BuildInfo.current
 
     /// The state shown beside a runtime feature.
     private enum RuntimeState {
@@ -93,35 +148,6 @@ private struct BuildStatusSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.md) {
-            Text("Build")
-                .font(.headline)
-                .gridProbe("build-section", area: "page", edge: nil)
-            VStack(alignment: .leading, spacing: Space.sm) {
-                buildRow(
-                    title: "Version",
-                    value: build.versionDescription,
-                    symbol: "number"
-                )
-                buildRow(
-                    title: "Source",
-                    value: build.sourceDescription,
-                    symbol: "chevron.left.forwardslash.chevron.right"
-                )
-                buildRow(
-                    title: "Configuration",
-                    value: build.configuration.capitalized,
-                    symbol: "hammer"
-                )
-                buildRow(
-                    title: "Built",
-                    value: build.builtAtDescription,
-                    symbol: "clock"
-                )
-            }
-            .padding(Space.lg)
-            .background(.quaternary, in: RoundedRectangle(cornerRadius: 12))
-            .gridArea("build-card", inset: Space.lg)
-
             Text("Runtime status")
                 .font(.headline)
                 .gridProbe("runtime-section", area: "page", edge: nil)
@@ -154,17 +180,6 @@ private struct BuildStatusSection: View {
             .padding(Space.lg)
             .background(.quaternary, in: RoundedRectangle(cornerRadius: 12))
             .gridArea("runtime-card", inset: Space.lg)
-        }
-    }
-
-    private func buildRow(title: String, value: String, symbol: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: Space.md) {
-            Label(title, systemImage: symbol)
-                .foregroundStyle(.secondary)
-                .frame(width: 112, alignment: .leading)
-            Text(value)
-                .textSelection(.enabled)
-                .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
@@ -324,7 +339,7 @@ private struct BuildStatusSection: View {
 
     private var notificationDetail: String {
         if model.usesAdHocCodeSignature {
-            return "Alerts are recorded in CKonnekt, but Notification Center delivery is blocked for this ad-hoc build."
+            return "Alerts are recorded in CKonnekt, but Notification Center delivery needs a signed build."
         }
         switch model.notificationPermission {
         case .allowed:
