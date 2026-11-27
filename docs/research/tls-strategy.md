@@ -15,12 +15,10 @@ The wire order is fixed:
 3. TLS handshake on the same socket.
 4. Both sides exchange a second `kdeconnect.identity` packet inside TLS.
 
-The phone implements step 3 by wrapping the accepted socket:
-
-```kotlin
-// kdeconnect-android, helpers/security/SslHelper.kt
-val sslSocket = sslSocketFactory.createSocket(socket, socket.inetAddress.hostAddress, socket.port, true) as SSLSocket
-```
+The phone implements step 3 by wrapping the socket it already accepted in an
+SSL socket, with automatic closing turned off, and then running the
+handshake on that wrapper. The wrapper keeps the same file descriptor
+underneath, so the TCP session survives.
 
 [V](https://github.com/KDE/kdeconnect-android/blob/master/src/main/java/org/kde/kdeconnect/helpers/security/SslHelper.kt)
 
@@ -33,11 +31,9 @@ The iOS client does it with `GCDAsyncSocket.startTLS`. [V](https://github.com/KD
 
 The side that opens the TCP connection becomes the TLS client.
 
-```kotlin
-// kdeconnect-android, backends/lan/LanLinkProvider.kt
-// If I'm the TCP server I will be the SSL client and vice-versa.
-val clientMode = (connectionStarted == ConnectionStarted.Locally)
-```
+The phone works this out from how the connection was started: a connection
+the phone opened itself makes the phone the TLS client, and a connection the
+phone accepted makes the phone the TLS server.
 
 [V](https://github.com/KDE/kdeconnect-android/blob/master/src/main/java/org/kde/kdeconnect/backends/lan/LanLinkProvider.kt)
 

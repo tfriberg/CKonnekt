@@ -1,0 +1,40 @@
+CKonnekt
+Copyright (C) 2026 Tomas Friberg <github@designpending.com>
+
+This program is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License as published by the Free Software
+Foundation, either version 3 of the License, or (at your option) any later
+version. The full text is in LICENSE.
+
+The artwork is licensed separately
+===================================
+
+The app icon (Icon/AppIcon.icon), the menu bar icon (Icon/menubar_icon.svg)
+and the rendered icon files under Resources/ are covered by the Creative
+Commons Attribution-ShareAlike 4.0 International licence (CC BY-SA 4.0):
+
+    https://creativecommons.org/licenses/by-sa/4.0/
+
+The code in this repository is not covered by that licence. The split keeps
+the artwork reusable under a permissive licence while the program stays
+under the GPL.
+
+Trademarks
+==========
+
+KDE Connect is a project of the KDE community. CKonnekt is an independent
+client that speaks the same protocol; it is not affiliated with, endorsed by,
+or sponsored by KDE e.V. or the KDE Connect authors.
+
+The app icon contains a stylised leaf. Apple Inc. does not endorse or
+sponsor this project, and the leaf is used as a picture, not as a mark of
+origin. Anyone shipping a build under their own name should replace the
+icon with one of their own.
+
+Third-party components
+======================
+
+The app links against SwiftNIO, NIOSSL and the Swift concurrency packages.
+They are Apache-2.0 licensed and are not part of this repository. Their
+licence texts and notices are shipped inside the app bundle, under
+Contents/Resources/Licenses, and are listed in THIRD_PARTY_NOTICES.md.

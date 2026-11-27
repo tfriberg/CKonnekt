@@ -20,13 +20,17 @@ config=release
 # that parse it as a version rather than as an opaque identifier.
 zmodload zsh/datetime
 build_number=${EPOCHREALTIME/./}
-bundle_version="0.1.0"
-[[ "$build_number" == <-> ]] || { echo "build failed: invalid nanosecond build number"; exit 1; }
-[[ ${#build_number} -ge 19 ]] || { echo "build failed: build number is not nanosecond precision"; exit 1; }
+# The version lives in one place: the VERSION file. Everything else reads it.
+version_file="$here/VERSION"
+[[ -f "$version_file" ]] || { echo "build failed: missing VERSION"; exit 1; }
+bundle_version=$(tr -d '[:space:]' < "$version_file")
+[[ -n "$bundle_version" ]] || { echo "build failed: empty VERSION"; exit 1; }
 [[ "$bundle_version" =~ '^[0-9]{1,4}(\.[0-9]{1,2}){0,2}$' ]] || {
-  echo "build failed: invalid CFBundleVersion"
+  echo "build failed: invalid VERSION"
   exit 1
 }
+[[ "$build_number" == <-> ]] || { echo "build failed: invalid nanosecond build number"; exit 1; }
+[[ ${#build_number} -ge 19 ]] || { echo "build failed: build number is not nanosecond precision"; exit 1; }
 commit=$(git -C "$here" rev-parse --short=12 HEAD 2>/dev/null || echo unknown)
 
 # Sign with your Apple Development certificate when you have one (Xcode >
@@ -76,6 +80,10 @@ build_inputs=(
   tools/make_icon.sh
   build.sh
   Info.plist.in
+  VERSION
+  LICENSE
+  NOTICE
+  THIRD_PARTY_NOTICES.md
   Package.swift
   Package.resolved
 )
@@ -96,6 +104,7 @@ cp "$bin" "$app/Contents/MacOS/$name"
 signing=apple
 [[ "$identity" == "-" ]] && signing=adhoc
 sed -e "s/__BUNDLE_VERSION__/$bundle_version/" \
+    -e "s/__SHORT_VERSION__/$bundle_version/" \
     -e "s/__BUILD_NUMBER__/$build_number/" \
     -e "s/__COMMIT__/$commit/" \
     -e "s/__DIRTY__/$dirty/" \
@@ -104,6 +113,13 @@ sed -e "s/__BUNDLE_VERSION__/$bundle_version/" \
     -e "s/__SIGNING__/$signing/" \
     "$here/Info.plist.in" > "$app/Contents/Info.plist"
 cp -X "$car" "$here/Resources/AppIcon.icns" "$menu_icon" "$app/Contents/Resources/"
+# The licences travel with the app. A GPL program has to give the licence
+# to the people who get the binary, and the third-party terms have to come
+# along too.
+mkdir -p "$app/Contents/Resources/Licenses"
+cp "$here/LICENSE" "$here/NOTICE" "$app/Contents/Resources/Licenses/"
+cp "$here/THIRD_PARTY_NOTICES.md" "$app/Contents/Resources/Licenses/THIRD_PARTY_NOTICES.md"
+cp "$here/Resources/Licenses/"*.txt "$app/Contents/Resources/Licenses/"
 xattr -cr "$app"
 if [[ "$identity" == "-" ]]; then
   # An ad-hoc signature has no identity of its own. Give it a stable
