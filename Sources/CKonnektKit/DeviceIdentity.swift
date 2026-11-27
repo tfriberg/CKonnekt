@@ -127,3 +127,40 @@ public enum DeviceId {
         return String(id.prefix(38))
     }
 }
+
+/// The name this Mac shows on the phone.
+///
+/// The name travels in the clear with every announcement, so it is worth
+/// keeping it short, plain and free of anything that says who owns the
+/// machine. The KDE Connect apps clean a name up in the same way: the
+/// characters that would be awkward in a file name or in a notification are
+/// taken out, and the name is cut to thirty-two characters.
+public enum AnnouncedName {
+    /// The characters the KDE Connect apps leave out of a device name.
+    private static let forbidden = CharacterSet(charactersIn: "\"',;:.!?()[]<>")
+
+    /// The longest name the phone shows.
+    public static let maximumLength = 32
+
+    /// A name that is safe to announce.
+    ///
+    /// - Parameter name: The name the user chose, or the name of the Mac.
+    /// - Returns: The name without the characters the phone does not take,
+    ///   cut to the length the phone shows.
+    public static func sanitize(_ name: String) -> String {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let kept = trimmed.unicodeScalars.filter { forbidden.contains($0) == false }
+        let text = String(String.UnicodeScalarView(kept))
+        return String(text.prefix(maximumLength))
+    }
+
+    /// The name of this Mac, as the phone should see it.
+    ///
+    /// The local host name is used, not the friendly name. The friendly name
+    /// on a Mac often carries the name of the person who owns it, and this
+    /// name is announced to everyone on the network in the clear.
+    public static func defaultName() -> String {
+        let host = Host.current().name ?? Host.current().localizedName ?? "Mac"
+        return sanitize(host)
+    }
+}

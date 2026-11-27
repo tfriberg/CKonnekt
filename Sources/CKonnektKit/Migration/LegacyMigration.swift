@@ -87,11 +87,11 @@ public enum LegacyMigration {
         let copiedSupportData = try copySupportData(configuration: configuration)
         let copiedPreferences = try copyPreferences(configuration: configuration)
 
-        try files.createDirectory(
-            at: configuration.newSupportDirectory,
-            withIntermediateDirectories: true
+        try FilePrivacy.makePrivateDirectory(at: configuration.newSupportDirectory)
+        try FilePrivacy.writePrivate(
+            Data("CKonnekt legacy migration complete\n".utf8),
+            to: marker
         )
-        try Data("CKonnekt legacy migration complete\n".utf8).write(to: marker, options: .atomic)
         return Result(
             copiedSupportData: copiedSupportData,
             copiedPreferences: copiedPreferences

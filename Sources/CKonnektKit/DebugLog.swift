@@ -4,9 +4,33 @@ import Foundation
 ///
 /// The file matters when the app is started from Finder or the Dock, where
 /// there is no console to read. Debug builds only.
+///
+/// The file is a private one. It lives in the app's own folder in
+/// Application Support, it is readable only by the user, and it is kept
+/// small. Nothing that the app receives is written to it in full: the log
+/// says what came in and what went out, not what the message said. A log
+/// that holds a copy of every text message and every password is a file
+/// that gets pasted into a bug report.
 public enum DebugLog {
     /// Where the file goes.
-    public static let path = "/tmp/ckonnekt-debug.log"
+    ///
+    /// It is inside the app's own folder, so it is covered by the same
+    /// permissions as the rest of the app's data.
+    public static var path: URL {
+        URL.applicationSupportDirectory
+            .appending(path: "CKonnekt", directoryHint: .isDirectory)
+            .appending(path: "Logs", directoryHint: .isDirectory)
+            .appending(path: "ckonnekt-debug.log")
+    }
+
+    /// The oldest file kept when the log is rotated.
+    private static let previousName = "ckonnekt-debug.log.1"
+
+    /// How large the log may grow before it is rotated.
+    ///
+    /// Two megabytes is enough for a long session and small enough that a
+    /// log attached to a bug report is still readable.
+    public static let maximumSize = 2 * 1024 * 1024
 
     /// Writes one line.
     ///
@@ -19,9 +43,10 @@ public enum DebugLog {
         let line = "[\(stamp)] \(message)"
         print(line)
         let data = (line + "\n").data(using: .utf8) ?? Data()
-        let url = URL(fileURLWithPath: path)
+        let url = path
         lock.lock()
         defer { lock.unlock() }
+        rotateIfNeeded(at: url)
         if let handle = try? FileHandle(forWritingTo: url) {
             handle.seekToEndOfFile()
             handle.write(data)
@@ -29,7 +54,27 @@ public enum DebugLog {
         } else {
             try? data.write(to: url)
         }
+        FilePrivacy.makePrivateFile(at: url)
         #endif
+    }
+
+    /// Starts a new file when the old one has grown too large.
+    ///
+    /// The old file is kept under a second name, so the last two runs are
+    /// in the log folder and nothing older is.
+    private static func rotateIfNeeded(at url: URL) {
+        let manager = FileManager.default
+        let folder = url.deletingLastPathComponent()
+        FilePrivacy.makePrivateDirectory(at: folder)
+
+        let attributes = try? manager.attributesOfItem(atPath: url.path)
+        let size = (attributes?[.size] as? NSNumber)?.intValue ?? 0
+        guard size > maximumSize else { return }
+
+        let previous = folder.appending(path: previousName)
+        try? manager.removeItem(at: previous)
+        try? manager.moveItem(at: url, to: previous)
+        FilePrivacy.makePrivateFile(at: previous)
     }
 
     /// Keeps two lines from landing on top of each other.

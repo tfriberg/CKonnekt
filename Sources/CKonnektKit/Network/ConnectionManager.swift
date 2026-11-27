@@ -228,6 +228,12 @@ public final class ConnectionManager: @unchecked Sendable {
         var hasRevokedTrust = false
         /// True when the phone has been asked for the alerts it is showing.
         var didAskForNotifications = false
+        /// True when the phone has said which packet types it takes.
+        ///
+        /// The list arrives with the identity packet inside the encrypted
+        /// channel. Until then the list is empty, and an empty list means
+        /// "not known yet" rather than "takes nothing".
+        var hasAdvertisedCapabilities = false
         /// How many times the link has been retried.
         var attempt = 0
         /// The task that waits before the next try.
@@ -282,7 +288,11 @@ public final class ConnectionManager: @unchecked Sendable {
     private static let clockTolerance: Int = 30
 
     private let certificateStore: CertificateStore
-    private let deviceName: String
+    /// The name this Mac shows on the phone.
+    ///
+    /// The user can change it. The change is announced again, so the phone
+    /// picks it up without the pairing being touched.
+    private var deviceName: String
     private let onEvent: @Sendable (Event) -> Void
     private let group: EventLoopGroup
     /// Whether the Mac can currently turn remote key presses into macOS key
@@ -346,7 +356,7 @@ public final class ConnectionManager: @unchecked Sendable {
         onEvent: @escaping @Sendable (Event) -> Void
     ) {
         self.certificateStore = certificateStore
-        self.deviceName = deviceName ?? Host.current().localizedName ?? "Mac"
+        self.deviceName = deviceName ?? AnnouncedName.defaultName()
         self.group = eventLoopGroup ?? MultiThreadedEventLoopGroup(numberOfThreads: 2)
         self.remoteKeyboardAvailable = remoteKeyboardAvailable
         self.onEvent = onEvent
@@ -447,6 +457,47 @@ public final class ConnectionManager: @unchecked Sendable {
         udp?.broadcastNow()
     }
 
+    /// Changes the name this Mac shows on the phone.
+    ///
+    /// The name is cleaned up the way the phone cleans it up, so the user
+    /// cannot put a character in it that the phone would not take. The
+    /// announcement carries the new name at once, and the phones that are
+    /// already connected are told about it in the next identity packet.
+    ///
+    /// - Parameter name: The name the user chose.
+    public func updateDeviceName(_ name: String) {
+        let announced = AnnouncedName.sanitize(name)
+        guard announced.isEmpty == false else { return }
+
+        let (identity, advertiser, udp) = lock.withLock { () -> (DeviceIdentity?, BonjourAdvertiser?, UdpDiscovery?) in
+            deviceName = announced
+            guard let current = self.identity else { return (nil, nil, nil) }
+            let updated = DeviceIdentity(
+                id: current.id,
+                name: announced,
+                type: current.type,
+                protocolVersion: current.protocolVersion,
+                incomingCapabilities: current.incomingCapabilities,
+                outgoingCapabilities: current.outgoingCapabilities
+            )
+            self.identity = updated
+            return (updated, self.advertiser, self.udpDiscovery)
+        }
+        guard let identity else { return }
+
+        // The advertisement and the broadcast both carry the name in the
+        // clear, so both are told about the change.
+        advertiser?.update(record: .init(
+            id: identity.id,
+            name: identity.name,
+            type: identity.type.rawValue,
+            protocolVersion: identity.protocolVersion
+        ))
+        udp?.updateIdentity(identity)
+        udp?.broadcastNow()
+        DebugLog.write("[CKonnekt] the Mac now calls itself \(identity.name)")
+    }
+
     /// Stops everything.
     public func stop() {
         let (provider, advertiser, discovery, udp, peers) = lock.withLock {
@@ -501,6 +552,43 @@ public final class ConnectionManager: @unchecked Sendable {
     /// the link is up.
     public func accepts(_ packetType: String, from deviceId: String) -> Bool {
         lock.withLock { peers[deviceId]?.device.incomingCapabilities.contains(packetType) ?? false }
+    }
+
+    /// The code the two devices show while the user approves a pairing.
+    ///
+    /// The phone shows the same code, so the user can see that both screens
+    /// carry the same thing. It is worked out from the two certificates and
+    /// from the timestamp of the pairing request, so both sides reach the
+    /// same answer.
+    ///
+    /// - Parameter deviceId: The phone that is pairing.
+    /// - Returns: The code, or nil when there is no pairing in progress or
+    ///   when it cannot be worked out.
+    public func pairingVerificationKey(for deviceId: String) -> String? {
+        let (timestamp, protocolVersion, peerCertificate) = lock.withLock { () -> (Int?, Int, Data?) in
+            guard let peer = peers[deviceId] else { return (nil, NetworkPacket.protocolVersion, nil) }
+            return (
+                peer.pairing.requestTimestamp,
+                peer.device.protocolVersion,
+                peer.link?.peerCertificate?.der
+            )
+        }
+        guard let timestamp, let peerCertificate else { return nil }
+        guard let host = try? certificateStore.hostIdentity() else { return nil }
+        return PairingVerificationKey.make(
+            ownCertificate: host.certificateData,
+            peerCertificate: peerCertificate,
+            timestamp: timestamp,
+            protocolVersion: protocolVersion
+        )
+    }
+
+    /// The fingerprint of the certificate a phone showed, in the form the
+    /// KDE Connect apps show.
+    ///
+    /// - Parameter deviceId: The phone whose certificate is asked for.
+    public func peerCertificateFingerprint(for deviceId: String) -> String? {
+        lock.withLock { peers[deviceId]?.link?.peerCertificate?.fingerprint }
     }
 
     /// The current trust epoch for one phone.
@@ -859,6 +947,17 @@ public final class ConnectionManager: @unchecked Sendable {
         if let expectedEpoch, peer.trustEpoch != expectedEpoch {
             DebugLog.write("[CKonnekt] dropped \(packet.type): the phone \(deviceId) has a new trust epoch")
             return .notPaired
+        }
+        // The phone says which packet types it takes, in its identity packet.
+        // The other KDE Connect apps refuse to send a type the other side did
+        // not list, so a message the phone cannot read never goes out.
+        // A phone that has not said yet is given the benefit of the doubt,
+        // because the identity packet may still be on its way.
+        if packet.isProtocolPacket == false,
+           peer.hasAdvertisedCapabilities,
+           peer.device.incomingCapabilities.contains(packet.type) == false {
+            DebugLog.write("[CKonnekt] dropped \(packet.type): the phone \(deviceId) does not take that packet")
+            return .notSupported
         }
         guard let link = peer.link, link.state == .ready else {
             DebugLog.write("[CKonnekt] dropped \(packet.type): the link to \(deviceId) is not ready")
@@ -1686,6 +1785,7 @@ public final class ConnectionManager: @unchecked Sendable {
                     peer.pairing.markTrusted()
                 }
                 peer.device.incomingCapabilities = identity.incomingCapabilities
+                peer.hasAdvertisedCapabilities = true
 
                 if peer.device.isPaired {
                     linkTrustEpochs[key] = peer.trustEpoch
@@ -1724,6 +1824,7 @@ public final class ConnectionManager: @unchecked Sendable {
                 peer.link = link
                 kept = link
                 peers[identity.id] = peer
+                peer.hasAdvertisedCapabilities = true
                 if isPaired {
                     linkTrustEpochs[key] = trustEpoch
                 }
@@ -1841,7 +1942,10 @@ public final class ConnectionManager: @unchecked Sendable {
     private func packetArrived(_ packet: NetworkPacket, on link: PeerLink) {
         guard let id = owner(of: link) else { return }
         let receivedAt = Date()
-        DebugLog.write("[CKonnekt] packet from \(id): \(packet.type) \(packet.body)")
+        // The type is logged, never the body. The body holds the messages,
+        // the notifications, the clipboard text and the passwords that come
+        // with a phone.
+        DebugLog.write("[CKonnekt] packet from \(id): \(packet.type)")
 
         if packet.type == NetworkPacket.PacketType.pair.rawValue {
             handle(pairPacket: packet, from: id)
@@ -2263,5 +2367,48 @@ public final class ConnectionManager: @unchecked Sendable {
     /// Tells the app that the device list changed.
     private func publishDevices() {
         onEvent(.devicesChanged(devices))
+    }
+}
+
+// MARK: - A description that keeps the contents out of the log
+
+extension ConnectionManager.Event: CustomStringConvertible {
+    /// A short description of the event, without what the packets carry.
+    ///
+    /// The default description of a packet prints its whole body, and the
+    /// body holds the messages, the notifications, the clipboard text and the
+    /// passwords that come with a phone. This one names the kind of event
+    /// and the packet type, and nothing else.
+    public var description: String {
+        switch self {
+        case .devicesChanged(let devices):
+            "devicesChanged(\(devices.count))"
+        case .pairRequested(let deviceId, let name, let replacesExistingTrust, _):
+            "pairRequested(\(deviceId), \(name), replacesExistingTrust: \(replacesExistingTrust))"
+        case .trustRevoked(let deviceId, _):
+            "trustRevoked(\(deviceId))"
+        case .pairingFinished(let deviceId, let result, _):
+            "pairingFinished(\(deviceId), \(result))"
+        case .packet(let deviceId, let packet, _, _):
+            "packet(\(deviceId), \(packet.type))"
+        case .notificationRefreshRequested(let deviceId, _, _):
+            "notificationRefreshRequested(\(deviceId))"
+        case .discoveryFailed(let error):
+            "discoveryFailed(\(error))"
+        case .failure(let error):
+            "failure(\(error))"
+        case .transferProgress(let deviceId, let transferId, let sent, let total, _):
+            "transferProgress(\(deviceId), \(transferId), \(sent)/\(total))"
+        case .transferFinished(let deviceId, let transferId, let ok, _, _):
+            "transferFinished(\(deviceId), \(transferId), ok: \(ok))"
+        case .clipboardImage(let deviceId, let filename, _, _):
+            "clipboardImage(\(deviceId), \(filename))"
+        case .smsAttachment(let deviceId, let identifier, _, _):
+            "smsAttachment(\(deviceId), \(identifier))"
+        case .notificationIcon(let deviceId, let notificationId, let hash, _, _):
+            "notificationIcon(\(deviceId), \(notificationId), \(hash))"
+        case .notificationIconUnavailable(let deviceId, let notificationId, let hash, _):
+            "notificationIconUnavailable(\(deviceId), \(notificationId), \(hash))"
+        }
     }
 }

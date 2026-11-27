@@ -181,6 +181,32 @@ void CKonnektDNSUnregister(CKonnektDNSRegistration registration) {
     });
 }
 
+int32_t CKonnektDNSUpdateRecord(
+    CKonnektDNSRegistration registration,
+    const uint8_t *txt,
+    uint16_t txtLength
+) {
+    if (registration == NULL) {
+        return (int32_t)kDNSServiceErr_Invalid;
+    }
+
+    // The record belongs to the service, and the service belongs to the
+    // queue it was scheduled on, so the change is made there.
+    __block int32_t result = kDNSServiceErr_NoError;
+    dispatch_sync(CKonnektDNSQueue(), ^{
+        DNSServiceErrorType error = DNSServiceUpdateRecord(
+            registration->service,
+            NULL,
+            0,
+            txtLength,
+            txt,
+            0
+        );
+        result = (int32_t)error;
+    });
+    return result;
+}
+
 /// Reports a service to the caller.
 static void CKonnektDNSReport(
     struct CKonnektDNSBrowse *browse,

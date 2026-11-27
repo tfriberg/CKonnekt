@@ -103,6 +103,13 @@ public struct SelfSignedCertificate {
     ///
     /// The order matches what the other KDE Connect apps write, so a person
     /// comparing certificates sees the same layout.
+    ///
+    /// The organization and the unit say that this certificate belongs to
+    /// CKonnekt. The other KDE Connect apps write "KDE" and "KDE Connect"
+    /// there, but no peer reads those two fields: the only field that
+    /// matters is the common name, which has to be the device id. A
+    /// certificate that claims to be issued by KDE would be a false claim,
+    /// so this app does not make it.
     private static func distinguishedName(commonName: String) -> Data {
         let commonName = DER.set([
             DER.sequence([
@@ -113,13 +120,13 @@ public struct SelfSignedCertificate {
         let organization = DER.set([
             DER.sequence([
                 DER.objectIdentifier(organizationOID),
-                DER.utf8String("KDE"),
+                DER.utf8String("CKonnekt"),
             ])
         ])
         let organizationalUnit = DER.set([
             DER.sequence([
                 DER.objectIdentifier(organizationalUnitOID),
-                DER.utf8String("KDE Connect"),
+                DER.utf8String("CKonnekt"),
             ])
         ])
         return DER.sequence([commonName, organization, organizationalUnit])

@@ -110,4 +110,26 @@ public final class BonjourAdvertiser: @unchecked Sendable {
         guard let registration else { return }
         CKonnektDNSUnregister(registration)
     }
+
+    /// Changes the TXT record without taking the service off the network.
+    ///
+    /// The record carries the name this Mac shows on the phone, so it is
+    /// changed when the user renames the Mac.
+    public func update(record: TXTRecord) {
+        let registration = lock.withLock { () -> OpaquePointer? in
+            self.registration
+        }
+        guard let registration else { return }
+        var txt = record.bytes
+        let result = txt.withUnsafeMutableBufferPointer { buffer in
+            CKonnektDNSUpdateRecord(
+                registration,
+                buffer.baseAddress,
+                UInt16(buffer.count)
+            )
+        }
+        if result != 0 {
+            DebugLog.write("[CKonnekt] the advertisement could not be updated: \(result)")
+        }
+    }
 }

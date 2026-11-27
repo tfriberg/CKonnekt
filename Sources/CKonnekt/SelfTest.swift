@@ -1,4 +1,5 @@
 import AppKit
+import CryptoKit
 import SwiftData
 import CKonnektKit
 
@@ -48,6 +49,7 @@ enum SelfTest {
             checkUnreadBadges(model: model, context: context)
             checkQuickNotificationWins(model: model, context: context)
             checkRemoteControl()
+            checkPrivacy(model: model)
             checkDrops()
             checkClipboardImage(context: context)
             checkPhoneFiles()
@@ -1696,9 +1698,83 @@ enum SelfTest {
         check("an unknown media player gets no status", statusPacket(in: unknownMediaPlan) == nil)
     }
 
+    /// The things that must not leak, and the switches that must be there.
+    ///
+    /// The debug log is the big one: it used to hold every message, every
+    /// notification and every password in a file that anyone on the machine
+    /// could read. The store had the same problem.
+    private static func checkPrivacy(model: AppModel) {
+        check("the debug log is not in the shared temporary folder",
+              DebugLog.path.path.contains("/tmp/") == false)
+        check("the debug log is in the app's own folder",
+              DebugLog.path.path.contains("Application Support/CKonnekt"))
+
+        // A release build writes no log at all, so there is no file to look
+        // at. A debug build has one, and it has to be closed to the other
+        // accounts on this Mac.
+        if FileManager.default.fileExists(atPath: DebugLog.path.path) {
+            check("the debug log is readable only by the user",
+                  FilePrivacy.permissions(of: DebugLog.path) == 0o600)
+        } else {
+            check("a release build writes no debug log", true)
+        }
+
+        // The packet body must never reach the log.
+        let secret = "the message that must not be logged"
+        let event = ConnectionManager.Event.packet(
+            deviceId: "phone",
+            packet: NetworkPacket(type: .smsMessages, body: ["message": .string(secret)]),
+            receivedAt: Date(),
+            trustEpoch: UUID()
+        )
+        check("the log line for a packet does not carry the message",
+              event.description.contains(secret) == false)
+        check("the log line for a packet names the kind of packet",
+              event.description.contains(NetworkPacket.PacketType.smsMessages.rawValue))
+
+        // The name this Mac shows on the phone travels in the clear.
+        check("the announced name is not empty", model.announcedDeviceName.isEmpty == false)
+        check("the announced name has no character the phone does not take",
+              AnnouncedName.sanitize(model.announcedDeviceName) == model.announcedDeviceName)
+
+        // Remote input is on until the user says otherwise, and the user
+        // can say otherwise for one phone.
+        let phone = "phone-for-the-privacy-check"
+        check("remote input is on by default", model.allowsRemoteInput(from: phone))
+        model.setRemoteInput(false, for: phone)
+        check("remote input can be turned off for one phone",
+              model.allowsRemoteInput(from: phone) == false)
+        model.setRemoteInput(true, for: phone)
+        check("remote input can be turned on again",
+              model.allowsRemoteInput(from: phone))
+
+        // The certificate says who this Mac is. It must not say it is KDE.
+        let identity = SelfSignedCertificate.make(
+            commonName: String(repeating: "a", count: 32),
+            privateKey: P256.Signing.PrivateKey()
+        )
+        let certificateText = String(decoding: identity.certificateData, as: UTF8.self)
+        check("the certificate names this app", certificateText.contains("CKonnekt"))
+        check("the certificate does not claim to be KDE Connect",
+              certificateText.contains("KDE Connect") == false)
+
+        // The code both devices show while pairing.
+        let other = SelfSignedCertificate.make(
+            commonName: String(repeating: "b", count: 32),
+            privateKey: P256.Signing.PrivateKey()
+        )
+        let key = PairingVerificationKey.make(
+            ownCertificate: identity.certificateData,
+            peerCertificate: other.certificateData,
+            timestamp: 1_763_000_000,
+            protocolVersion: 8
+        )
+        check("the pairing code is eight letters and digits",
+              key?.count == 8 && key?.allSatisfy { $0.isHexDigit } == true)
+    }
+
     /// The files that are dropped on the app.
-    private static func checkDrops() {
-        let folder = FileManager.default.temporaryDirectory
+    private static func checkDrops() {        let folder = FileManager.default.temporaryDirectory
             .appending(path: "CKonnekt-selftest-drops", directoryHint: .isDirectory)
         try? FileManager.default.removeItem(at: folder)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

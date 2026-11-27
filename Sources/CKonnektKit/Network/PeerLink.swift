@@ -359,7 +359,10 @@ public final class PeerLink: ChannelDuplexHandler, @unchecked Sendable {
             DebugLog.write("[CKonnekt] dropped \(packet.type): there is no channel")
             return false
         }
-        DebugLog.write("[CKonnekt] sending \(packet.type) \(packet.body)")
+        // The type is logged, never the body. The body holds the messages,
+        // the notifications, the clipboard text and the passwords that come
+        // with a phone.
+        DebugLog.write("[CKonnekt] sending \(packet.type)")
         channel.writeAndFlush(ByteBuffer(bytes: packet.serialized), promise: nil)
         return true
     }

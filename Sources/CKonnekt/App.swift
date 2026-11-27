@@ -171,13 +171,22 @@ enum Store {
         !(ProcessInfo.processInfo.environment["APP_STORE"] ?? "").isEmpty
     }
 
+    /// The folder the app keeps its data in.
+    ///
+    /// The folder holds the messages, the contacts, the notification text and
+    /// the clipboard history, so it is readable only by the user. The
+    /// credentials folder already worked that way; this is the same rule for
+    /// the rest of the app's data.
+    static var directory: URL {
+        URL.applicationSupportDirectory.appending(path: "CKonnekt", directoryHint: .isDirectory)
+    }
+
     static var url: URL {
         if let path = ProcessInfo.processInfo.environment["APP_STORE"], !path.isEmpty {
             return URL(fileURLWithPath: path)
         }
-        let dir = URL.applicationSupportDirectory.appending(path: "CKonnekt", directoryHint: .isDirectory)
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        return dir.appending(path: "CKonnekt.store")
+        FilePrivacy.makePrivateDirectory(at: directory)
+        return directory.appending(path: "CKonnekt.store")
     }
 
     static func makeContainer() -> ModelContainer {
@@ -203,9 +212,31 @@ enum Store {
             CallRecord.self,
         ])
         do {
-            return try ModelContainer(for: schema, configurations: ModelConfiguration(url: url))
+            let storeURL = url
+            let container = try ModelContainer(
+                for: schema,
+                configurations: ModelConfiguration(url: storeURL)
+            )
+            protectStore(at: storeURL)
+            return container
         } catch {
             fatalError("Could not open the database at \(url.path): \(error)")
+        }
+    }
+
+    /// Keeps the database readable only by the user.
+    ///
+    /// The database holds the messages, the contacts and the notification
+    /// text. The folder is closed to other accounts, and the files in it are
+    /// closed as well, so a file that is copied out of the folder does not
+    /// carry its permissions with it.
+    private static func protectStore(at storeURL: URL) {
+        FilePrivacy.makePrivateDirectory(at: storeURL.deletingLastPathComponent())
+        FilePrivacy.makePrivateFile(at: storeURL)
+        for suffix in ["-wal", "-shm"] {
+            FilePrivacy.makePrivateFile(
+                at: URL(fileURLWithPath: storeURL.path + suffix)
+            )
         }
     }
 }

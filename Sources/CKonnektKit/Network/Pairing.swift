@@ -46,6 +46,14 @@ public struct Pairing: Sendable, Equatable {
     /// Where the pairing negotiation stands.
     public private(set) var state: State = .notPaired
 
+    /// The timestamp of the request that started this pairing.
+    ///
+    /// The phone puts a timestamp in every pairing request it sends, and
+    /// this app puts one in every request it sends. The two devices use the
+    /// timestamp to work out the code they show while the user approves the
+    /// pairing, so both sides have to keep the same one.
+    public private(set) var requestTimestamp: Int?
+
     /// Whether a certificate is pinned for this phone.
     ///
     /// This is persisted trust, not the short negotiation that leads to it.
@@ -96,6 +104,8 @@ public struct Pairing: Sendable, Equatable {
     public mutating func startRequesting(now: Date = Date()) -> NetworkPacket {
         state = .requested
         // This starts a negotiation. It does not revoke persisted trust.
+        let stamp = Int(now.timeIntervalSince1970)
+        requestTimestamp = stamp
         return Self.request(now: now)
     }
 
@@ -204,6 +214,9 @@ public struct Pairing: Sendable, Equatable {
             let replacesExistingTrust = isTrusted
             isTrusted = false
             state = .requestedByPeer
+            // The phone's request carries the timestamp that both sides use
+            // to work out the code shown while the user approves the pairing.
+            requestTimestamp = timestamp
             return .needsApproval(replacesExistingTrust: replacesExistingTrust)
         }
     }

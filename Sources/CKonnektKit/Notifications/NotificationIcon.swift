@@ -64,10 +64,12 @@ public struct NotificationIconCache: Sendable {
         }
         guard let hash = NotificationIconPayload.normalizedHash(hash) else { return false }
         do {
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            // The folder holds the icons of the phone's notifications, so it
+            // is closed to the other accounts on this Mac.
+            FilePrivacy.makePrivateDirectory(at: directory)
             let url = fileURL(for: hash)
             try data.write(to: url, options: .atomic)
-            try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+            FilePrivacy.makePrivateFile(at: url)
             return true
         } catch {
             return false

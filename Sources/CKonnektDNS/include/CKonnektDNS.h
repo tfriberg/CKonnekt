@@ -94,6 +94,24 @@ CKonnektDNSRegistration CKonnektDNSRegister(
 /// The service is torn down in the background, so this returns right away.
 void CKonnektDNSUnregister(CKonnektDNSRegistration registration);
 
+/// Changes the TXT record of a registered service.
+///
+/// The record carries the name this Mac shows on the phone, so the record
+/// is changed when the user renames the Mac. The change is made in the
+/// background, because the Bonjour reference belongs to the queue it was
+/// scheduled on.
+///
+/// - Parameters:
+///   - registration: The handle the service was registered with.
+///   - txt: The new TXT record bytes.
+///   - txtLength: The number of TXT record bytes.
+/// - Returns: Zero when the record was changed, or a dns_sd error code.
+int32_t CKonnektDNSUpdateRecord(
+    CKonnektDNSRegistration registration,
+    const uint8_t *txt,
+    uint16_t txtLength
+);
+
 /// Looks for services of a type on the local network.
 ///
 /// Every service that appears is looked up before it is reported, so the

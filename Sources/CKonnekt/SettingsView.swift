@@ -64,6 +64,7 @@ struct GeneralSettings: View {
     @Environment(AppModel.self) private var model
     @State private var opensAtLogin = LoginItem.isEnabled
     @State private var remoteControlsAllowed = false
+    @State private var announcedName = ""
 
     var body: some View {
         @Bindable var model = model
@@ -75,6 +76,17 @@ struct GeneralSettings: View {
                     LabeledContent("Selected device", value: model.deviceDisplayName(for: device.id))
                     LabeledContent("Device status", value: status(device))
                 }
+            }
+            Section {
+                TextField("Name on the phone", text: $announcedName)
+                    .onSubmit { model.announcedDeviceName = announcedName }
+                LabeledContent("Name on the phone now", value: model.announcedDeviceName)
+            } header: {
+                Text("Announced Name")
+            } footer: {
+                Text("The name is sent to every device on the network in the clear. The KDE Connect apps let you rename the device; this does the same, and keeps the name of this Mac as the starting point.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
             Section {
                 Toggle("Share new copied text automatically", isOn: $model.sharesClipboardAutomatically)
@@ -99,10 +111,20 @@ struct GeneralSettings: View {
                     refreshRemoteInputPermission()
                 }
                 .disabled(remoteControlsAllowed)
+                Toggle("Allow phones to type", isOn: $model.sendsRemoteKeystrokes)
+                ForEach(model.remoteInputChoices(), id: \.device.id) { choice in
+                    Toggle(
+                        "Remote input from \(model.deviceDisplayName(for: choice.device.id))",
+                        isOn: Binding(
+                            get: { choice.allowed },
+                            set: { model.setRemoteInput($0, for: choice.device.id) }
+                        )
+                    )
+                }
             } header: {
                 Text("Remote Control")
             } footer: {
-                Text("The phone's pointer, keyboard, presenter buttons, and media keys need Accessibility permission. The presentation pointer itself does not.")
+                Text("The phone's pointer, keyboard, presenter buttons, and media keys need Accessibility permission. The presentation pointer itself does not. Remote input is on for every paired phone until you turn it off, the same as the KDE Connect apps.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -121,6 +143,7 @@ struct GeneralSettings: View {
         }
         .onAppear {
             opensAtLogin = LoginItem.isEnabled
+            announcedName = model.announcedDeviceName
             refreshRemoteInputPermission()
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in

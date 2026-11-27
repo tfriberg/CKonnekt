@@ -127,6 +127,17 @@ public struct NetworkPacket: Sendable, Equatable {
     /// How the peer reaches the payload.
     public let payloadTransferInfo: [String: JSONValue]?
 
+    /// True when the packet belongs to the link itself rather than to a
+    /// plugin.
+    ///
+    /// The identity and the pairing packets are how two devices find each
+    /// other and trust each other, so they go out even when the other side
+    /// has not said which packets it takes. Every other packet is refused
+    /// when the other side did not list it.
+    public var isProtocolPacket: Bool {
+        type == PacketType.identity.rawValue || type == PacketType.pair.rawValue
+    }
+
     public init(
         id: Int = Int(Date.now.timeIntervalSince1970 * 1000),
         type: String,

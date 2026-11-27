@@ -610,17 +610,33 @@ struct PairingSheetState: Equatable, Identifiable {
     /// A late answer from an earlier attempt for the same phone must not
     /// change the sheet that is open now.
     let trustEpoch: UUID?
+    /// The code the two devices show while the user approves the pairing.
+    ///
+    /// The phone shows the same code, so the user can see that both screens
+    /// carry the same thing. It is worked out from the two certificates and
+    /// from the timestamp of the pairing request.
+    var verificationKey: String?
+    /// The fingerprint of the certificate the phone showed.
+    ///
+    /// This is the long form of the same information. It is shown so the
+    /// user can tell two phones apart, and so a report about a pairing can
+    /// name the certificate without guessing.
+    var certificateFingerprint: String?
 
     init(
         deviceId: String,
         name: String,
         phase: Phase,
-        trustEpoch: UUID? = nil
+        trustEpoch: UUID? = nil,
+        verificationKey: String? = nil,
+        certificateFingerprint: String? = nil
     ) {
         self.deviceId = deviceId
         self.name = name
         self.phase = phase
         self.trustEpoch = trustEpoch
+        self.verificationKey = verificationKey
+        self.certificateFingerprint = certificateFingerprint
     }
 
     var id: String { deviceId }
@@ -661,6 +677,47 @@ final class AppModel {
             )
         }
     }
+    /// The name this Mac shows on the phone.
+    ///
+    /// The name is announced in the clear to everyone on the network, so the
+    /// user can give the Mac a name that does not say who owns it. The name
+    /// of the Mac itself is the starting point, and the choice is kept
+    /// between launches.
+    var announcedDeviceName: String {
+        didSet {
+            guard Store.isOverridden == false else { return }
+            UserDefaults.standard.set(
+                announcedDeviceName,
+                forKey: Self.announcedDeviceNameKey
+            )
+            // The manager is only there once the app has started looking for
+            // phones, so the name is not pushed into a manager that does not
+            // exist yet. The manager is told the name when it is made.
+            if started {
+                manager.updateDeviceName(announcedDeviceName)
+            }
+        }
+    }
+    /// Whether a phone may type on this Mac.
+    ///
+    /// The KDE Connect apps let the user turn the keyboard off and keep the
+    /// pointer, so the two are separate here as well.
+    var sendsRemoteKeystrokes: Bool {
+        didSet {
+            guard Store.isOverridden == false else { return }
+            UserDefaults.standard.set(
+                sendsRemoteKeystrokes,
+                forKey: Self.sendsRemoteKeystrokesKey
+            )
+        }
+    }
+    /// The phones that may move the pointer and type on this Mac.
+    ///
+    /// The KDE Connect apps let the user turn the remote input of one phone
+    /// off while the other phones keep theirs. A phone that is not in the
+    /// list is allowed, because the list only holds the phones the user has
+    /// turned off.
+    private var remoteInputTurnedOff: Set<String> = []
     /// Settings reopens on the last tab. Test and snapshot runs leave it alone.
     var settingsTab: SettingsTab = SettingsTab(rawValue: UserDefaults.standard.string(forKey: "settings.tab") ?? "") ?? .general {
         didSet { if !Store.isOverridden { UserDefaults.standard.set(settingsTab.rawValue, forKey: "settings.tab") } }
@@ -841,6 +898,7 @@ final class AppModel {
     /// reach back into the model.
     @ObservationIgnored private lazy var manager: ConnectionManager = {
         ConnectionManager(
+            deviceName: announcedDeviceName,
             certificateStore: certificateStore,
             remoteKeyboardAvailable: { MacAccessibility.isTrusted }
         ) { [weak self] event in
@@ -884,6 +942,23 @@ final class AppModel {
         self.sharesClipboardAutomatically = Store.isOverridden
             ? false
             : UserDefaults.standard.bool(forKey: Self.sharesClipboardAutomaticallyKey)
+        // The name this Mac shows on the phone. The name of the Mac is the
+        // starting point; the user can give it another one in Settings.
+        self.announcedDeviceName = Store.isOverridden
+            ? AnnouncedName.defaultName()
+            : (UserDefaults.standard.string(forKey: Self.announcedDeviceNameKey)
+                .flatMap { AnnouncedName.sanitize($0).isEmpty ? nil : AnnouncedName.sanitize($0) }
+                ?? AnnouncedName.defaultName())
+        // A phone may type unless the user says otherwise, which is what the
+        // KDE Connect apps do.
+        self.sendsRemoteKeystrokes = Store.isOverridden
+            ? true
+            : (UserDefaults.standard.object(forKey: Self.sendsRemoteKeystrokesKey) == nil
+                ? true
+                : UserDefaults.standard.bool(forKey: Self.sendsRemoteKeystrokesKey))
+        self.remoteInputTurnedOff = Store.isOverridden
+            ? []
+            : Set(UserDefaults.standard.stringArray(forKey: Self.remoteInputTurnedOffKey) ?? [])
         self.selectedDeviceId = Store.isOverridden
             ? nil
             : UserDefaults.standard.string(forKey: Self.selectedDeviceKey)
@@ -983,6 +1058,42 @@ final class AppModel {
         MacAccessibility.isTrusted
     }
 
+    /// Whether one phone may move the pointer and type on this Mac.
+    ///
+    /// Remote input is on unless the user has turned it off for that phone,
+    /// which is the same rule the KDE Connect apps use: the plugin is on by
+    /// default and the user can turn it off per device.
+    func allowsRemoteInput(from deviceId: String) -> Bool {
+        remoteInputTurnedOff.contains(deviceId) == false
+    }
+
+    /// Turns the remote input of one phone on or off.
+    ///
+    /// - Parameters:
+    ///   - allowed: Whether the phone may move the pointer and type.
+    ///   - deviceId: The phone the choice is about.
+    func setRemoteInput(_ allowed: Bool, for deviceId: String) {
+        if allowed {
+            remoteInputTurnedOff.remove(deviceId)
+        } else {
+            remoteInputTurnedOff.insert(deviceId)
+        }
+        guard Store.isOverridden == false else { return }
+        UserDefaults.standard.set(
+            Array(remoteInputTurnedOff),
+            forKey: Self.remoteInputTurnedOffKey
+        )
+    }
+
+    /// The phones whose remote input is on, and the ones whose it is off.
+    ///
+    /// The settings list shows one row per paired phone.
+    func remoteInputChoices() -> [(device: LiveDevice, allowed: Bool)] {
+        devices
+            .filter { $0.isPaired }
+            .map { (device: $0, allowed: allowsRemoteInput(from: $0.id)) }
+    }
+
     /// Shows the macOS Accessibility prompt for the phone's remote controls.
     func requestRemoteControlsAccess() {
         MacAccessibility.request()
@@ -1041,6 +1152,12 @@ final class AppModel {
     private static let hideSensitiveContentKey = "notifications.hideSensitiveContent"
     /// The setting that asks for automatic clipboard sharing.
     private static let sharesClipboardAutomaticallyKey = "clipboard.sharesAutomatically"
+    /// The name this Mac shows on the phone.
+    private static let announcedDeviceNameKey = "device.announcedName"
+    /// Whether a phone may type on this Mac.
+    private static let sendsRemoteKeystrokesKey = "remoteInput.sendsKeystrokes"
+    /// The phones whose remote input the user has turned off.
+    private static let remoteInputTurnedOffKey = "remoteInput.turnedOff"
     /// The phone used for new work when more than one phone is paired.
     private static let selectedDeviceKey = "devices.selectedDeviceId"
     /// How much of the messages page the thread list takes.
@@ -1084,9 +1201,14 @@ final class AppModel {
         } else {
             folder = Store.url.deletingLastPathComponent()
         }
-        return NotificationIconCache(
+        let cache = NotificationIconCache(
             directory: folder.appending(path: "NotificationIcons", directoryHint: .isDirectory)
         )
+        // The icons are pictures of the phone's notifications, so the folder
+        // is closed to the other accounts on this Mac even before the first
+        // icon arrives.
+        FilePrivacy.makePrivateDirectory(at: cache.directory)
+        return cache
     }
 
     /// Reads the quiet period saved by an earlier app session.
@@ -1120,11 +1242,9 @@ final class AppModel {
         let timestamps = clipboardFreshness.phoneTimestamps
         guard let data = try? JSONEncoder().encode(timestamps) else { return }
         let url = Self.clipboardFreshnessURL
-        try? FileManager.default.createDirectory(
-            at: url.deletingLastPathComponent(),
-            withIntermediateDirectories: true
-        )
-        try? data.write(to: url, options: .atomic)
+        // The file sits beside the store, in a folder that only the user can
+        // enter, and it is closed to everyone else as well.
+        try? FilePrivacy.writePrivate(data, to: url)
     }
 
     /// Saves the quiet period so it survives an app restart.
@@ -1437,7 +1557,9 @@ final class AppModel {
             deviceId: device.id,
             name: device.name,
             phase: .waiting,
-            trustEpoch: manager.trustEpoch(for: device.id)
+            trustEpoch: manager.trustEpoch(for: device.id),
+            verificationKey: manager.pairingVerificationKey(for: device.id),
+            certificateFingerprint: manager.peerCertificateFingerprint(for: device.id)
         )
     }
 
@@ -1449,7 +1571,9 @@ final class AppModel {
             deviceId: pairing.deviceId,
             name: pairing.name,
             phase: .waiting,
-            trustEpoch: manager.trustEpoch(for: pairing.deviceId)
+            trustEpoch: manager.trustEpoch(for: pairing.deviceId),
+            verificationKey: manager.pairingVerificationKey(for: pairing.deviceId),
+            certificateFingerprint: manager.peerCertificateFingerprint(for: pairing.deviceId)
         )
     }
 
@@ -2267,7 +2391,7 @@ final class AppModel {
             message.deliveryStartedAt = Date.now
             try? container.mainContext.save()
             watch(message, after: SmsDelivery.timeout)
-        case .noPhone, .linkNotReady, .notPaired:
+        case .noPhone, .linkNotReady, .notPaired, .notSupported:
             callFailed(message, reason: outcome.reason)
         }
     }
@@ -3101,7 +3225,9 @@ final class AppModel {
                 deviceId: deviceId,
                 name: name,
                 phase: .approvalRequired,
-                trustEpoch: trustEpoch
+                trustEpoch: trustEpoch,
+                verificationKey: manager.pairingVerificationKey(for: deviceId),
+                certificateFingerprint: manager.peerCertificateFingerprint(for: deviceId)
             )
             isFindPhonePresented = true
         case .trustRevoked(let deviceId, let trustEpoch):
@@ -4018,7 +4144,7 @@ final class AppModel {
             // the phone before the next remote keyboard request is made.
             refreshRemoteControlsPermission()
             guard let request = RemoteInputRequest.parse(packet) else { return }
-            switch remoteInput.handle(request) {
+            switch remoteInput.handle(request, keystrokesAllowed: sendsRemoteKeystrokes) {
             case .handled:
                 break
             case .ignored:
@@ -4082,12 +4208,19 @@ final class AppModel {
     ///
     /// Remote control can move the pointer and press keys, so it is never
     /// carried out for an unknown device that happens to be on the network.
+    /// A phone whose remote input the user has turned off is refused as
+    /// well.
     private func acceptsRemoteControl(from deviceId: String) -> Bool {
         let paired = manager.device(id: deviceId)?.isPaired == true
         if paired == false {
             DebugLog.write("[CKonnekt] ignored remote control from an unpaired device")
+            return false
         }
-        return paired
+        guard allowsRemoteInput(from: deviceId) else {
+            DebugLog.write("[CKonnekt] ignored remote control from a phone whose remote input is off")
+            return false
+        }
+        return true
     }
 
     /// Decides whether a phone alert is shown, recorded quietly, or dropped.

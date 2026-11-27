@@ -330,6 +330,33 @@ private struct PairingView: View {
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
+                if let key = state.verificationKey {
+                    // The phone shows the same code while it waits. The user
+                    // can see that both screens carry the same thing.
+                    VStack(spacing: Space.xs) {
+                        Text("Key")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Text(key)
+                            .font(.system(.title3, design: .monospaced))
+                            .textSelection(.enabled)
+                    }
+                    .padding(.top, Space.xs)
+                }
+                if let fingerprint = state.certificateFingerprint {
+                    // The long form of the same information, so two phones
+                    // can be told apart.
+                    VStack(spacing: Space.xs) {
+                        Text("Certificate")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Text(fingerprint)
+                            .font(.system(.caption, design: .monospaced))
+                            .foregroundStyle(.secondary)
+                            .textSelection(.enabled)
+                            .multilineTextAlignment(.center)
+                    }
+                }
                 if state.phase == .waiting {
                     ProgressView()
                         .controlSize(.small)

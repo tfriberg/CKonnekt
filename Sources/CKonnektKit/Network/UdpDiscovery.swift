@@ -154,16 +154,30 @@ public final class UdpDiscovery: @unchecked Sendable {
             delay: .seconds(interval)
         ) { [weak self] _ in
             guard let self else { return }
+            // The identity is read for every broadcast, so a name the user
+            // changes is in the next one.
+            let (identity, port, channel) = self.lock.withLock { () -> (DeviceIdentity?, UInt16, Channel?) in
+                (self.identity, self.broadcastPort, self.channel)
+            }
+            guard let identity, let channel else { return }
             self.sendBroadcast(
                 identity: identity,
                 tcpPort: tcpPort,
-                port: self.configuration.broadcastPort ?? UInt16(boundPort),
+                port: port,
                 on: channel
             )
         }
         lock.withLock { broadcastTask = task }
 
         return UInt16(boundPort)
+    }
+
+    /// Changes the identity this Mac broadcasts.
+    ///
+    /// The name of the Mac is part of the identity, so a rename changes
+    /// what goes out. The next broadcast carries the new name.
+    public func updateIdentity(_ identity: DeviceIdentity) {
+        lock.withLock { self.identity = identity }
     }
 
     /// Stops listening and broadcasting.

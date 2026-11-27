@@ -20,7 +20,11 @@ final class MacRemoteInput {
     private var leftButtonPressed = false
 
     /// Handles one remote input request.
-    func handle(_ request: RemoteInputRequest) -> Result {
+    ///
+    /// - Parameter keystrokesAllowed: Whether the phone may type. The KDE
+    ///   Connect apps let the user turn the keyboard off and keep the
+    ///   pointer, and this app does the same.
+    func handle(_ request: RemoteInputRequest, keystrokesAllowed: Bool = true) -> Result {
         let hasPointerAction = request.singleClick
             || request.doubleClick
             || request.middleClick
@@ -60,6 +64,8 @@ final class MacRemoteInput {
         } else if request.scroll {
             scroll(horizontal: request.deltaX ?? 0, vertical: request.deltaY ?? 0)
         } else if request.isKeyboardRequest {
+            // The keyboard can be turned off while the pointer stays on.
+            guard keystrokesAllowed else { return .ignored }
             type(request)
         } else {
             movePointer(request)
