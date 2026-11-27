@@ -62,6 +62,42 @@ struct DebugLogTests {
         #expect(DebugLog.path.path.contains("Application Support/CKonnekt"))
     }
 
+    @Test("A log that has grown too large starts a new file")
+    func rotatesWhenTooLarge() throws {
+        let folder = FileManager.default.temporaryDirectory
+            .appending(path: "CKonnekt-log-tests-\(UUID().uuidString)", directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+
+        let log = folder.appending(path: "ckonnekt-debug.log")
+        try Data(repeating: 0x20, count: DebugLog.maximumSize + 1024).write(to: log)
+
+        DebugLog.rotateIfNeeded(at: log)
+
+        // The big file is the old one now, and the name in use is free for
+        // the next line.
+        let moved = folder.appending(path: "ckonnekt-debug.log.1")
+        #expect(FileManager.default.fileExists(atPath: moved.path))
+        #expect(FileManager.default.fileExists(atPath: log.path) == false)
+        #expect(FilePrivacy.permissions(of: moved) == 0o600)
+    }
+
+    @Test("A log that is still small is left alone")
+    func keepsASmallLog() throws {
+        let folder = FileManager.default.temporaryDirectory
+            .appending(path: "CKonnekt-log-tests-\(UUID().uuidString)", directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+
+        let log = folder.appending(path: "ckonnekt-debug.log")
+        try Data("a short line\n".utf8).write(to: log)
+
+        DebugLog.rotateIfNeeded(at: log)
+
+        #expect(FileManager.default.fileExists(atPath: log.path))
+        #expect(FileManager.default.fileExists(atPath: folder.appending(path: "ckonnekt-debug.log.1").path) == false)
+    }
+
     @Test("A packet event does not carry what the packet said")
     func eventDescriptionKeepsTheBodyOut() {
         let packet = NetworkPacket(

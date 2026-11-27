@@ -62,7 +62,9 @@ public enum DebugLog {
     ///
     /// The old file is kept under a second name, so the last two runs are
     /// in the log folder and nothing older is.
-    private static func rotateIfNeeded(at url: URL) {
+    ///
+    /// This is internal so the tests can give it a file of their own.
+    static func rotateIfNeeded(at url: URL) {
         let manager = FileManager.default
         let folder = url.deletingLastPathComponent()
         FilePrivacy.makePrivateDirectory(at: folder)
