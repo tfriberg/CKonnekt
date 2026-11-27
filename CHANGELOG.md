@@ -30,6 +30,10 @@ and the project uses [semantic versioning](https://semver.org/).
 
 - The warning about Notification Center names both certificates that make it
   work, instead of only the one for a development build.
+- The Phone Files page no longer cuts the places off. The places and the
+  files share the width of the page, the line between them can be dragged,
+  and both columns take the whole height of the page whether the folder
+  that is open has files in it or not.
 
 ## [0.1.0] - 2026-11-27
 
