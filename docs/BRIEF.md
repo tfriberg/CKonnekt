@@ -62,7 +62,6 @@ bubble thread. Everything else is built to macOS conventions from the
   the stock phone app cannot be taught to do so without a fork. Version one
   shows ring and missed-call alerts instead.
 - Transfer resume. The protocol carries no resume token.
-- Remote file browser over SFTP.
 - Call audio routing.
 - Wallpaper sync and phone telemetry beyond battery.
 - Chrome or Safari extension.

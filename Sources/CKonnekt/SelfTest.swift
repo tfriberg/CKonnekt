@@ -30,6 +30,7 @@ enum SelfTest {
 
             checkRelativeTime()
             checkMenuBarIcon()
+            checkDockPresence()
             checkBuildInfo()
             checkDeviceList(model: model)
             checkRemovedDevices(model: model, context: context)
@@ -95,6 +96,19 @@ enum SelfTest {
     private static func checkMenuBarIcon() {
         check("the bundled menu bar icon is a template image",
               MenuBarController.shared.statusItemUsesBundledTemplateImage)
+    }
+
+    /// The Dock icon belongs to the window, not to the app.
+    ///
+    /// The app stays in the menu bar when the window is closed, so the phone
+    /// is still one click away, and the Dock icon goes away with the window.
+    private static func checkDockPresence() {
+        check("a window brings the Dock icon back",
+              DockPresence.shouldShowDockIcon(visibleWindowCount: 1))
+        check("no window takes the Dock icon away",
+              DockPresence.shouldShowDockIcon(visibleWindowCount: 0) == false)
+        check("the app does not quit when its window is closed",
+              NSApp.delegate?.applicationShouldTerminateAfterLastWindowClosed?(NSApp) == false)
     }
 
     /// The menu bar menu, with its commands grouped by device.

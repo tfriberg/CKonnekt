@@ -868,8 +868,12 @@ Acceptance:
 - [self] The app shows no Dock icon in the background, and shows one when
   the window is open.
 Status: in progress. The menu bar item and Open CKonnekt work, and the app
-keeps its Dock icon. The app quits when the last window closes, so there is
-no background state for a Dock icon to hide in.
+keeps its Dock icon while its window is open. The app no longer quits when
+the last window closes: it stays in the menu bar, where the phone is still
+one click away, and the Dock icon goes away with the window. The app asks
+macOS for the policy rather than being an accessory app from the start, so
+the Dock icon comes back the moment a window is there again. The test that
+opens the app from the menu bar and closes it again is still to be run.
 
 ### S-027 See the calls the phone has reported
 As the user, I see the calls that came in while the app was running.

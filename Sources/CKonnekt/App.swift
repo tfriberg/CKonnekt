@@ -161,14 +161,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // The menu bar icon is an AppKit status item, because it has to
         // take a file drop.
         MenuBarController.shared.install()
+        // The Dock icon belongs to the window, not to the app.
+        DockPresence.shared.install()
         // Started from a terminal, the process is not a foreground app yet.
         NSApp.activate()
     }
 
-    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+    /// The app stays in the menu bar when its window is closed.
+    ///
+    /// The phone is still one click away then, so there is no reason to make
+    /// the user open a window to reach it. The Dock icon goes away with the
+    /// window and comes back with it.
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
     /// The self-test's result becomes the exit code, after a normal quit.
     func applicationWillTerminate(_ notification: Notification) {
+        DockPresence.shared.remove()
         MenuBarController.shared.remove()
         if SelfTest.requested { exit(SelfTest.exitCode) }
     }
