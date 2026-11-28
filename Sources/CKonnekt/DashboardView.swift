@@ -118,7 +118,7 @@ private struct RuntimeStatusSection: View {
                 )
             }
             .padding(Space.lg)
-            .background(.quaternary, in: RoundedRectangle(cornerRadius: 12))
+            .background(.quaternary, in: RoundedRectangle(cornerRadius: Radius.card))
             .gridArea("runtime-card", inset: Space.lg)
         }
     }
@@ -421,9 +421,9 @@ struct DeviceCard: View {
                 .gridProbe("battery", area: "card", edge: "=trail>")
         }
         .padding(Space.lg)
-        .background(.quaternary, in: RoundedRectangle(cornerRadius: 12))
+        .background(.quaternary, in: RoundedRectangle(cornerRadius: Radius.card))
         .overlay {
-            RoundedRectangle(cornerRadius: 12)
+            RoundedRectangle(cornerRadius: Radius.card)
                 .stroke(isSelected ? Palette.accent : .clear, lineWidth: 2)
         }
         .gridArea("card", inset: Space.lg)
@@ -491,7 +491,7 @@ private struct DeviceGlyph: View {
             .font(.system(size: 16, weight: .medium))
             .foregroundStyle(Palette.accent)
             .frame(width: 32, height: 32)
-            .background(Palette.accent.opacity(0.15), in: RoundedRectangle(cornerRadius: 8))
+            .background(Palette.accent.opacity(0.15), in: RoundedRectangle(cornerRadius: Radius.control))
     }
 }
 

@@ -4,7 +4,7 @@ import Foundation
 import SwiftUI
 
 /// The Settings window (Command-Comma). One tab per topic, at most about
-/// six. Each tab is a grouped Form that sizes to its content, so the
+/// six. Each tab is a set of cards that sizes to its content, so the
 /// window grows to fit and shows no scroll bar it does not need.
 struct SettingsView: View {
     @Environment(AppModel.self) private var model
@@ -23,7 +23,7 @@ struct SettingsView: View {
 
     @ViewBuilder
     private func page(_ tab: SettingsTab) -> some View {
-        Form {
+        ScrollView {
             switch tab {
             case .general: GeneralSettings()
             case .appearance: AppearanceSettings()
@@ -31,7 +31,6 @@ struct SettingsView: View {
             case .build: BuildSettings()
             }
         }
-        .formStyle(.grouped)
         .fitsContent()
         .frame(width: 560)
     }
@@ -73,24 +72,32 @@ struct BuildSettings: View {
     private let build = BuildInfo.current
 
     var body: some View {
-        Form {
-            Section {
-                LabeledContent("Version", value: build.version)
-            } header: {
-                Text("This Mac")
-            } footer: {
-                Text("The version of CKonnekt that is running now.")
+        SettingsPage {
+            SettingsSection("This Mac", footer: "The version of CKonnekt that is running now.") {
+                SettingsRow("Version") {
+                    Text(build.version)
+                        .textSelection(.enabled)
+                }
             }
             if build.showsBuildDetails {
-                Section {
-                    LabeledContent("Source", value: build.sourceDescription)
-                    LabeledContent("Build", value: build.number)
-                    LabeledContent("Configuration", value: build.configuration.capitalized)
-                    LabeledContent("Built", value: build.builtAtDescription)
-                } header: {
-                    Text("Build")
-                } footer: {
-                    Text("This is a development build. The commit, the build number and the build time are only shown while CKonnekt is being worked on.")
+                SettingsSection(
+                    "Build",
+                    footer: "This is a development build. The commit, the build number and the build time are only shown while CKonnekt is being worked on."
+                ) {
+                    SettingsRow("Source") {
+                        Text(build.sourceDescription)
+                            .textSelection(.enabled)
+                    }
+                    SettingsRow("Build number") {
+                        Text(build.number)
+                            .textSelection(.enabled)
+                    }
+                    SettingsRow("Configuration") {
+                        Text(build.configuration.capitalized)
+                    }
+                    SettingsRow("Built") {
+                        Text(build.builtAtDescription)
+                    }
                 }
             }
         }
@@ -101,7 +108,7 @@ struct BuildSettings: View {
 /// remote controls, and the login item.
 ///
 /// The panel stays short on purpose. Every row is something the person can
-/// change, the sentences under the sections say what a change means, and
+/// change, the sentences under the cards say what a change means, and
 /// nothing is read from the system while the panel draws.
 struct GeneralSettings: View {
     @Environment(AppModel.self) private var model
@@ -113,71 +120,71 @@ struct GeneralSettings: View {
 
     var body: some View {
         @Bindable var model = model
-        return Form {
-            Section {
-                LabeledContent("Mac name", value: hostName)
-                TextField("Name on the phone", text: $announcedName)
-                    .onSubmit { applyAnnouncedName() }
-            } header: {
-                Text("This Mac")
-            } footer: {
-                Text(nameFooter)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            Section {
-                Toggle("Share copied text", isOn: $model.sharesClipboardAutomatically)
-                    .disabled(model.selectedDevice == nil)
-                if let device = model.selectedDevice {
-                    LabeledContent("Sent to", value: model.deviceDisplayName(for: device.id))
+        return SettingsPage {
+            SettingsSection("This Mac", footer: nameFooter) {
+                SettingsRow("Mac name") {
+                    Text(hostName)
                 }
-            } header: {
-                Text("Clipboard")
-            } footer: {
-                Text("Off by default. Copies made while the phone is offline are not queued.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                SettingsRow("Name on the phone") {
+                    TextField("Name on the phone", text: $announcedName)
+                        .frame(maxWidth: .infinity)
+                        .onSubmit { applyAnnouncedName() }
+                }
             }
-            Section {
-                LabeledContent("Accessibility", value: remoteControlsAllowed ? "Allowed" : "Needs permission")
-                if remoteControlsAllowed == false {
-                    Button("Allow Remote Controls") {
-                        model.requestRemoteControlsAccess()
-                        refreshRemoteInputPermission()
+            SettingsSection(
+                "Clipboard",
+                footer: "Off by default. Copies made when the phone is offline are not queued."
+            ) {
+                SettingsRow("Share copied text") {
+                    SettingsSwitch(name: "Share copied text", isOn: $model.sharesClipboardAutomatically)
+                        .disabled(model.selectedDevice == nil)
+                }
+                if let device = model.selectedDevice {
+                    SettingsRow("Sent to") {
+                        Text(model.deviceDisplayName(for: device.id))
                     }
                 }
-                Toggle("Allow phones to type", isOn: $model.sendsRemoteKeystrokes)
+            }
+            SettingsSection(
+                "Remote Control",
+                footer: "The pointer, keyboard and media keys need Accessibility permission. Remote input is on for every paired phone until you turn it off."
+            ) {
+                SettingsRow("Accessibility") {
+                    Text(remoteControlsAllowed ? "Allowed" : "Needs permission")
+                }
+                if remoteControlsAllowed == false {
+                    SettingsRow("Remote controls") {
+                        Button("Allow Remote Controls") {
+                            model.requestRemoteControlsAccess()
+                            refreshRemoteInputPermission()
+                        }
+                    }
+                }
+                SettingsRow("Allow phones to type") {
+                    SettingsSwitch(name: "Allow phones to type", isOn: $model.sendsRemoteKeystrokes)
+                }
                 ForEach(model.remoteInputChoices(), id: \.device.id) { choice in
-                    Toggle(
-                        "Input from \(model.deviceDisplayName(for: choice.device.id))",
-                        isOn: Binding(
+                    let name = "Input from \(model.deviceDisplayName(for: choice.device.id))"
+                    SettingsRow(name) {
+                        SettingsSwitch(name: name, isOn: Binding(
                             get: { choice.allowed },
                             set: { model.setRemoteInput($0, for: choice.device.id) }
-                        )
-                    )
-                }
-            } header: {
-                Text("Remote Control")
-            } footer: {
-                Text("The pointer, keyboard and media keys need Accessibility permission. Remote input is on for every paired phone until you turn it off.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            Section {
-                Toggle("Open CKonnekt at login", isOn: Binding(
-                    get: { opensAtLogin },
-                    set: { wanted in
-                        loginItem = LoginItem.setEnabled(wanted)
-                        opensAtLogin = loginItem == .enabled
+                        ))
                     }
-                ))
-            } header: {
-                Text("Startup")
-            } footer: {
-                if loginItem.needsAttention {
-                    Text(loginItem.statusText)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                }
+            }
+            SettingsSection(
+                "Startup",
+                footer: loginItem.needsAttention ? loginItem.statusText : nil
+            ) {
+                SettingsRow("Open CKonnekt at login") {
+                    SettingsSwitch(name: "Open CKonnekt at login", isOn: Binding(
+                        get: { opensAtLogin },
+                        set: { wanted in
+                            loginItem = LoginItem.setEnabled(wanted)
+                            opensAtLogin = loginItem == .enabled
+                        }
+                    ))
                 }
             }
         }

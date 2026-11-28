@@ -5,25 +5,25 @@ struct AppearanceSettings: View {
     @Bindable private var store = ThemeStore.shared
 
     var body: some View {
-        Section {
-            Picker("Appearance", selection: $store.appearanceID) {
-                ForEach(AppearanceMode.allCases) { mode in
-                    Text(mode.title).tag(mode.rawValue)
+        SettingsPage {
+            SettingsSection(
+                "Appearance",
+                footer: "System follows the light and dark setting in System Settings."
+            ) {
+                Picker("Appearance", selection: $store.appearanceID) {
+                    ForEach(AppearanceMode.allCases) { mode in
+                        Text(mode.title).tag(mode.rawValue)
+                    }
                 }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .frame(maxWidth: .infinity)
+                .accessibilityLabel("Appearance")
             }
-            .pickerStyle(.segmented)
-        } header: {
-            Text("Appearance")
-        } footer: {
-            Text("System follows the light and dark setting in System Settings.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
-        Section {
-            AccentPreview()
-                .padding(.vertical, Space.xs)
-            LabeledContent("Accent color") {
-                VStack(alignment: .trailing, spacing: Space.xs) {
+            SettingsSection("Accent color") {
+                AccentPreview()
+                    .padding(.vertical, Space.xs)
+                VStack(spacing: Space.sm) {
                     HStack(spacing: Space.sm) {
                         ForEach(Theme.all) { theme in
                             AccentSwatch(theme: theme, selected: store.themeID == theme.id) {
@@ -31,6 +31,7 @@ struct AppearanceSettings: View {
                             }
                         }
                     }
+                    .frame(maxWidth: .infinity)
                     Text(store.theme.name)
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -44,7 +45,7 @@ struct AppearanceSettings: View {
 /// a button, and a switch. It redraws as people pick a color.
 /// Swap the sample words for ones from this app.
 private struct AccentPreview: View {
-    private let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+    private let shape = RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
 
     var body: some View {
         HStack(spacing: 0) {
@@ -87,7 +88,7 @@ private struct AccentPreview: View {
             .padding(.horizontal, Space.sm)
             .frame(maxWidth: .infinity, minHeight: 24, alignment: .leading)
             .background(selected ? Palette.accent : .clear,
-                        in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
     }
 
     private var content: some View {

@@ -832,6 +832,9 @@ Depends: S-013
 Acceptance:
 - [snap] Settings has a General section and a Notifications section, as
   separate sidebar pages.
+- [snap] Every settings panel is cards, in the Dashboard's language: the
+  name of a setting is on the left in the lighter color, the value or the
+  control beside it in the full ink, and the values in a card line up.
 - [snap] A toggle switches the app between light and dark appearance, and
   the change applies immediately.
 - [self] Settings are stored per app and survive a restart.

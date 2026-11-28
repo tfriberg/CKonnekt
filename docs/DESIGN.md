@@ -130,6 +130,29 @@ commit hash answers a different one. The Dashboard is the same page in
 every build, and the runtime status sits directly under the device cards,
 where it can be read.
 
+## The Settings panels
+
+The Settings window is cards, not a grouped list. Each tab is a set of
+cards: a heading, a card with room inside it, and a line under the card
+that says what the group means. The card is the same card the Dashboard
+uses, so the app looks like one thing.
+
+Inside a card, the name of the setting is on the left in the lighter
+color, and the value or the control is beside it. The name column is the
+same width in every row, so the values line up and the eye can run down
+the column. The value is in the full ink, so it is the thing the eye
+lands on: the number, the switch, the picker.
+
+A grouped Form was tried and thrown out. It draws the name and the value
+in the same ink, and it packs the rows tight against each other, so a
+panel reads as a wall of text. A panel that a person reads once a month
+should look like a small list of things.
+
+Measured with `tools/pixel.sh`, in light mode the name is #737373 and the
+value is #232323 on a #E6E6E6 card: 3.8:1 and 12.6:1 against the card.
+In dark mode the name is #A6A7AA and the value is #E1E1E2 on a #393D42
+card: 4.6:1 and 8.4:1.
+
 ## The window
 
 The window is 1100 by 720 when it opens, and it is never smaller than 920

@@ -14,50 +14,57 @@ struct NotificationSettings: View {
     @Query(sort: \NotificationApp.lastSeen, order: .reverse) private var apps: [NotificationApp]
 
     var body: some View {
-        Group {
-            Section {
-                LabeledContent("Notification Center", value: model.notificationPermission.title)
-                permissionHelp
-            } header: {
-                Text("Mac Delivery")
-            }
-            Section {
-                Picker("Duration", selection: suppressionBinding) {
-                    Text("Off").tag(NotificationSuppression.Duration?.none)
-                    Text("30 Minutes").tag(NotificationSuppression.Duration?.some(.thirtyMinutes))
-                    Text("One Hour").tag(NotificationSuppression.Duration?.some(.oneHour))
-                    Text("Two Hours").tag(NotificationSuppression.Duration?.some(.twoHours))
-                    Text("Until Turned Off").tag(NotificationSuppression.Duration?.some(.indefinite))
+        SettingsPage {
+            SettingsSection("Mac Delivery") {
+                SettingsRow("Notification Center") {
+                    Text(model.notificationPermission.title)
                 }
-                Label(suppressionStatus, systemImage: suppressionSymbol)
-                    .foregroundStyle(.secondary)
-            } header: {
-                Text("Quiet Mode")
-            } footer: {
-                Text("Alerts are still saved in CKonnekt while quiet mode is on, but they do not appear in Notification Center.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                permissionHelp
             }
-            Section {
-                Toggle("Copy likely verification codes automatically", isOn: automaticCopyBinding)
-            } header: {
-                Text("Verification Codes")
-            } footer: {
-                Text("Off by default. When on, a likely code in an alert is copied to this Mac as soon as the alert arrives.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+            SettingsSection(
+                "Quiet Mode",
+                footer: "Alerts are still saved in CKonnekt while quiet mode is on, but they do not appear in Notification Center."
+            ) {
+                SettingsRow("Duration") {
+                    Picker("Duration", selection: suppressionBinding) {
+                        Text("Off").tag(NotificationSuppression.Duration?.none)
+                        Text("30 Minutes").tag(NotificationSuppression.Duration?.some(.thirtyMinutes))
+                        Text("One Hour").tag(NotificationSuppression.Duration?.some(.oneHour))
+                        Text("Two Hours").tag(NotificationSuppression.Duration?.some(.twoHours))
+                        Text("Until Turned Off").tag(NotificationSuppression.Duration?.some(.indefinite))
+                    }
+                    .labelsHidden()
+                    .accessibilityLabel("Duration")
+                }
+                SettingsRow("Status") {
+                    Label(suppressionStatus, systemImage: suppressionSymbol)
+                        .foregroundStyle(.secondary)
+                }
             }
-            Section {
-                Toggle("Hide codes and passwords in notifications", isOn: hideSensitiveContentBinding)
-            } header: {
-                Text("Sensitive Content")
-            } footer: {
-                Text("On by default. A one-time code or a password in an alert is shown as dots, in Notification Center and in this app. The code can still be copied, and one alert at a time can be shown in full.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+            SettingsSection(
+                "Verification Codes",
+                footer: "Off by default. When on, a likely code in an alert is copied to this Mac as soon as the alert arrives."
+            ) {
+                SettingsRow("Copy likely codes") {
+                    SettingsSwitch(
+                        name: "Copy likely verification codes automatically",
+                        isOn: automaticCopyBinding
+                    )
+                }
+            }
+            SettingsSection(
+                "Sensitive Content",
+                footer: "On by default. A one-time code or a password in an alert is shown as dots, in Notification Center and in this app. The code can still be copied, and one alert at a time can be shown in full."
+            ) {
+                SettingsRow("Hide codes and passwords") {
+                    SettingsSwitch(
+                        name: "Hide codes and passwords in notifications",
+                        isOn: hideSensitiveContentBinding
+                    )
+                }
             }
             if apps.isEmpty {
-                Section {
+                SettingsSection("Apps") {
                     ContentUnavailableView {
                         Label("No apps yet", systemImage: "bell.slash")
                     } description: {
@@ -65,21 +72,13 @@ struct NotificationSettings: View {
                     }
                 }
             } else {
-                Section("Apps") {
+                SettingsSection("Apps") {
                     ForEach(apps) { app in
-                        Toggle(isOn: allowedBinding(for: app)) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(app.appName)
-                                HStack(spacing: Space.xs) {
-                                    Text(app.isBlocked ? "Blocked" : "Allowed")
-                                    if app.deviceId.isEmpty == false {
-                                        Text("· \(model.deviceName(for: app.deviceId))")
-                                    }
-                                }
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                            }
-                        }
+                        NotificationAppRow(
+                            app: app,
+                            deviceName: app.deviceId.isEmpty == false ? model.deviceName(for: app.deviceId) : nil,
+                            isOn: allowedBinding(for: app)
+                        )
                     }
                 }
             }
@@ -179,5 +178,31 @@ struct NotificationSettings: View {
             get: { model.allowsNotifications(for: app) },
             set: { model.setAllowed($0, for: app) }
         )
+    }
+}
+
+/// One app in the Apps card: its name, the phone it came from, and the
+/// switch that lets its alerts through.
+///
+/// The switch says whether the app is allowed, so the card does not say it
+/// a second time in words.
+private struct NotificationAppRow: View {
+    let app: NotificationApp
+    let deviceName: String?
+    @Binding var isOn: Bool
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: Space.md) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(app.appName)
+                if let deviceName {
+                    Text(deviceName)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .frame(width: SettingsLayout.nameWidth, alignment: .leading)
+            SettingsSwitch(name: app.appName, isOn: $isOn)
+        }
     }
 }

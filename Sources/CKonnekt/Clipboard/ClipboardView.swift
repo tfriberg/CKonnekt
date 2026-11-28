@@ -114,7 +114,7 @@ struct ClipboardView: View {
                 .resizable()
                 .aspectRatio(contentMode: .fit)
                 .frame(maxHeight: 120)
-                .clipShape(RoundedRectangle(cornerRadius: 8))
+                .clipShape(RoundedRectangle(cornerRadius: Radius.control))
                 .accessibilityLabel("The picture on the Mac clipboard")
         } else if model.clipboardNow.hasText {
             Text(model.clipboardNow.text)
@@ -161,7 +161,7 @@ private struct ClipboardRow: View {
                         .resizable()
                         .aspectRatio(contentMode: .fit)
                         .frame(maxHeight: 120)
-                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                        .clipShape(RoundedRectangle(cornerRadius: Radius.control))
                 } else {
                     Text(entry.kind == "image" ? "Image" : entry.content)
                         .textSelection(.enabled)

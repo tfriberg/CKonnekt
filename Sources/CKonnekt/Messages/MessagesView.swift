@@ -409,7 +409,7 @@ private struct MessageBubble: View {
                     .foregroundStyle(message.isOutgoing ? Palette.onAccent : Color.primary)
                     .background(
                         message.isOutgoing ? Palette.accent : Color(nsColor: .quaternaryLabelColor).opacity(0.35),
-                        in: RoundedRectangle(cornerRadius: 12)
+                        in: RoundedRectangle(cornerRadius: Radius.card)
                     )
                     .accessibilityElement(children: .combine)
                     .accessibilityLabel(accessibilityLabel)
@@ -568,7 +568,7 @@ private struct MessageAttachmentView: View {
                     // The size is worked out here, so a big picture does not
                     // make the whole conversation column too wide to read.
                     .frame(width: displaySize(for: image).width, height: displaySize(for: image).height)
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                    .clipShape(RoundedRectangle(cornerRadius: Radius.control))
             }
             .buttonStyle(.plain)
             .help("Open picture")
@@ -803,9 +803,9 @@ struct ComposeSheet: View {
                 .padding(.vertical, Space.xs)
             }
             .frame(height: CGFloat(Self.panelRows) * Self.rowHeight)
-            .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 8))
+            .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: Radius.control))
             .overlay {
-                RoundedRectangle(cornerRadius: 8)
+                RoundedRectangle(cornerRadius: Radius.control)
                     .stroke(Color(nsColor: .separatorColor), lineWidth: 1)
             }
         }
@@ -970,7 +970,7 @@ private struct RecipientRow: View {
         .buttonStyle(.plain)
         .background(
             isHighlighted ? Color.accentColor.opacity(0.12) : Color.clear,
-            in: RoundedRectangle(cornerRadius: 4)
+            in: RoundedRectangle(cornerRadius: Radius.chip)
         )
         .accessibilityLabel(number.isEmpty ? name : "\(name), \(number)")
     }

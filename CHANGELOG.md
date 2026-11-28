@@ -21,6 +21,11 @@ and the project uses [semantic versioning](https://semver.org/).
   different question. The Dashboard is now the same page in every build,
   and the runtime status sits directly under the device cards. A release
   build shows the version only.
+- The Settings panels are cards now, in the Dashboard's language. The name
+  of a setting is on the left in the lighter color, the value or the
+  control beside it in the full ink, and the values in a card line up. A
+  grouped Form drew the name and the value in the same ink and packed the
+  rows tight against each other, so a panel read as a wall of text.
 - `build.sh` signs the app with a Developer ID certificate when there is
   one, and an Apple Development certificate when there is not.
 - `build.sh` takes `--sign "identity"`, or `CKONNEKT_SIGN_IDENTITY`, when

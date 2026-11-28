@@ -1950,6 +1950,12 @@ enum SelfTest {
         let oldAppearance = store.appearanceID
         let oldAccent = store.themeID
 
+        // One tab per topic, and every tab named.
+        check("the settings have a tab for each topic",
+              SettingsTab.allCases.map(\.rawValue) == ["general", "appearance", "notifications", "build"])
+        check("every settings tab has a name and a symbol",
+              SettingsTab.allCases.allSatisfy { $0.title.isEmpty == false && $0.symbol.isEmpty == false })
+
         store.appearanceID = AppearanceMode.dark.rawValue
         check("the appearance setting is kept",
               UserDefaults.standard.string(forKey: "appearance.mode") == "dark")

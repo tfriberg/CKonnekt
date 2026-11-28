@@ -136,6 +136,17 @@ enum AppearanceMode: String, CaseIterable, Identifiable {
     }
 }
 
+/// Corner radii for the app's shapes. Cards use the large one, controls
+/// and chips the small one. Never hard-code a radius in a view.
+enum Radius {
+    /// The cards on the Dashboard and in the Settings panels.
+    static let card: CGFloat = 12
+    /// Controls and the small shapes inside a card.
+    static let control: CGFloat = 8
+    /// The smallest chips and marks.
+    static let chip: CGFloat = 4
+}
+
 /// Accent tokens for views. Never hard-code an accent hex in a view.
 enum Palette {
     static var accent: Color { ThemeStore.shared.theme.accent }

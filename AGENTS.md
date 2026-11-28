@@ -65,9 +65,11 @@ prose, and link to the source.
 - **Look at the snapshots as text, never as pictures.** The provider accepts at
   most 8 images in one prompt, and reading a PNG into the model is what has
   stopped work fourteen times. Judge a snapshot with local Vision OCR and the
-  layout probes — `tools/ocr.sh <png>` prints the text on the image, and the
-  `*-layout.json` files carry the measured geometry. Never open a `.png` or
-  `.jpg` with the `read` tool, and never attach one to a thread or prompt.
+  layout probes — `tools/ocr.sh <png>` prints the text on the image (add
+  `--rect x,y,w,h` to read one part of it), `tools/pixel.sh <png> [x y w h]`
+  prints the colors and the contrast in it, and the `*-layout.json` files
+  carry the measured geometry. Never open a `.png` or `.jpg` with the
+  `read` tool, and never attach one to a thread or prompt.
 - Snapshots, seed data, and the self-test refuse to run without `APP_STORE`
   in /tmp.
 - Never test against the real database in `~/Library/Application Support/CKonnekt/`.
@@ -90,8 +92,12 @@ prose, and link to the source.
   ring or selected text on open), `.fitsContent()` on sheets and Settings tabs
   (no scroll bar with nothing to scroll). System scroll bars. Both in
   `UI/WindowBehavior.swift`.
-- Settings: one tab per topic in `SettingsView.swift`, one grouped Form per
-  tab. Add a case to `SettingsTab` for a new tab.
+- Settings: one tab per topic in `SettingsView.swift`. A tab is a set of
+  cards, not a grouped Form: `SettingsSection` for a group, `SettingsRow`
+  for a name and its value, `SettingsSwitch` for a switch, all in
+  `UI/SettingsStyle.swift`. The name is in the lighter color on the left,
+  the value or the control in the full ink beside it, and the values in a
+  card line up. Add a case to `SettingsTab` for a new tab.
 - Window chrome (title bar, toolbar, sidebar, menus, sheets) stays system.
   Buttons use system styles, like `.borderedProminent`.
 - Colors: `.primary`, `.secondary`, `.tint`, and system colors. Never fixed
