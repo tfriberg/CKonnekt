@@ -104,9 +104,15 @@ rm -f "$build_log"
 bin="$scratch/$config/$name"
 [[ -x "$bin" ]] || { echo "build failed"; exit 1; }
 # swift build can report success while an edited file failed to compile. Catch that.
-stale=$(find "$here/Sources" -name '*.swift' -newer "$bin" | head -1)
+# The build database is written when the build finishes, so it is the stamp of
+# the build. The binary's own stamp is not: a build that produces the very same
+# bytes does not write the binary again, and a comment that changes nothing
+# would then look like a file the build did not take.
+stamp="$scratch/build.db"
+[[ -f "$stamp" ]] || stamp="$bin"
+stale=$(find "$here/Sources" -name '*.swift' -newer "$stamp" | head -1)
 if [[ -n "$stale" ]]; then
-  echo "build failed: binary is older than $stale"
+  echo "build failed: $stale is newer than the build"
   swift build -c $config --package-path "$here" --scratch-path "$scratch" 2>&1 | grep -E "error" | head -20
   exit 1
 fi
