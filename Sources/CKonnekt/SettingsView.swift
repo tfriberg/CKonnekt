@@ -213,13 +213,10 @@ struct GeneralSettings: View {
     /// says so, instead of showing the name in a row of its own.
     private var nameFooter: String {
         let applied = model.announcedDeviceName
-        if AnnouncedName.sanitize(announcedName) == applied {
+        if AnnouncedName.sanitize(announcedName) == applied || announcedName.isEmpty {
             return "Sent to every device on the network."
         }
-        if announcedName.isEmpty == false {
-            return "Not applied yet. Press Return to use “\(announcedName)”."
-        }
-        return "Sent to every device on the network."
+        return "Not applied yet. Press Return to use “\(announcedName)”."
     }
 
     /// Reads everything the panel shows that is not the model's own state.
@@ -243,6 +240,9 @@ struct GeneralSettings: View {
     private func applyAnnouncedName() {
         let announced = AnnouncedName.sanitize(announcedName)
         guard announced.isEmpty == false else { return }
+        // The name is only put on the phone when it is a different one, so
+        // leaving the field alone does not announce the same name again.
+        guard announced != model.announcedDeviceName else { return }
         model.announcedDeviceName = announced
     }
 
