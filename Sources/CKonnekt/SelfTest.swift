@@ -153,7 +153,7 @@ enum SelfTest {
               computer.contains("Send Files…"))
     }
 
-    /// The build information shown on the dashboard.
+    /// The build information shown in Settings > Build.
     private static func checkBuildInfo() {
         let build = BuildInfo.current
         check("the app has a version", build.version.isEmpty == false && build.version != "development")
@@ -171,7 +171,7 @@ enum SelfTest {
                     let maximum = index == 0 ? 4 : 2
                     return part.count <= maximum
                 })
-        check("the dashboard shows the Apple bundle version", build.version == bundleVersion)
+        check("the build tab shows the Apple bundle version", build.version == bundleVersion)
         check("the build names its source", build.commit.isEmpty == false && build.commit != "unknown")
         check("the build names its configuration", build.configuration.isEmpty == false)
         check("the build names when it was made", build.builtAt.isEmpty == false && build.builtAt != "unknown")
@@ -182,6 +182,26 @@ enum SelfTest {
                 ? build.sourceDescription.contains("uncommitted changes")
                 : (build.sourceDescription.contains("clean build inputs")
                     || build.sourceDescription == "Unknown source"))
+        // A release build shows the version only. The commit and the build
+        // time are for the person building CKonnekt.
+        check("a release build shows the version only",
+              !BuildInfo(
+                version: "0.1.0",
+                number: "17958079954854819775",
+                commit: "abcdef123456",
+                hasUncommittedChanges: false,
+                configuration: "release",
+                builtAt: "2026-11-27T19:33:37Z"
+              ).showsBuildDetails)
+        check("a development build shows where it came from",
+              BuildInfo(
+                version: "0.1.0",
+                number: "17958079954854819775",
+                commit: "abcdef123456",
+                hasUncommittedChanges: false,
+                configuration: "debug",
+                builtAt: "2026-11-27T19:33:37Z"
+              ).showsBuildDetails)
     }
 
     /// The phone list the dashboard shows.

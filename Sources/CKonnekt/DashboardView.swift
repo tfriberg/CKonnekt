@@ -7,7 +7,6 @@ import SwiftUI
 struct DashboardView: View {
     @Environment(AppModel.self) private var model
     @State private var deviceToRemove: LiveDevice?
-    private let build = BuildInfo.current
 
     var body: some View {
         ScrollView {
@@ -18,11 +17,6 @@ struct DashboardView: View {
                     DeviceSection(devices: model.pairedDevices) { device in
                         deviceToRemove = device
                     }
-                }
-                // The build card is for the person building CKonnekt. A
-                // release build leaves it out.
-                if build.isDevelopmentBuild {
-                    BuildCard(build: build)
                 }
                 RuntimeStatusSection()
             }
@@ -51,60 +45,6 @@ struct DashboardView: View {
             }
         } message: { device in
             Text("\(model.deviceDisplayName(for: device.id)) will be unpaired and its trusted certificate will be removed. Other paired devices will keep working.")
-        }
-    }
-}
-
-/// The installed build: which binary is running and what it was made from.
-///
-/// This is deliberately on the Dashboard while CKonnekt is being developed.
-/// It makes it clear which binary is running and whether a feature can work
-/// with the phone that is connected now, rather than merely being present in
-/// the source. A release build does not show it.
-private struct BuildCard: View {
-    let build: BuildInfo
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Space.md) {
-            Text("Build")
-                .font(.headline)
-                .gridProbe("build-section", area: "page", edge: nil)
-            VStack(alignment: .leading, spacing: Space.sm) {
-                buildRow(
-                    title: "Version",
-                    value: build.versionDescription,
-                    symbol: "number"
-                )
-                buildRow(
-                    title: "Source",
-                    value: build.sourceDescription,
-                    symbol: "chevron.left.forwardslash.chevron.right"
-                )
-                buildRow(
-                    title: "Configuration",
-                    value: build.configuration.capitalized,
-                    symbol: "hammer"
-                )
-                buildRow(
-                    title: "Built",
-                    value: build.builtAtDescription,
-                    symbol: "clock"
-                )
-            }
-            .padding(Space.lg)
-            .background(.quaternary, in: RoundedRectangle(cornerRadius: 12))
-            .gridArea("build-card", inset: Space.lg)
-        }
-    }
-
-    private func buildRow(title: String, value: String, symbol: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: Space.md) {
-            Label(title, systemImage: symbol)
-                .foregroundStyle(.secondary)
-                .frame(width: 112, alignment: .leading)
-            Text(value)
-                .textSelection(.enabled)
-                .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 }

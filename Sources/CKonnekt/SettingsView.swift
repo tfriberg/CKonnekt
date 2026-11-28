@@ -28,6 +28,7 @@ struct SettingsView: View {
             case .general: GeneralSettings()
             case .appearance: AppearanceSettings()
             case .notifications: NotificationSettings()
+            case .build: BuildSettings()
             }
         }
         .formStyle(.grouped)
@@ -38,7 +39,7 @@ struct SettingsView: View {
 
 /// The Settings tabs. Snapshot mode walks through every case.
 enum SettingsTab: String, CaseIterable, Identifiable {
-    case general, appearance, notifications
+    case general, appearance, notifications, build
 
     var id: String { rawValue }
 
@@ -47,6 +48,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         case .general: "General"
         case .appearance: "Appearance"
         case .notifications: "Notifications"
+        case .build: "Build"
         }
     }
 
@@ -55,6 +57,42 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         case .general: "gearshape"
         case .appearance: "paintpalette"
         case .notifications: "bell"
+        case .build: "wrench.and.screwdriver"
+        }
+    }
+}
+
+/// Settings > Build: which build is running.
+///
+/// The version is always here. The commit, the configuration and the time
+/// the build was made are for the person building CKonnekt, so that it is
+/// clear which binary is running and whether its inputs were clean, rather
+/// than merely being present in the source. A release build shows the
+/// version only.
+struct BuildSettings: View {
+    private let build = BuildInfo.current
+
+    var body: some View {
+        Form {
+            Section {
+                LabeledContent("Version", value: build.version)
+            } header: {
+                Text("This Mac")
+            } footer: {
+                Text("The version of CKonnekt that is running now.")
+            }
+            if build.showsBuildDetails {
+                Section {
+                    LabeledContent("Source", value: build.sourceDescription)
+                    LabeledContent("Build", value: build.number)
+                    LabeledContent("Configuration", value: build.configuration.capitalized)
+                    LabeledContent("Built", value: build.builtAtDescription)
+                } header: {
+                    Text("Build")
+                } footer: {
+                    Text("This is a development build. The commit, the build number and the build time are only shown while CKonnekt is being worked on.")
+                }
+            }
         }
     }
 }

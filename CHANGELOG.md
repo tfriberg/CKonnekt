@@ -16,8 +16,11 @@ and the project uses [semantic versioning](https://semver.org/).
   sentences, and a panel that fits on the screen without scrolling.
 - Settings asks the system for the login item and the name of this Mac when
   the panel opens, not every time it draws.
-- A release build leaves the build card off the Dashboard. It is still there
-  in a development build.
+- The build information moved from the Dashboard to Settings > Build. The
+  Dashboard answers what the phone is doing; a commit hash answers a
+  different question. The Dashboard is now the same page in every build,
+  and the runtime status sits directly under the device cards. A release
+  build shows the version only.
 - `build.sh` signs the app with a Developer ID certificate when there is
   one, and an Apple Development certificate when there is not.
 - `build.sh` takes `--sign "identity"`, or `CKONNEKT_SIGN_IDENTITY`, when

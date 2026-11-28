@@ -117,6 +117,19 @@ time, two actions and a battery on one row.
 One card, not a grid. A grid of tiles would make the phone one of many
 things on the page. It is the one thing.
 
+## The build
+
+Which build is running is worth knowing while CKonnekt is being worked on,
+and worth nothing to the people who use it. It is in Settings > Build: the
+version always, and the commit, the build number, the configuration and the
+time the build was made only in a development build.
+
+It is not on the Dashboard. The Dashboard answers one question — is the
+phone connected, how much battery does it have, what is syncing — and a
+commit hash answers a different one. The Dashboard is the same page in
+every build, and the runtime status sits directly under the device cards,
+where it can be read.
+
 ## The window
 
 The window is 1100 by 720 when it opens, and it is never smaller than 920

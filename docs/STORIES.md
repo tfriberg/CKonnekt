@@ -1017,9 +1017,11 @@ Acceptance:
   its full width, the device card keeps its name, its state and its actions
   on one row, and the Messages and Phone Files pages keep their two columns
   side by side, so no text is cut off and no page runs past the window.
-- [self] Dashboard shows the app version and build, the source commit and
-  build time, and the live runtime state of the phone, clipboard, messages,
-  and notifications.
+- [self] Settings > Build shows the app version, and in a development build
+  the source commit, the build number, the configuration and the build time.
+  A release build shows the version only.
+- [self] The Dashboard shows the live runtime state of the phone, clipboard,
+  messages, and notifications.
 - [self] The in-app self-test exercises automatic and explicit code copying,
   quiet-mode recording, notification actions, icon attachment, delivery
   retries, and multi-phone routing on a fresh store.
