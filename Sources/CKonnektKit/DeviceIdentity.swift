@@ -162,9 +162,29 @@ public enum AnnouncedName {
     ///
     /// The short host name is used, without the domain, because the phone
     /// shows the name on one line and the domain only adds noise.
+    ///
+    /// The name is taken the way the Mac shows it, so a Mac called "tiMac"
+    /// announces itself as "tiMac". The domain name is all lower case, and
+    /// that is the name the system hands out first.
     public static func defaultName() -> String {
-        let host = Host.current().name ?? Host.current().localizedName ?? "Mac"
-        let short = host.split(separator: ".").first.map(String.init) ?? host
+        defaultName(localized: Host.current().localizedName, host: Host.current().name)
+    }
+
+    /// The name of this Mac, from the names the system gives.
+    ///
+    /// The localized name is the name the Mac shows for itself, with the case
+    /// it shows it in. The host name is the fallback: it carries the domain,
+    /// and it is all lower case.
+    ///
+    /// - Parameters:
+    ///   - localized: The name the Mac shows for itself.
+    ///   - host: The name the system gives for the Mac, with the domain.
+    /// - Returns: The name without the domain, with the case the Mac shows.
+    static func defaultName(localized: String?, host: String?) -> String {
+        let raw = [localized, host]
+            .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .first { $0.isEmpty == false } ?? "Mac"
+        let short = raw.split(separator: ".").first.map(String.init) ?? raw
         return sanitize(short)
     }
 }

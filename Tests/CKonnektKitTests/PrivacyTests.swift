@@ -27,6 +27,23 @@ struct AnnouncedNameTests {
         #expect(AnnouncedName.defaultName().isEmpty == false)
         #expect(AnnouncedName.defaultName().count <= AnnouncedName.maximumLength)
     }
+
+    @Test("The name keeps the case the Mac shows it in")
+    func defaultNameKeepsTheCase() {
+        // The domain name is all lower case, so the Mac's own name is the one
+        // that has to be used.
+        #expect(AnnouncedName.defaultName(localized: "tiMac", host: "timac.local") == "tiMac")
+        #expect(AnnouncedName.defaultName(localized: nil, host: "timac.local") == "timac")
+        #expect(AnnouncedName.defaultName(localized: "", host: "timac.local") == "timac")
+        #expect(AnnouncedName.defaultName(localized: nil, host: nil) == "Mac")
+    }
+
+    @Test("The name of this Mac is the name the Mac shows")
+    func defaultNameMatchesTheMac() {
+        let shown = Host.current().localizedName ?? Host.current().name ?? "Mac"
+        let short = shown.split(separator: ".").first.map(String.init) ?? shown
+        #expect(AnnouncedName.defaultName() == AnnouncedName.sanitize(short))
+    }
 }
 
 @Suite("Private files")

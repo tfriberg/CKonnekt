@@ -3,6 +3,8 @@ import Combine
 import Foundation
 import SwiftUI
 
+import CKonnektKit
+
 /// The Settings window (Command-Comma). One tab per topic, at most about
 /// six. Each tab is a set of cards that sizes to its content, so the
 /// window grows to fit and shows no scroll bar it does not need.
@@ -116,6 +118,7 @@ struct GeneralSettings: View {
     @State private var loginItem = LoginItem.State.notRegistered
     @State private var remoteControlsAllowed = false
     @State private var announcedName = ""
+    @FocusState private var nameIsFocused: Bool
     @State private var hostName = "Mac"
 
     var body: some View {
@@ -128,7 +131,15 @@ struct GeneralSettings: View {
                 SettingsRow("Name on the phone") {
                     TextField("Name on the phone", text: $announcedName)
                         .frame(maxWidth: .infinity)
+                        .focused($nameIsFocused)
                         .onSubmit { applyAnnouncedName() }
+                        .onChange(of: nameIsFocused) { _, focused in
+                            // A name that is written and then left alone is a
+                            // name the person meant. The field keeps what was
+                            // typed, so the name never falls back to the old
+                            // one behind the person's back.
+                            if focused == false { applyAnnouncedName() }
+                        }
                 }
             }
             SettingsSection(
@@ -202,10 +213,13 @@ struct GeneralSettings: View {
     /// says so, instead of showing the name in a row of its own.
     private var nameFooter: String {
         let applied = model.announcedDeviceName
-        if announcedName == applied {
-            return "Sent to every device on the network. Press Return to apply."
+        if AnnouncedName.sanitize(announcedName) == applied {
+            return "Sent to every device on the network."
         }
-        return "Not applied yet. Press Return to use “\(announcedName)”."
+        if announcedName.isEmpty == false {
+            return "Not applied yet. Press Return to use “\(announcedName)”."
+        }
+        return "Sent to every device on the network."
     }
 
     /// Reads everything the panel shows that is not the model's own state.
@@ -222,8 +236,14 @@ struct GeneralSettings: View {
     }
 
     /// Puts the name in the field on the phone.
+    ///
+    /// The name is cleaned up the way the phone cleans it up, so a character
+    /// the phone would not take cannot be announced. The field keeps what was
+    /// typed, so the person sees their own spelling, with its case.
     private func applyAnnouncedName() {
-        model.announcedDeviceName = announcedName
+        let announced = AnnouncedName.sanitize(announcedName)
+        guard announced.isEmpty == false else { return }
+        model.announcedDeviceName = announced
     }
 
     private func refreshRemoteInputPermission() {
