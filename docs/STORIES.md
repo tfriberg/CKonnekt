@@ -403,12 +403,14 @@ Acceptance:
 - [snap] The compose sheet is a native Mac sheet over the conversation, with
   the recipient and a send button. The To and Message fields have a label
   of their own and are left aligned.
+- [snap] The sheet writes in the same field as the conversation: a rounded
+  box with the emoji picker inside it at the trailing edge, and the send
+  button is the same circle with an arrow in it. The field grows with the
+  text, and the picker and the send button stand on its last line. The way
+  out of the sheet is the Cancel button in the trailing corner.
 - [snap] The sheet keeps its size while the list of matches changes: the
   panel has room for four people from the start, what is left over stays
   empty, and a longer list is scrolled.
-- [snap] The message field has the room for three lines from the start and
-  never grows, so a longer text is scrolled inside the field and the sheet
-  keeps its size.
 - [manual] A text sent from CKonnekt arrives on the phone.
 Status: done, and checked with the real phone. The bubble shows at once as
 **Sent from Mac**. Android's sent record changes it to **Android reported
@@ -428,8 +430,9 @@ for the person using this Mac is raised above other people with the same
 surname, so searching for that surname finds the Mac user's own contact
 first. The sheet
 does not move while the user types: the panel of matches has its room from
-the start, what is left over stays empty, a longer list is scrolled, and the
-message field has the room for three lines and scrolls a longer text.
+the start, what is left over stays empty, and a longer list is scrolled. The
+message field is the same field the conversation writes in, and it grows with
+the text, the way that one grows.
 
 ### S-009 See mirrored notifications
 As the user, I get my phone's notifications in Notification Center.

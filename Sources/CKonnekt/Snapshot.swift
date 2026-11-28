@@ -226,8 +226,9 @@ enum Snapshot {
         model.sidebar = page
         try? await Task.sleep(for: .seconds(0.5))
 
-        // The same sheet with a long message, to see that the sheet keeps
-        // its size when the text is longer than the field.
+        // The same sheet with a long message, to see that the field grows
+        // with the text and that the picker and the send button stand on
+        // its last line.
         model.sidebar = .messages
         model.beginCompose(
             recipient: "an",

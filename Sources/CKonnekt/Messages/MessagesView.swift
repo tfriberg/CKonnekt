@@ -252,20 +252,6 @@ private struct ThreadRow: View {
     }
 }
 
-/// The measurements of the compose bar at the bottom of a conversation.
-///
-/// The field is the size of one line of text, and the controls in it are
-/// measured against that line, so the emoji picker and the send button stand
-/// on the same line as the text.
-enum ComposeLayout {
-    /// The height of the field for one line of text.
-    static let fieldHeight: CGFloat = 32
-    /// The size of the emoji picker inside the field.
-    static let emojiSize: CGFloat = 24
-    /// The size of the send button.
-    static let sendSize: CGFloat = 28
-}
-
 /// One conversation: the messages, and the field for the next one.
 private struct ConversationView: View {
     @Environment(AppModel.self) private var model
@@ -338,47 +324,16 @@ private struct ConversationView: View {
     /// with an arrow in it, the way Messages sends.
     private var composeBar: some View {
         HStack(alignment: .bottom, spacing: Space.sm) {
-            HStack(alignment: .bottom, spacing: Space.sm) {
-                TextField("Message", text: $draft, axis: .vertical)
-                    .textFieldStyle(.plain)
-                    .lineLimit(1...6)
-                    .focused($draftIsFocused)
-                    .padding(.bottom, Space.xs)
-                    .onKeyPress(keys: [.return], phases: .down) { press in
-                        // Shift-Return starts a new line; Return and Command-Return
-                        // send, the way Messages does.
-                        if press.modifiers.contains(.shift) {
-                            draft += "\n"
-                            return .handled
-                        }
-                        send()
-                        return .handled
-                    }
-                EmojiPickerButton { draftIsFocused = true }
-            }
-            .padding(.horizontal, Space.md)
-            .padding(.vertical, Space.xs)
-            .background(.quaternary, in: RoundedRectangle(cornerRadius: Radius.control))
-            .overlay {
-                // The plain field has no ring of its own, so the box says
-                // that the field has the focus.
-                RoundedRectangle(cornerRadius: Radius.control)
-                    .strokeBorder(draftIsFocused ? Palette.accent : .clear, lineWidth: 2)
-            }
+            ComposeField(
+                text: $draft,
+                placeholder: "Message",
+                isFocused: $draftIsFocused,
+                onReturn: send
+            )
             .gridProbe("compose-field", area: "compose-bar", edge: nil)
 
-            Button { send() } label: {
-                Image(systemName: "arrow.up")
-            }
-            .buttonStyle(.borderedProminent)
-            .buttonBorderShape(.circle)
-            .controlSize(.large)
-            .frame(width: ComposeLayout.sendSize, height: ComposeLayout.fieldHeight)
-            .keyboardShortcut(.return, modifiers: .command)
-            .disabled(SmsCompose.canSend(draft) == false)
-            .help("Send the message")
-            .accessibilityLabel("Send")
-            .gridProbe("compose-send", area: "compose-bar", edge: nil)
+            ComposeSendButton(isEnabled: SmsCompose.canSend(draft), action: send)
+                .gridProbe("compose-send", area: "compose-bar", edge: nil)
         }
         .padding(.horizontal, Space.lg)
         .padding(.vertical, Space.md)
@@ -698,9 +653,10 @@ struct ComposeSheet: View {
     @State private var pickedNumber = ""
     /// The row the arrow keys are on.
     @State private var highlighted = 0
-    @FocusState private var focus: Field?
-
-    private enum Field { case address, text }
+    /// The recipient field has the focus.
+    @FocusState private var addressIsFocused: Bool
+    /// The message field has the focus.
+    @FocusState private var textIsFocused: Bool
 
     /// How many people the list holds.
     private static let recentCount = 4
@@ -712,13 +668,6 @@ struct ComposeSheet: View {
     private static let panelRows = 4
     /// The height of one person in the list.
     private static let rowHeight: CGFloat = 40
-    /// How many lines the text field has room for.
-    private static let messageLines = 3
-    /// The height of the text field.
-    ///
-    /// It is the room for three lines, and it stays that size, so the sheet
-    /// does not move when the text grows.
-    private static let messageHeight: CGFloat = 52
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.lg) {
@@ -749,9 +698,9 @@ struct ComposeSheet: View {
                 // so the message field can take the cursor at once.
                 pickedNumber = preset
                 pickedName = model.nameOfContact(with: preset, deviceId: deviceId)
-                focus = .text
+                textIsFocused = true
             } else {
-                focus = .address
+                addressIsFocused = true
             }
         }
     }
@@ -763,7 +712,7 @@ struct ComposeSheet: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
             TextField("To", text: $address, prompt: Text("Name or number"))
-                .focused($focus, equals: .address)
+                .focused($addressIsFocused)
                 .onChange(of: address) { _, value in
                     highlighted = 0
                     // Typing over a picked contact starts the search again.
@@ -864,44 +813,37 @@ struct ComposeSheet: View {
 
     /// The field for the text.
     ///
-    /// The field has the room for three lines from the start and never
-    /// grows, so the sheet keeps its shape while the text is written. A
-    /// longer text is scrolled inside the field.
+    /// It is the same field the conversation writes in, and the emoji picker
+    /// and the send button are the same ones, so the two speak the same
+    /// language. The field grows with the text, the way the one in the
+    /// conversation grows.
     private var message: some View {
         VStack(alignment: .leading, spacing: Space.xs) {
             Text("Message")
                 .font(.caption)
                 .foregroundStyle(.secondary)
             HStack(alignment: .bottom, spacing: Space.sm) {
-                TextField("Message", text: $text, axis: .vertical)
-                    .lineLimit(Self.messageLines)
-                    .frame(height: Self.messageHeight)
-                    .focused($focus, equals: .text)
-                    .onKeyPress(.return, phases: .down) { press in
-                        // Shift-Return starts a new line; Return sends, the way
-                        // the conversation does it.
-                        if press.modifiers.contains(.shift) {
-                            text += "\n"
-                            return .handled
-                        }
-                        send()
-                        return .handled
-                    }
-                EmojiPickerButton { focus = .text }
+                ComposeField(
+                    text: $text,
+                    placeholder: "Message",
+                    isFocused: $textIsFocused,
+                    onReturn: send
+                )
+                ComposeSendButton(isEnabled: canSend, action: send)
             }
         }
     }
 
     /// The buttons at the bottom.
+    ///
+    /// The send button belongs to the message field, so it stands on the
+    /// field's line. What is left is the way out of the sheet, and it sits
+    /// in the trailing corner, the way a Mac puts it.
     private var buttons: some View {
         HStack {
             Spacer()
             Button("Cancel", role: .cancel) { onCancel() }
                 .keyboardShortcut(.cancelAction)
-            Button("Send") { send() }
-                .buttonStyle(.borderedProminent)
-                .keyboardShortcut(.return, modifiers: [.command])
-                .disabled(canSend == false)
         }
     }
 
@@ -934,7 +876,7 @@ struct ComposeSheet: View {
             if canSend {
                 send()
             } else {
-                focus = .text
+                textIsFocused = true
             }
             return
         }
@@ -955,7 +897,7 @@ struct ComposeSheet: View {
         pickedNumber = recipient.number
         pickedName = recipient.name
         highlighted = 0
-        focus = .text
+        textIsFocused = true
     }
 
     /// The number the text goes to.

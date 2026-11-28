@@ -29,6 +29,11 @@ and the project uses [semantic versioning](https://semver.org/).
   inside it at the trailing edge, and the picker stands on the same line as
   the text. The send button is a circle with an arrow in it, the way
   Messages sends.
+- The New Message sheet writes in the same field as the conversation: the
+  same rounded box, the same emoji picker inside it at the trailing edge,
+  and the same circle with an arrow as the send button. There is no second
+  kind of message field in the app, so the two places cannot drift apart.
+  The field grows with the text, the way the one in the conversation grows.
 - The debug log lives in the app's own folder in Application Support
   instead of the shared temporary folder, is readable only by the user, is
   capped in size, and no longer records the contents of packets.

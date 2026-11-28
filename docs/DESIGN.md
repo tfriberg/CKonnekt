@@ -216,6 +216,14 @@ The send button is a circle with an arrow in it, the way Messages sends. It
 stands on the same line as the field, and it keeps that line when a longer
 text makes the field grow upwards.
 
+The New Message sheet writes in the same field as the conversation: the same
+rounded box, the same emoji picker inside it at the trailing edge, and the
+same circle with an arrow as the send button. There is no second kind of
+message field in the app, so the two places can never drift apart. The
+field grows with the text, the way the one in the conversation grows, and the
+emoji picker and the send button stand on the last line of it. The way out of
+the sheet is the Cancel button in the trailing corner.
+
 ## The window
 
 The window is 1100 by 720 when it opens, and it is never smaller than 920
