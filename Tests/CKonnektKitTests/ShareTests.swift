@@ -171,6 +171,118 @@ struct PayloadTransferTests {
         try await group.shutdownGracefully()
     }
 
+    /// A file is read from the disk as it goes out, in pieces, so a large
+    /// file never has to fit in memory all at once.
+    @Test("A file on disk goes over the payload socket and comes back whole")
+    func roundTripFromDisk() async throws {
+        let folder = URL(fileURLWithPath: NSTemporaryDirectory())
+            .appending(path: "CKonnekt-payload-disk-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+
+        let store = CertificateStore(directory: folder)
+        let identity = try store.hostIdentity()
+        let tls = try TLSContext(identity: identity)
+        let group = MultiThreadedEventLoopGroup(numberOfThreads: 1)
+
+        // Big enough to go out in more than one piece.
+        let bytes = Data((0..<300_000).map { UInt8($0 % 251) })
+        let source = folder.appending(path: "source.bin")
+        try bytes.write(to: source)
+        let destination = folder.appending(path: "received.bin")
+
+        let send = try await PayloadTransfer.startSending(
+            source: .file(url: source, size: bytes.count),
+            deviceId: identity.deviceId,
+            tls: tls,
+            pinnedCertificate: identity.certificateData,
+            group: group,
+            onProgress: { _ in }
+        )
+        #expect(PayloadTransfer.portRange.contains(send.port))
+
+        try await PayloadTransfer.receive(
+            from: "127.0.0.1",
+            port: send.port,
+            size: bytes.count,
+            deviceId: identity.deviceId,
+            tls: tls,
+            pinnedCertificate: identity.certificateData,
+            group: group,
+            to: destination,
+            onProgress: { _ in }
+        )
+        try await send.finished.get()
+
+        let received = try Data(contentsOf: destination)
+        #expect(received == bytes)
+
+        try await group.shutdownGracefully()
+    }
+
+    /// A file that is shorter than the size the phone was told must fail,
+    /// not hang. The phone would wait for bytes that never come.
+    @Test("A file shorter than the announced size fails the transfer")
+    func shortFileFails() async throws {
+        let folder = URL(fileURLWithPath: NSTemporaryDirectory())
+            .appending(path: "CKonnekt-payload-short-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+
+        let store = CertificateStore(directory: folder)
+        let identity = try store.hostIdentity()
+        let tls = try TLSContext(identity: identity)
+        let group = MultiThreadedEventLoopGroup(numberOfThreads: 1)
+
+        let bytes = Data(repeating: 0x3C, count: 1024)
+        let source = folder.appending(path: "short.bin")
+        try bytes.write(to: source)
+        let destination = folder.appending(path: "short-received.bin")
+
+        // The phone is told the file is twice as big as it is.
+        let send = try await PayloadTransfer.startSending(
+            source: .file(url: source, size: bytes.count * 2),
+            deviceId: identity.deviceId,
+            tls: tls,
+            pinnedCertificate: identity.certificateData,
+            group: group,
+            onProgress: { _ in }
+        )
+
+        let receiveTask = Task {
+            try await PayloadTransfer.receive(
+                from: "127.0.0.1",
+                port: send.port,
+                size: bytes.count * 2,
+                deviceId: identity.deviceId,
+                tls: tls,
+                pinnedCertificate: identity.certificateData,
+                group: group,
+                to: destination,
+                onProgress: { _ in }
+            )
+        }
+
+        var sendFailed = false
+        do {
+            try await send.finished.get()
+        } catch {
+            sendFailed = true
+        }
+        #expect(sendFailed)
+
+        var receiveFailed = false
+        do {
+            try await receiveTask.value
+        } catch {
+            receiveFailed = true
+        }
+        #expect(receiveFailed)
+        #expect(FileManager.default.fileExists(atPath: destination.path) == false)
+
+        try? await group.shutdownGracefully()
+    }
+
     /// Cancelling an outgoing payload closes the accepted child channel.
     ///
     /// The test pauses the writer after its first chunk, so the phone's

@@ -1080,14 +1080,17 @@ public final class ConnectionManager: @unchecked Sendable {
             defer { self.finishPayloadOperation(operationId: operationId, for: deviceId) }
             do {
                 try Task.checkCancellation()
-                let data = try Data(contentsOf: url)
+                // The file stays on the disk. It is read in pieces as it goes
+                // out, so a large file never asks the Mac for its size in
+                // memory.
+                let size = try fileSize(of: url)
                 try Task.checkCancellation()
                 guard let tls = self.lock.withLock({ self.tlsContext }) else {
                     throw LinkError.transport("The link is not ready.")
                 }
                 let pinned = self.certificateStore.pinnedCertificate(for: deviceId)
                 let payload = try await PayloadTransfer.startSending(
-                    data: data,
+                    source: .file(url: url, size: size),
                     deviceId: deviceId,
                     tls: tls,
                     pinnedCertificate: pinned,
@@ -1097,7 +1100,7 @@ public final class ConnectionManager: @unchecked Sendable {
                         deviceId: deviceId,
                         transferId: transferId,
                         sent: sent,
-                        total: data.count,
+                        total: size,
                         trustEpoch: trustEpoch
                     ))
                 }
@@ -1107,7 +1110,7 @@ public final class ConnectionManager: @unchecked Sendable {
                 }
                 let metadata = ShareRequest.file(
                     filename: url.lastPathComponent,
-                    size: data.count,
+                    size: size,
                     port: payload.port
                 )
                 try Task.checkCancellation()
@@ -2296,6 +2299,19 @@ public final class ConnectionManager: @unchecked Sendable {
     }
 
     // MARK: - Helpers
+
+    /// How many bytes a file has.
+    ///
+    /// The size is read from the file itself, so the phone can be told how
+    /// much is coming before the first byte goes out. The file is not read
+    /// into memory to find this out.
+    private func fileSize(of url: URL) throws -> Int {
+        let values = try url.resourceValues(forKeys: [.fileSizeKey])
+        guard let size = values.fileSize else {
+            throw LinkError.transport("The size of \(url.lastPathComponent) could not be read.")
+        }
+        return size
+    }
 
     /// Starts tracking one payload operation for a phone.
     func beginPayloadOperation(

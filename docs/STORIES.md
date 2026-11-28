@@ -1108,6 +1108,16 @@ Acceptance:
 - [self] Progress still reaches the Files page and a failed transfer still
   has a useful error.
 - [manual] A file larger than the old in-memory limit reaches the phone.
+Status: in code, except the test with the real phone. The outgoing transfer
+reads the file from the disk in 256 kB pieces as it goes out, so only one
+piece is ever in memory. The size the phone is told comes from the file
+itself, and the file is opened before the listener is made, so a file that
+cannot be read is reported at once. A file that turns out to be shorter than
+the size that was announced fails the transfer instead of leaving the phone
+waiting for bytes that never come. Two tests cover the path over the real
+socket: a file on disk comes back whole, and a short file fails cleanly. The
+test with the real phone, with a file larger than the old limit, is still to
+be run.
 
 ### R-004 Show and control Android media from the Mac
 As the user, I see what is playing on the phone and control it from the Mac.

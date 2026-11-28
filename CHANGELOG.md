@@ -7,6 +7,14 @@ and the project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- A file that goes to the phone is read from the disk as it goes out, in
+  pieces, so a large file no longer asks the Mac for its size in memory
+  first. A file that turns out to be shorter than the size the phone was
+  told fails the transfer, instead of leaving the phone waiting for bytes
+  that never come.
+
 ## [0.2.0] - 2026-11-28
 
 The second public build. The protocol surface is the one from 0.1.0; the

@@ -38,6 +38,40 @@ public enum PayloadTransfer {
         group: EventLoopGroup,
         onProgress: @escaping @Sendable (Int) -> Void
     ) async throws -> Send {
+        try await startSending(
+            source: .memory(data),
+            deviceId: deviceId,
+            tls: tls,
+            pinnedCertificate: pinnedCertificate,
+            group: group,
+            onProgress: onProgress
+        )
+    }
+
+    /// Listens for the phone and sends the payload to it.
+    ///
+    /// A file is read from disk as it goes out, in pieces, so a large file
+    /// never has to fit in memory all at once. The file is opened before the
+    /// listener is made, so a file that cannot be read is reported at once
+    /// instead of when the phone connects.
+    public static func startSending(
+        source: PayloadSource,
+        deviceId: String,
+        tls: TLSContext,
+        pinnedCertificate: Data?,
+        group: EventLoopGroup,
+        onProgress: @escaping @Sendable (Int) -> Void
+    ) async throws -> Send {
+        // The file is opened before the listener is made, so a file that
+        // cannot be read is reported at once instead of when the phone
+        // connects.
+        let file: PayloadFile?
+        switch source {
+        case .memory:
+            file = nil
+        case .file(let url, let size):
+            file = try PayloadFile(url: url, size: size)
+        }
         var lastError: Error?
         for port in portRange {
             let promise = group.next().makePromise(of: Void.self)
@@ -49,7 +83,12 @@ public enum PayloadTransfer {
                     // event loop, so nothing has to carry them across.
                     let ssl = tls.serverHandler(deviceId: deviceId, pinnedCertificate: pinnedCertificate)
                     state.attach(channel)
-                    let writer = PayloadWriter(data: data, onProgress: onProgress, state: state)
+                    let writer = PayloadWriter(
+                        data: source.memoryData,
+                        file: file,
+                        onProgress: onProgress,
+                        state: state
+                    )
                     do {
                         try channel.pipeline.syncOperations.addHandler(ssl, name: "tls", position: .first)
                         try channel.pipeline.syncOperations.addHandler(writer)
@@ -77,9 +116,13 @@ public enum PayloadTransfer {
             let cancel: @Sendable () -> Void = {
                 state.cancel()
                 server.close(promise: nil)
+                // The phone never came, so the writer that would have closed
+                // the file was never made.
+                file?.close()
             }
             return Send(port: port, finished: promise.futureResult, cancel: cancel)
         }
+        file?.close()
         throw lastError ?? LinkError.transport("No free port for the file.")
     }
 
@@ -285,19 +328,87 @@ private final class PayloadSendState: @unchecked Sendable {
     }
 }
 
+/// Where the bytes of one payload come from.
+///
+/// A file is read from disk as it goes out, in pieces, so a large file never
+/// has to fit in memory all at once. Small payloads, such as a picture on the
+/// clipboard, are already in memory and are handed over as they are.
+public enum PayloadSource: Sendable {
+    /// The bytes are in memory already.
+    case memory(Data)
+    /// The bytes are on disk. The size is known, so the phone can be told
+    /// how much is coming.
+    case file(url: URL, size: Int)
+
+    /// The bytes, when they are in memory.
+    var memoryData: Data? {
+        switch self {
+        case .memory(let data): return data
+        case .file: return nil
+        }
+    }
+}
+
+/// An open file that a payload is read from.
+///
+/// The handle is closed once, whichever way the transfer ends. A read and a
+/// close take the same lock, because a read on a closed handle raises an
+/// exception instead of failing.
+private final class PayloadFile: @unchecked Sendable {
+    private let lock = NIOLock()
+    private var handle: FileHandle?
+    /// How many bytes the file has.
+    let size: Int
+
+    init(url: URL, size: Int) throws {
+        handle = try FileHandle(forReadingFrom: url)
+        self.size = size
+    }
+
+    /// Reads the next piece of the file, or nothing when the file is out.
+    func read(upToCount count: Int) throws -> Data? {
+        try lock.withLock {
+            guard let handle else { return nil }
+            return try handle.read(upToCount: count)
+        }
+    }
+
+    /// Closes the file. The second call does nothing.
+    func close() {
+        let handle = lock.withLock { () -> FileHandle? in
+            let open = self.handle
+            self.handle = nil
+            return open
+        }
+        try? handle?.close()
+    }
+}
+
 /// Sends the bytes of one file.
 private final class PayloadWriter: ChannelDuplexHandler, @unchecked Sendable {
     typealias InboundIn = ByteBuffer
     typealias OutboundIn = ByteBuffer
     typealias OutboundOut = ByteBuffer
 
-    private let data: Data
+    /// The bytes, when they are in memory.
+    private let data: Data?
+    /// The file the bytes are read from, when they are not in memory.
+    private let file: PayloadFile?
+    /// How many bytes the payload has.
+    private let size: Int
     private let onProgress: @Sendable (Int) -> Void
     private let state: PayloadSendState
     private var offset = 0
 
-    init(data: Data, onProgress: @escaping @Sendable (Int) -> Void, state: PayloadSendState) {
+    init(
+        data: Data?,
+        file: PayloadFile?,
+        onProgress: @escaping @Sendable (Int) -> Void,
+        state: PayloadSendState
+    ) {
         self.data = data
+        self.file = file
+        self.size = data?.count ?? file?.size ?? 0
         self.onProgress = onProgress
         self.state = state
     }
@@ -311,6 +422,12 @@ private final class PayloadWriter: ChannelDuplexHandler, @unchecked Sendable {
         context.close(promise: nil)
     }
 
+    /// The file is closed when the channel goes, however it goes.
+    func channelInactive(context: ChannelHandlerContext) {
+        file?.close()
+        context.fireChannelInactive()
+    }
+
     /// Writes the next piece, and the one after that, until the file is out.
     private func writeNext(_ channel: Channel) {
         guard state.isCancelled == false else {
@@ -318,7 +435,7 @@ private final class PayloadWriter: ChannelDuplexHandler, @unchecked Sendable {
             channel.close(promise: nil)
             return
         }
-        guard offset < data.count else {
+        guard offset < size else {
             channel.writeAndFlush(ByteBuffer()).whenComplete { _ in
                 guard self.state.isCancelled == false else {
                     self.state.fail(LinkError.transport("The transfer was cancelled."))
@@ -330,10 +447,24 @@ private final class PayloadWriter: ChannelDuplexHandler, @unchecked Sendable {
             }
             return
         }
-        let end = min(offset + PayloadTransfer.chunkSize, data.count)
-        var buffer = channel.allocator.buffer(capacity: end - offset)
-        buffer.writeBytes(data[offset..<end])
-        offset = end
+        let chunk: Data
+        do {
+            chunk = try nextChunk()
+        } catch {
+            state.fail(LinkError.transport("The file could not be read: \(error.localizedDescription)"))
+            channel.close(promise: nil)
+            return
+        }
+        guard chunk.isEmpty == false else {
+            // The file is shorter than the size the phone was told, so the
+            // phone would wait for bytes that never come.
+            state.fail(LinkError.transport("The file was shorter than the size that was announced."))
+            channel.close(promise: nil)
+            return
+        }
+        var buffer = channel.allocator.buffer(capacity: chunk.count)
+        buffer.writeBytes(chunk)
+        offset += chunk.count
         let sent = offset
         channel.writeAndFlush(buffer).whenComplete { result in
             switch result {
@@ -350,6 +481,18 @@ private final class PayloadWriter: ChannelDuplexHandler, @unchecked Sendable {
                 channel.close(promise: nil)
             }
         }
+    }
+
+    /// The next piece of the payload.
+    ///
+    /// A payload in memory is cut out of it. A payload on disk is read from
+    /// the disk, so only one piece is ever in memory.
+    private func nextChunk() throws -> Data {
+        if let data {
+            let end = min(offset + PayloadTransfer.chunkSize, data.count)
+            return data.subdata(in: offset..<end)
+        }
+        return try file?.read(upToCount: PayloadTransfer.chunkSize) ?? Data()
     }
 }
 
