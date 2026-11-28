@@ -49,6 +49,7 @@ struct SettingsSection<Content: View>: View {
                 content
             }
             .padding(Space.lg)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .background(.quaternary, in: RoundedRectangle(cornerRadius: Radius.card))
             if let footer {
                 Text(footer)
@@ -91,6 +92,10 @@ struct SettingsRow<Value: View>: View {
 ///
 /// The name of the setting is the row's own name, so the switch carries
 /// no label of its own. It keeps the name for the screen reader.
+///
+/// The switch is small. A row in a card is a line of text, and a full-size
+/// switch is taller than the line it sits on, so the row grows and the
+/// values stop lining up. A small switch is the size of the text beside it.
 struct SettingsSwitch: View {
     let name: String
     @Binding var isOn: Bool
@@ -101,6 +106,7 @@ struct SettingsSwitch: View {
             Toggle("", isOn: $isOn)
                 .labelsHidden()
                 .toggleStyle(.switch)
+                .controlSize(.mini)
                 .accessibilityLabel(name)
         }
         .frame(maxWidth: .infinity)
