@@ -7,6 +7,12 @@ and the project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-11-28
+
+The second public build. The protocol surface is the one from 0.1.0; the
+interface, the privacy of the log, and the name this Mac shows on the phone
+are not.
+
 ### Added
 
 - Every device card opens a Features sheet, which is CKonnekt's answer to
