@@ -52,6 +52,10 @@ struct CKonnektApp: App {
                 Button("Reconnect") { reconnectTheDevice() }
                     .disabled(!menu.canReconnect)
                     .help("Try the device again now. The Mac does not keep trying a device it cannot reach.")
+                Button("Features…") { showDeviceFeatures() }
+                    .disabled(model.selectedDevice == nil)
+                    .keyboardShortcut("i")
+                    .help("What the selected device can do")
             }
         }
 
@@ -73,6 +77,12 @@ struct CKonnektApp: App {
     private func ringThePhone() {
         guard let deviceId = model.selectedDevice?.id else { return }
         model.ring(deviceId: deviceId)
+    }
+
+    /// Opens the sheet that says what the selected device can do.
+    private func showDeviceFeatures() {
+        guard let deviceId = model.selectedDevice?.id else { return }
+        model.showDeviceFeatures(for: deviceId)
     }
 
     /// Tries the selected device again.

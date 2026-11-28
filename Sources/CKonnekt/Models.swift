@@ -782,6 +782,10 @@ final class AppModel {
     }
     /// True while the Find Phone sheet is open.
     var isFindPhonePresented = false
+    /// True while the sheet that says what a device can do is open.
+    var isDeviceFeaturesPresented = false
+    /// The device that sheet is about.
+    private(set) var deviceFeaturesDeviceId: String?
     /// True while the sheet for a new text is open. Snapshot mode uses it.
     var isComposePresented = false
     /// What macOS allows CKonnekt to show in Notification Center.
@@ -1529,6 +1533,21 @@ final class AppModel {
         // The sheet is opened to find a device, so the network is asked
         // right away.
         scanForDevices()
+    }
+
+    /// Opens the sheet that says what a device can do.
+    ///
+    /// It is the answer to KDE Connect's plugin page: what the phone has
+    /// said that it has, and what to do when it does not.
+    func showDeviceFeatures(for deviceId: String) {
+        deviceFeaturesDeviceId = deviceId
+        isDeviceFeaturesPresented = true
+    }
+
+    /// Closes the sheet that says what a device can do.
+    func closeDeviceFeatures() {
+        isDeviceFeaturesPresented = false
+        deviceFeaturesDeviceId = nil
     }
 
     /// Looks for the devices on the network again.

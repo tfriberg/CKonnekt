@@ -88,7 +88,7 @@ One card at the top of the Dashboard, from the Bounce Connect reference.
 
 ```
 ┌────────────────────────────────────────────────────────────┐
-│ 📱  Sample Phone  Selected           [Ring]  Remove…  [ 82% ]│
+│ 📱  Sample Phone  Selected          [Ring]  ⓘ  Remove…  [ 82% ]│
 │     Connected · Last seen just now                         │
 └────────────────────────────────────────────────────────────┘
 ```
@@ -98,6 +98,10 @@ first. The icon says what kind of device it is, so the words next to it do
 not have to. The actions are on the right, in one row, and the battery is
 the last of them. The last seen time sits under the state, because it is
 the answer to "was it here a moment ago?".
+
+The info symbol opens the Features sheet, which says what that device can
+do. It is a symbol and not a word, because the name of the device needs the
+room more than the entry does.
 
 The card is one row and 68 points tall. It was two rows and 148 points,
 which meant that a handful of devices filled the whole screen. The action
@@ -152,6 +156,45 @@ Measured with `tools/pixel.sh`, in light mode the name is #737373 and the
 value is #232323 on a #E6E6E6 card: 3.8:1 and 12.6:1 against the card.
 In dark mode the name is #A6A7AA and the value is #E1E1E2 on a #393D42
 card: 4.6:1 and 8.4:1.
+
+## The Features sheet
+
+KDE Connect has a plugin page for every device: the plugins the phone has,
+each with a switch that turns it off for that device. CKonnekt cannot do
+that half, because the protocol has no packet that switches a plugin on the
+phone. So the sheet says the other half, the half that is true: what the
+phone has said that it has, and what to do when it does not.
+
+The sheet hangs off the device card, and the entry is a small button with an
+info symbol, not another word on the card. The name of the device is worth
+more room than the entry is worth: a card that says "Sample Pho…" is worse
+than a card with a symbol in it.
+
+Every feature CKonnekt knows gets a row: Calls, Clipboard, Notifications,
+Text messages, Contacts, Files, Phone files, Remote input, Media keys and
+Ring the phone. The row says what the feature does, and the phone's answer
+sits at the trailing edge: Advertised, Not advertised, or Waiting.
+
+The word is written in the full ink and the mark beside it carries the
+color, so the color is never the only thing that says what the state is.
+Measured with `tools/pixel.sh`, the word is #232323 on a #E6E6E6 card in
+light mode (12.6:1) and #E1E1E2 on a #393D42 card in dark mode (8.3:1). An
+orange word on that card would have been 1.9:1, which is not readable.
+
+"Advertised" is the word, and not "Ready", because that is what the phone
+says. The capabilities in the identity packet are the plugins the phone's
+app has, whether or not the person has switched one on and whether or not
+the permission is given. A phone that has the Telephony plugin compiled in
+advertises it even when it cannot send a call. So the sheet never says a
+feature works; it says what the phone has, and the line under the card says
+that a plugin that is off, or a permission that is missing, is on that list
+too. The answer to "it stays empty" is on the phone, where the phone's own
+settings are.
+
+A feature the phone does not have says what to do about it: which plugin is
+missing, and that a newer KDE Connect carries it. The advice names the
+plugin the way the phone names it, so the person can look for it in the
+phone's own settings.
 
 ## The window
 

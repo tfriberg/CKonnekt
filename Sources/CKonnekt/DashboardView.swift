@@ -408,6 +408,17 @@ struct DeviceCard: View {
                 Color.clear
                     .frame(width: deviceActionWidth)
             }
+            // What the device can do is read, not set, so the entry is a
+            // small button and not another word on the card. The name of the
+            // device keeps its room.
+            Button {
+                model.showDeviceFeatures(for: device.id)
+            } label: {
+                Image(systemName: "info.circle")
+            }
+            .help("What this device can do")
+            .accessibilityLabel("Features")
+            .gridProbe("features", area: "card", edge: "=features")
             Button("Remove…", role: .destructive) {
                 onRemove()
             }

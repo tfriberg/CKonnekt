@@ -110,7 +110,10 @@ enum Snapshot {
             isPaired: true,
             lastSeen: Date(timeIntervalSinceNow: -45),
             batteryPercent: 82,
-            isCharging: false
+            isCharging: false,
+            incomingCapabilities: SeedData.samplePhoneAccepts,
+            outgoingCapabilities: SeedData.samplePhoneSends,
+            hasAdvertisedCapabilities: true
         ),
         LiveDevice(
             id: SeedData.sampleComputerId,
@@ -193,6 +196,19 @@ enum Snapshot {
         }
 
         model.isFindPhonePresented = false
+        try? await Task.sleep(for: .seconds(0.5))
+
+        // The sheet that says what the phone can do. The sample phone does
+        // not have the Telephony plugin, so the sheet has a row that is not
+        // advertised and rows that are.
+        model.showDeviceFeatures(for: SeedData.sampleDeviceId)
+        try? await Task.sleep(for: .seconds(1))
+        for mode in ["light", "dark"] {
+            NSApp.appearance = NSAppearance(named: mode == "light" ? .aqua : .darkAqua)
+            try? await Task.sleep(for: .seconds(0.6))
+            capture(to: "\(dir)/features-\(mode).png", window: main?.attachedSheet)
+        }
+        model.closeDeviceFeatures()
         try? await Task.sleep(for: .seconds(0.5))
 
         // The sheet for a new text, over the Messages page. The recipient

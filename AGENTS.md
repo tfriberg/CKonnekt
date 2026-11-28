@@ -98,6 +98,11 @@ prose, and link to the source.
   `UI/SettingsStyle.swift`. The name is in the lighter color on the left,
   the value or the control in the full ink beside it, and the values in a
   card line up. Add a case to `SettingsTab` for a new tab.
+- The Features sheet (`Sources/CKonnekt/Device/`) says what the phone has
+  advertised, not what works. The capabilities in the identity packet are
+  the plugins the phone's app has, whether or not one is switched on and
+  whether or not the permission is given. Never call a feature ready
+  because the phone advertised it.
 - Window chrome (title bar, toolbar, sidebar, menus, sheets) stays system.
   Buttons use system styles, like `.borderedProminent`.
 - Colors: `.primary`, `.secondary`, `.tint`, and system colors. Never fixed

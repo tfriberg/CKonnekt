@@ -56,6 +56,7 @@ enum SelfTest {
             checkPhoneFiles()
             checkDialing()
             checkSettings()
+            checkDeviceFeatures()
             checkTransfers(model: model, context: context)
             checkContacts(model: model, context: context)
             checkMultiplePhones(model: model, context: context)
@@ -1969,6 +1970,82 @@ enum SelfTest {
         store.appearanceID = oldAppearance
         store.themeID = oldAccent
         check("the settings go back", UserDefaults.standard.string(forKey: "appearance.mode") == oldAppearance)
+    }
+
+    /// What the features sheet says about a phone.
+    private static func checkDeviceFeatures() {
+        // Every feature says what it is, what to do about it, and what the
+        // phone has to have for it.
+        check("every feature has a name, a symbol and a description",
+              DeviceFeature.allCases.allSatisfy {
+                  $0.title.isEmpty == false
+                    && $0.symbol.isEmpty == false
+                    && $0.detail.isEmpty == false
+                    && $0.plugin.isEmpty == false
+                    && $0.needs.isEmpty == false
+              })
+
+        // A phone that has not said yet has not said that it cannot.
+        let quiet = LiveDevice(id: "quiet", name: "Quiet", type: "phone")
+        check("a phone that has not said yet is waiting",
+              DeviceFeature.allCases.allSatisfy { $0.state(for: quiet) == .waiting })
+
+        // A phone that says it takes the clipboard and sends the clipboard
+        // has the clipboard, and not the calls.
+        let phone = LiveDevice(
+            id: "speaking",
+            name: "Speaking",
+            type: "phone",
+            incomingCapabilities: [NetworkPacket.PacketType.clipboard.rawValue],
+            outgoingCapabilities: [NetworkPacket.PacketType.clipboard.rawValue],
+            hasAdvertisedCapabilities: true
+        )
+        check("the clipboard is advertised when the phone takes and sends it",
+              DeviceFeature.clipboard.state(for: phone) == .advertised)
+        check("the calls are not advertised when the phone does not send them",
+              DeviceFeature.calls.state(for: phone) == .notAdvertised)
+        check("the notifications are not advertised when the phone does not send them",
+              DeviceFeature.notifications.state(for: phone) == .notAdvertised)
+
+        // A phone that sends its calls has them.
+        let talking = LiveDevice(
+            id: "talking",
+            name: "Talking",
+            type: "phone",
+            outgoingCapabilities: [NetworkPacket.PacketType.telephony.rawValue],
+            hasAdvertisedCapabilities: true
+        )
+        check("the calls are advertised when the phone sends them",
+              DeviceFeature.calls.state(for: talking) == .advertised)
+        check("the remote input is not advertised when the phone does not send it",
+              DeviceFeature.remoteInput.state(for: talking) == .notAdvertised)
+
+        // The advice names the plugin that has the feature, and says where
+        // to look for it.
+        let advice = DeviceFeature.calls.advice(for: talking)
+        check("the advice names the plugin and the kind of device",
+              advice.contains(DeviceFeature.calls.plugin)
+                && advice.contains("phone")
+                && advice.contains("Update"))
+
+        // Every state has a word and a symbol.
+        check("every state has a word and a symbol",
+              [FeatureState.advertised, .notAdvertised, .waiting].allSatisfy {
+                  $0.title.isEmpty == false && $0.symbol.isEmpty == false
+              })
+
+        // The phone says what its app has, so a phone that has said nothing
+        // is waiting and not empty.
+        let said = LiveDevice(
+            id: "said",
+            name: "Said",
+            type: "phone",
+            incomingCapabilities: [],
+            outgoingCapabilities: [],
+            hasAdvertisedCapabilities: true
+        )
+        check("a phone that has said nothing has nothing advertised",
+              DeviceFeature.allCases.allSatisfy { $0.state(for: said) == .notAdvertised })
     }
 
     /// The files that move to and from the phone.

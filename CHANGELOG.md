@@ -7,6 +7,13 @@ and the project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Every device card opens a Features sheet, which is CKonnekt's answer to
+  KDE Connect's plugin page. It says what the phone has said that it can do,
+  one row per feature, and what to do when the phone does not have it. The
+  sheet is also in the Device menu, with the shortcut Command-I.
+
 ### Changed
 
 - The debug log lives in the app's own folder in Application Support

@@ -929,6 +929,53 @@ the device id that came with it. The menu is checked by building it in the
 self-test and reading its titles, because a screenshot of an open menu bar
 menu cannot be taken.
 
+### S-029 See what the phone can do
+As the user, I open a device and see what that phone can do, so I know what
+to look for when a feature stays empty.
+Screens: features-light.png, features-dark.png
+Depends: S-003
+Acceptance:
+- [snap] The device card opens a Features sheet, with a row for every
+  feature CKonnekt knows: Calls, Clipboard, Notifications, Text messages,
+  Contacts, Files, Phone files, Remote input, Media keys and Ring the phone.
+- [snap] Each row says what the feature does, and the phone's answer sits at
+  the trailing edge: Advertised, Not advertised, or Waiting.
+- [self] A phone that has not said yet is Waiting. It has not said that it
+  cannot, so it is not told that it cannot.
+- [self] A feature is Advertised when the phone's identity packet carries
+  the packet types the feature needs, and Not advertised when it does not.
+- [self] A feature the phone does not have says what to do about it: which
+  plugin is missing, by the name the phone itself uses.
+- [snap] The word of the state is written in the full ink and the mark beside
+  it carries the color, so the color is never the only thing that says what
+  the state is.
+- [snap] The entry on the device card is a symbol and not a word, so the
+  name of the device keeps its room. The sheet is also in the Device menu,
+  with the shortcut Command-I.
+UX:
+- Flow: the Dashboard shows the device card -> the info symbol on the card
+  opens the Features sheet -> the sheet says what the phone has, and what to
+  do when it does not have it
+- Surface: a sheet over the Dashboard, with the features in one card
+- States: "Advertised" with a check, "Not advertised" with a warning, and
+  "Waiting" before the phone has said anything
+- Words: "Features", "Advertised", "Not advertised", "Waiting"
+- Access: the state is a word, so VoiceOver reads it and the state is never
+  conveyed by color alone
+Status: done. KDE Connect can switch a plugin on the phone and CKonnekt
+cannot, because the protocol has no packet that does it. So this sheet says
+the half that is true: what the phone has said that it has, and what to do
+when it does not.
+
+The word is "Advertised" and not "Ready", because that is what the phone
+says. The capabilities in the identity packet are the plugins the phone's
+app has, whether or not the person switched one on and whether or not the
+permission is given: a phone with the Telephony plugin compiled in
+advertises it even when it cannot send a call. So the sheet never says a
+feature works. The line under the card says that a plugin that is off, or a
+permission that is missing, is on that list too, so the answer to "it stays
+empty" is on the phone, where the phone's own settings are.
+
 ---
 
 ## Post-M4 roadmap

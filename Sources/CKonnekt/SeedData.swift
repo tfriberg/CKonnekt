@@ -15,6 +15,64 @@ enum SeedData {
     /// The device id of the sample computer.
     static let sampleComputerId = "ckonnektsamplecomputer0000000001"
 
+    /// What the sample phone says it accepts.
+    ///
+    /// The sample phone is an ordinary phone without the Telephony plugin,
+    /// so the features sheet has one row that is not advertised and the rest
+    /// that are.
+    static let samplePhoneAccepts: Set<String> = [
+        NetworkPacket.PacketType.identity.rawValue,
+        NetworkPacket.PacketType.pair.rawValue,
+        NetworkPacket.PacketType.battery.rawValue,
+        NetworkPacket.PacketType.clipboard.rawValue,
+        NetworkPacket.PacketType.shareRequest.rawValue,
+        NetworkPacket.PacketType.shareRequestUpdate.rawValue,
+        NetworkPacket.PacketType.smsRequest.rawValue,
+        NetworkPacket.PacketType.smsRequestConversations.rawValue,
+        NetworkPacket.PacketType.smsRequestConversation.rawValue,
+        NetworkPacket.PacketType.smsRequestAttachment.rawValue,
+        NetworkPacket.PacketType.contactsRequestAllUIDsTimestamps.rawValue,
+        NetworkPacket.PacketType.contactsRequestVCardsByUID.rawValue,
+        NetworkPacket.PacketType.sftpRequest.rawValue,
+        NetworkPacket.PacketType.findMyPhone.rawValue,
+        NetworkPacket.PacketType.mousepadKeyboardState.rawValue,
+        NetworkPacket.PacketType.mpris.rawValue,
+    ]
+    /// What the sample phone says it sends.
+    static let samplePhoneSends: Set<String> = [
+        NetworkPacket.PacketType.identity.rawValue,
+        NetworkPacket.PacketType.pair.rawValue,
+        NetworkPacket.PacketType.battery.rawValue,
+        NetworkPacket.PacketType.clipboard.rawValue,
+        NetworkPacket.PacketType.notification.rawValue,
+        NetworkPacket.PacketType.smsMessages.rawValue,
+        NetworkPacket.PacketType.smsAttachmentFile.rawValue,
+        NetworkPacket.PacketType.contactsResponseUIDsTimestamps.rawValue,
+        NetworkPacket.PacketType.contactsResponseVCards.rawValue,
+        NetworkPacket.PacketType.shareRequest.rawValue,
+        NetworkPacket.PacketType.shareRequestUpdate.rawValue,
+        NetworkPacket.PacketType.mousepadRequest.rawValue,
+        NetworkPacket.PacketType.presenter.rawValue,
+        NetworkPacket.PacketType.mprisRequest.rawValue,
+    ]
+    /// What the sample computer says it accepts.
+    static let sampleDesktopAccepts: Set<String> = [
+        NetworkPacket.PacketType.identity.rawValue,
+        NetworkPacket.PacketType.pair.rawValue,
+        NetworkPacket.PacketType.battery.rawValue,
+        NetworkPacket.PacketType.clipboard.rawValue,
+        NetworkPacket.PacketType.shareRequest.rawValue,
+        NetworkPacket.PacketType.mousepadKeyboardState.rawValue,
+        NetworkPacket.PacketType.mpris.rawValue,
+    ]
+    /// What the sample computer says it sends.
+    static let sampleDesktopSends: Set<String> = [
+        NetworkPacket.PacketType.identity.rawValue,
+        NetworkPacket.PacketType.pair.rawValue,
+        NetworkPacket.PacketType.battery.rawValue,
+        NetworkPacket.PacketType.clipboard.rawValue,
+    ]
+
     static func insertIfRequested(into model: AppModel) {
         guard ProcessInfo.processInfo.environment["APP_SEED"] == "1" else { return }
         guard Store.isOverridden else {
@@ -49,7 +107,10 @@ enum SeedData {
                 isPaired: true,
                 lastSeen: Date(timeIntervalSinceNow: -45),
                 batteryPercent: 82,
-                isCharging: false
+                isCharging: false,
+                incomingCapabilities: samplePhoneAccepts,
+                outgoingCapabilities: samplePhoneSends,
+                hasAdvertisedCapabilities: true
             ),
             LiveDevice(
                 id: sampleComputerId,
@@ -59,7 +120,10 @@ enum SeedData {
                 port: 1716,
                 status: .offline,
                 isPaired: true,
-                lastSeen: Date(timeIntervalSinceNow: -5_400)
+                lastSeen: Date(timeIntervalSinceNow: -5_400),
+                incomingCapabilities: sampleDesktopAccepts,
+                outgoingCapabilities: sampleDesktopSends,
+                hasAdvertisedCapabilities: true
             )
         ])
         // The sample phone is the one that is connected, so it is the one

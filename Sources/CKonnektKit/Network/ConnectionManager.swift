@@ -53,6 +53,21 @@ public final class ConnectionManager: @unchecked Sendable {
         /// images on the clipboard says so here, and one that does not, does
         /// not.
         public var incomingCapabilities: Set<String> = []
+        /// The packet types the phone says it sends.
+        ///
+        /// The phone sends these in its identity packet too. A phone that
+        /// reports its calls says so here, and one that does not, does not.
+        ///
+        /// The two lists are what the phone's app has, not what the phone may
+        /// do right now. A plugin that is switched off on the phone, or a
+        /// permission that is missing, is still on the list.
+        public var outgoingCapabilities: Set<String> = []
+        /// True when the phone has said which packet types it takes and sends.
+        ///
+        /// The lists arrive with the identity packet. Until then they are
+        /// empty, and an empty list means "not known yet" rather than "takes
+        /// nothing".
+        public var hasAdvertisedCapabilities = false
         /// The trust lifecycle this device snapshot belongs to.
         ///
         /// Device-list events can be delivered out of order. The epoch lets
@@ -72,6 +87,8 @@ public final class ConnectionManager: @unchecked Sendable {
             batteryPercent: Int? = nil,
             isCharging: Bool? = nil,
             incomingCapabilities: Set<String> = [],
+            outgoingCapabilities: Set<String> = [],
+            hasAdvertisedCapabilities: Bool = false,
             trustEpoch: UUID = UUID()
         ) {
             self.id = id
@@ -86,6 +103,8 @@ public final class ConnectionManager: @unchecked Sendable {
             self.batteryPercent = batteryPercent
             self.isCharging = isCharging
             self.incomingCapabilities = incomingCapabilities
+            self.outgoingCapabilities = outgoingCapabilities
+            self.hasAdvertisedCapabilities = hasAdvertisedCapabilities
             self.trustEpoch = trustEpoch
         }
     }
@@ -1785,6 +1804,8 @@ public final class ConnectionManager: @unchecked Sendable {
                     peer.pairing.markTrusted()
                 }
                 peer.device.incomingCapabilities = identity.incomingCapabilities
+                peer.device.outgoingCapabilities = identity.outgoingCapabilities
+                peer.device.hasAdvertisedCapabilities = true
                 peer.hasAdvertisedCapabilities = true
 
                 if peer.device.isPaired {
@@ -1811,7 +1832,9 @@ public final class ConnectionManager: @unchecked Sendable {
                     status: .connected,
                     isPaired: isPaired,
                     lastSeen: Date(),
-                    incomingCapabilities: identity.incomingCapabilities
+                    incomingCapabilities: identity.incomingCapabilities,
+                    outgoingCapabilities: identity.outgoingCapabilities,
+                    hasAdvertisedCapabilities: true
                 )
                 // A certificate restored at launch belongs to the link that is
                 // identifying itself now. Its boundary is this link's

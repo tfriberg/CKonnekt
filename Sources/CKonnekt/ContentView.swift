@@ -20,6 +20,10 @@ struct ContentView: View {
             FindPhoneSheet()
                 .environment(model)
         }
+        .sheet(isPresented: $model.isDeviceFeaturesPresented) {
+            DeviceFeaturesSheet(deviceId: model.deviceFeaturesDeviceId)
+                .environment(model)
+        }
         .sheet(isPresented: $model.isComposePresented) {
             ComposeSheet(
                 model: model,
