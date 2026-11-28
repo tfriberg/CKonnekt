@@ -361,6 +361,10 @@ Acceptance:
 - [self] The full picture is asked for with `kdeconnect.sms.request_attachment`
   and is put back in the message when the phone sends it.
 - [snap] A picture shows in its message bubble and opens at a larger size.
+- [snap] The field for the next message is a rounded box with the emoji
+  picker inside it at the trailing edge, and the picker stands on the same
+  line as the text. The send button is a circle with an arrow in it, on that
+  line too.
 - [manual] Scrolling a long thread stays smooth with 500 messages.
 Status: done, and tested against the real phone: 57 threads with 87 messages
 show on the Messages page, with the right snippets, dates and unread dots.
@@ -835,6 +839,10 @@ Acceptance:
 - [snap] Every settings panel is cards, in the Dashboard's language: the
   name of a setting is on the left in the lighter color, the value or the
   control beside it in the full ink, and the values in a card line up.
+- [snap] Every card in a panel is the same width, all the way across, and a
+  switch is small enough to stand on the line of text beside it.
+- [unit] The name this Mac shows on the phone keeps the case the Mac shows
+  it in, and a name the user writes is used as it was written.
 - [snap] A toggle switches the app between light and dark appearance, and
   the change applies immediately.
 - [self] Settings are stored per app and survive a restart.

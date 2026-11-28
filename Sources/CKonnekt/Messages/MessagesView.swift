@@ -252,6 +252,20 @@ private struct ThreadRow: View {
     }
 }
 
+/// The measurements of the compose bar at the bottom of a conversation.
+///
+/// The field is the size of one line of text, and the controls in it are
+/// measured against that line, so the emoji picker and the send button stand
+/// on the same line as the text.
+enum ComposeLayout {
+    /// The height of the field for one line of text.
+    static let fieldHeight: CGFloat = 32
+    /// The size of the emoji picker inside the field.
+    static let emojiSize: CGFloat = 24
+    /// The size of the send button.
+    static let sendSize: CGFloat = 28
+}
+
 /// One conversation: the messages, and the field for the next one.
 private struct ConversationView: View {
     @Environment(AppModel.self) private var model
@@ -317,30 +331,58 @@ private struct ConversationView: View {
     }
 
     /// The field for the next text.
+    ///
+    /// The field is a rounded box with the emoji picker inside it at the
+    /// trailing edge, the way Messages has it. The picker sits on the text's
+    /// line, so the two read as one control. The send button is a circle
+    /// with an arrow in it, the way Messages sends.
     private var composeBar: some View {
         HStack(alignment: .bottom, spacing: Space.sm) {
-            TextField("Message", text: $draft, axis: .vertical)
-                .textFieldStyle(.plain)
-                .lineLimit(1...6)
-                .focused($draftIsFocused)
-                .onKeyPress(keys: [.return], phases: .down) { press in
-                    // Shift-Return starts a new line; Return and Command-Return
-                    // send, the way Messages does.
-                    if press.modifiers.contains(.shift) {
-                        draft += "\n"
+            HStack(alignment: .bottom, spacing: Space.sm) {
+                TextField("Message", text: $draft, axis: .vertical)
+                    .textFieldStyle(.plain)
+                    .lineLimit(1...6)
+                    .focused($draftIsFocused)
+                    .padding(.bottom, Space.xs)
+                    .onKeyPress(keys: [.return], phases: .down) { press in
+                        // Shift-Return starts a new line; Return and Command-Return
+                        // send, the way Messages does.
+                        if press.modifiers.contains(.shift) {
+                            draft += "\n"
+                            return .handled
+                        }
+                        send()
                         return .handled
                     }
-                    send()
-                    return .handled
-                }
-            EmojiPickerButton { draftIsFocused = true }
-            Button("Send") { send() }
-                .keyboardShortcut(.return, modifiers: .command)
-                .disabled(SmsCompose.canSend(draft) == false)
-                .help("Send the message")
+                EmojiPickerButton { draftIsFocused = true }
+            }
+            .padding(.horizontal, Space.md)
+            .padding(.vertical, Space.xs)
+            .background(.quaternary, in: RoundedRectangle(cornerRadius: Radius.control))
+            .overlay {
+                // The plain field has no ring of its own, so the box says
+                // that the field has the focus.
+                RoundedRectangle(cornerRadius: Radius.control)
+                    .strokeBorder(draftIsFocused ? Palette.accent : .clear, lineWidth: 2)
+            }
+            .gridProbe("compose-field", area: "compose-bar", edge: nil)
+
+            Button { send() } label: {
+                Image(systemName: "arrow.up")
+            }
+            .buttonStyle(.borderedProminent)
+            .buttonBorderShape(.circle)
+            .controlSize(.large)
+            .frame(width: ComposeLayout.sendSize, height: ComposeLayout.fieldHeight)
+            .keyboardShortcut(.return, modifiers: .command)
+            .disabled(SmsCompose.canSend(draft) == false)
+            .help("Send the message")
+            .accessibilityLabel("Send")
+            .gridProbe("compose-send", area: "compose-bar", edge: nil)
         }
         .padding(.horizontal, Space.lg)
         .padding(.vertical, Space.md)
+        .gridArea("compose-bar", inset: Space.lg)
     }
 
     /// True when this message starts a run from one side: the first one, a

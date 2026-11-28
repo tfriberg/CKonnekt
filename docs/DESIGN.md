@@ -152,6 +152,14 @@ in the same ink, and it packs the rows tight against each other, so a
 panel reads as a wall of text. A panel that a person reads once a month
 should look like a small list of things.
 
+Every card in a panel is the same width, all the way across the panel. A
+card that hugs its content makes a panel look unfinished, and the cards of
+one panel should not be of different widths.
+
+The switch in a row is a small one. A full-size switch is taller than the
+line of text beside it, so the row grows and the values stop lining up. A
+small switch is the size of the text it stands on.
+
 Measured with `tools/pixel.sh`, in light mode the name is #737373 and the
 value is #232323 on a #E6E6E6 card: 3.8:1 and 12.6:1 against the card.
 In dark mode the name is #A6A7AA and the value is #E1E1E2 on a #393D42
@@ -195,6 +203,18 @@ A feature the phone does not have says what to do about it: which plugin is
 missing, and that a newer KDE Connect carries it. The advice names the
 plugin the way the phone names it, so the person can look for it in the
 phone's own settings.
+
+## The conversation
+
+The field for the next message is a rounded box with the emoji picker inside
+it, at the trailing edge, the way Messages has it. The picker is the size of
+the text it stands on, so the field is the height of one line and the picker
+does not hang below the line. The box says that the field has the focus with
+an accent-colored rim, because a plain text field has no ring of its own.
+
+The send button is a circle with an arrow in it, the way Messages sends. It
+stands on the same line as the field, and it keeps that line when a longer
+text makes the field grow upwards.
 
 ## The window
 

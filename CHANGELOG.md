@@ -16,6 +16,19 @@ and the project uses [semantic versioning](https://semver.org/).
 
 ### Changed
 
+- The name this Mac shows on the phone keeps the case the Mac shows it in.
+  A Mac called "tiMac" announced itself as "timac", because the lower case
+  domain name was used. A name the user writes is used as it was written,
+  and it is put on the phone when the field is left, not only when Return
+  is pressed.
+- The switches in the Settings panels are small, so they stand on the line of
+  text beside them and the values in a card keep lining up.
+- Every card in a Settings panel is the same width, all the way across the
+  panel. A card that hugged its content made a panel look unfinished.
+- The field for the next message is a rounded box with the emoji picker
+  inside it at the trailing edge, and the picker stands on the same line as
+  the text. The send button is a circle with an arrow in it, the way
+  Messages sends.
 - The debug log lives in the app's own folder in Application Support
   instead of the shared temporary folder, is readable only by the user, is
   capped in size, and no longer records the contents of packets.
