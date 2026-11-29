@@ -233,6 +233,19 @@ final class MenuBarController: NSObject, NSMenuDelegate {
             submenu.addItem(ring)
         }
 
+        // A ping is for every device, phone or not, and it only needs the
+        // device to be there.
+        let ping = NSMenuItem(title: "Ping Device", action: #selector(pingDevice(_:)), keyEquivalent: "")
+        ping.target = self
+        ping.representedObject = device
+        ping.isEnabled = device.isConnected
+        if device.isConnected {
+            ping.toolTip = "Tell the person holding \(device.name) that the Mac is there"
+        } else {
+            ping.toolTip = "\(device.name) is not connected"
+        }
+        submenu.addItem(ping)
+
         let files = NSMenuItem(title: "Send Files…", action: #selector(sendFiles(_:)), keyEquivalent: "")
         files.target = self
         files.representedObject = device
@@ -271,6 +284,12 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     @objc private func ringDevice(_ sender: NSMenuItem) {
         guard let device = sender.representedObject as? MenuDevice else { return }
         MenuState.shared.ringDevice(device.id)
+    }
+
+    /// Pings one device.
+    @objc private func pingDevice(_ sender: NSMenuItem) {
+        guard let device = sender.representedObject as? MenuDevice else { return }
+        MenuState.shared.pingDevice(device.id)
     }
 
     /// Lets the user choose files, and sends them to one device.

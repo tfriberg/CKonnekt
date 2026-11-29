@@ -951,7 +951,7 @@ Acceptance:
   per paired device, and "Quit CKonnekt".
 - [self] The menu of a device shows its battery, its state, and the
   commands that act on it: "Use This Device", "Send Clipboard",
-  "Ring Device", "Send Files…" and "SMS Messages…".
+  "Ring Device", "Ping Device", "Send Files…" and "SMS Messages…".
 - [self] A command the device can never carry out is not in its menu. A
   computer has no ringer, so "Ring Device" is not in a computer's menu. A
   phone that has a ringer but is not connected keeps the command, greyed
@@ -983,7 +983,8 @@ Depends: S-003
 Acceptance:
 - [snap] The device card opens a Features sheet, with a row for every
   feature CKonnekt knows: Calls, Clipboard, Notifications, Text messages,
-  Contacts, Files, Phone files, Remote input, Media keys and Ring the phone.
+  Contacts, Files, Phone files, Remote input, Media keys, Ring the phone and
+  Ping.
 - [snap] Each row says what the feature does, and the phone's answer sits at
   the trailing edge: Advertised, Not advertised, or Waiting.
 - [self] A phone that has not said yet is Waiting. It has not said that it
@@ -1021,6 +1022,31 @@ advertises it even when it cannot send a call. So the sheet never says a
 feature works. The line under the card says that a plugin that is off, or a
 permission that is missing, is on that list too, so the answer to "it stays
 empty" is on the phone, where the phone's own settings are.
+
+---
+
+### S-030 Ping each other
+As the user, I ping the phone, and the phone's ping reaches the Mac, so each
+of us can tell that the other is there.
+
+Depends: S-003
+Acceptance:
+- [self] The Mac takes `kdeconnect.ping` and says so in its identity packet.
+- [self] A ping from the phone is shown in Notification Center with the name
+  of the phone as the title and the ping's own text under it, or "Ping!" when
+  the ping carried no text. Both reference clients show it this way.
+- [self] The Mac can ping the phone from the Device menu and from the menu
+  bar. The command is greyed out on a device that is not connected.
+- [self] A ping is a notification of its own. It carries no text from any
+  other packet, and nothing about it is written to the log.
+- [snap] The Features sheet has a Ping row, and it says Advertised when the
+  phone takes a ping and sends one.
+- [manual] The phone's Send ping shows up on the Mac, and the Mac's Ping
+  makes the phone show its own ping.
+Status: done, except the test with the real phone. The Mac claimed it could
+send a ping before and never did, so the phone's Send ping went nowhere. The
+packet is one line, and the two reference clients are the model for what it
+looks like when it arrives.
 
 ---
 

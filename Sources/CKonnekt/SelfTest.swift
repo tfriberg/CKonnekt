@@ -150,6 +150,7 @@ enum SelfTest {
               phone.contains("Connected"))
         check("the device menu sends the clipboard", phone.contains("Send Clipboard"))
         check("the device menu rings the device", phone.contains("Ring Device"))
+        check("the device menu pings the device", phone.contains("Ping Device"))
         check("the device menu sends files", phone.contains("Send Files…"))
         check("the device menu writes a message", phone.contains("SMS Messages…"))
 
@@ -159,6 +160,10 @@ enum SelfTest {
             .submenu?.items.first { $0.title == "Ring Device" }
         check("a phone that is not connected cannot be rung yet",
               sleeping?.isEnabled == false)
+        let sleepingPing = deviceItems.first { $0.title == "Menu Sleeping Phone" }?
+            .submenu?.items.first { $0.title == "Ping Device" }
+        check("a phone that is not connected cannot be pinged yet",
+              sleepingPing?.isEnabled == false)
 
         let computer = deviceItems.first { $0.title == "Menu Computer" }?.submenu?.items.map(\.title) ?? []
         check("the device menu sends the clipboard to a computer",
@@ -167,6 +172,8 @@ enum SelfTest {
               computer.contains("Ring Device") == false)
         check("a computer can still take files",
               computer.contains("Send Files…"))
+        check("a computer can be pinged",
+              computer.contains("Ping Device"))
     }
 
     /// The build information shown in Settings > Build.
@@ -1418,6 +1425,23 @@ enum SelfTest {
         check("the ignored ring did not make another packet",
               SelfTestPacketTransport.shared.attempts.count == 1)
 
+        // A ping is the other way round: the Mac tells the phone it is
+        // there. The phone has a Send ping action, and the stock desktop
+        // client can do this too.
+        SelfTestPacketTransport.shared.reset(outcome: .sent)
+        check("the Mac can ping the phone",
+              model.ping(deviceId: SeedData.sampleDeviceId))
+        check("the ping is a ping packet",
+              SelfTestPacketTransport.shared.attempts.last?.packet.type
+                == NetworkPacket.PacketType.ping.rawValue)
+        check("the ping was aimed at the requested phone",
+              SelfTestPacketTransport.shared.attempts.last?.deviceId == SeedData.sampleDeviceId)
+        check("the Mac says it can take a ping",
+              NetworkPacket.incomingCapabilities.contains(NetworkPacket.PacketType.ping.rawValue))
+        check("the Mac does not claim it can run commands on the phone",
+              NetworkPacket.outgoingCapabilities.contains(NetworkPacket.PacketType.runCommand.rawValue)
+                == false)
+
         // The self-test puts the Mac clipboard back the way it found it.
         let pasteboard = NSPasteboard.general
         let saved = pasteboard.string(forType: .string)
@@ -2254,6 +2278,21 @@ enum SelfTest {
               advice.contains(DeviceFeature.calls.plugin)
                 && advice.contains("phone")
                 && advice.contains("Update"))
+
+        // A phone with the Ping plugin can ping the Mac, and can take a ping
+        // from it.
+        let pinging = LiveDevice(
+            id: "pinging",
+            name: "Pinging",
+            type: "phone",
+            incomingCapabilities: [NetworkPacket.PacketType.ping.rawValue],
+            outgoingCapabilities: [NetworkPacket.PacketType.ping.rawValue],
+            hasAdvertisedCapabilities: true
+        )
+        check("the ping is advertised when the phone takes and sends it",
+              DeviceFeature.ping.state(for: pinging) == .advertised)
+        check("the ping is not advertised when the phone only sends it",
+              DeviceFeature.ping.state(for: talking) == .notAdvertised)
 
         // Every state has a word and a symbol.
         check("every state has a word and a symbol",

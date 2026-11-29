@@ -1091,6 +1091,9 @@ final class AppModel {
         MenuState.shared.ringDevice = { [weak self] deviceId in
             self?.ring(deviceId: deviceId)
         }
+        MenuState.shared.pingDevice = { [weak self] deviceId in
+            self?.ping(deviceId: deviceId)
+        }
         MenuState.shared.openMessages = { [weak self] deviceId in
             self?.startMessage(from: deviceId)
         }
@@ -1771,6 +1774,18 @@ final class AppModel {
         let outcome = sendPacket(NetworkPacket(type: .findMyPhone), to: deviceId)
         guard outcome.isSent else { return false }
         ringPolicies.recordRing(deviceId: deviceId)
+        return true
+    }
+
+    /// Pings a device, so the person holding it knows the Mac is there.
+    ///
+    /// The stock desktop client can do this, and the phone answers with a
+    /// notification of its own.
+    @discardableResult
+    func ping(deviceId: String) -> Bool {
+        let outcome = sendPacket(NetworkPacket(type: .ping), to: deviceId)
+        guard outcome.isSent else { return false }
+        DebugLog.write("[CKonnekt] the Mac pinged \(deviceDisplayName(for: deviceId))")
         return true
     }
 
@@ -4464,6 +4479,16 @@ final class AppModel {
                     sent: progress.bytes,
                     total: progress.total ?? 0
                 )
+            }
+        case NetworkPacket.PacketType.ping.rawValue:
+            // The phone's Send ping action. Both reference clients show it
+            // the same way: the name of the device that pinged is the title,
+            // and the text under it is the message the ping carried.
+            let message = packet.string("message") ?? ""
+            let name = deviceDisplayName(for: deviceId)
+            DebugLog.write("[CKonnekt] the phone pinged the Mac")
+            Task {
+                await presenter.presentPing(message: message, from: deviceId, deviceName: name)
             }
         case NetworkPacket.PacketType.telephony.rawValue:
             if let call = PhoneCall.parse(packet) {

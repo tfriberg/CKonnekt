@@ -49,6 +49,10 @@ struct CKonnektApp: App {
                 Button("Ring") { ringThePhone() }
                     .disabled(!menu.canRing)
                     .help("Make the device ring, so you can find it")
+                Button("Ping") { pingTheDevice() }
+                    .disabled(!menu.canPing)
+                    .keyboardShortcut("p")
+                    .help("Send a ping to the device, so the person holding it knows the Mac is there")
                 Button("Reconnect") { reconnectTheDevice() }
                     .disabled(!menu.canReconnect)
                     .help("Try the device again now. The Mac does not keep trying a device it cannot reach.")
@@ -77,6 +81,15 @@ struct CKonnektApp: App {
     private func ringThePhone() {
         guard let deviceId = model.selectedDevice?.id else { return }
         model.ring(deviceId: deviceId)
+    }
+
+    /// Pings the selected device.
+    ///
+    /// The target is resolved when the menu item is pressed, the same way
+    /// the Ring item does it.
+    private func pingTheDevice() {
+        guard let deviceId = model.selectedDevice?.id else { return }
+        model.ping(deviceId: deviceId)
     }
 
     /// Opens the sheet that says what the selected device can do.
@@ -109,6 +122,8 @@ struct CKonnektApp: App {
     @Published private(set) var canRing = false
     /// Whether the selected device is offline and can be tried again.
     @Published private(set) var canReconnect = false
+    /// Whether the selected device can be pinged.
+    @Published private(set) var canPing = false
 
     /// What the menu bar shows, asked for when the menu opens.
     var snapshot: () -> MenuSnapshot = { MenuSnapshot() }
@@ -122,6 +137,8 @@ struct CKonnektApp: App {
     var sendFilesTo: (String, [URL]) -> Void = { _, _ in }
     /// Makes one device ring.
     var ringDevice: (String) -> Void = { _ in }
+    /// Pings one device.
+    var pingDevice: (String) -> Void = { _ in }
     /// Starts a new text from one device.
     var openMessages: (String) -> Void = { _ in }
     /// Makes one device the target for new work.
@@ -140,6 +157,11 @@ struct CKonnektApp: App {
         // trying a device it cannot reach, so this is the way back to it.
         let canReconnectNow = paired?.status == .offline
         if canReconnect != canReconnectNow { canReconnect = canReconnectNow }
+
+        // A ping is a live network action, and it is only worth offering
+        // while the device can answer it.
+        let canPingNow = paired?.status == .connected
+        if canPing != canPingNow { canPing = canPingNow }
     }
 }
 

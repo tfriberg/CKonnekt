@@ -37,6 +37,7 @@ enum SeedData {
         NetworkPacket.PacketType.findMyPhone.rawValue,
         NetworkPacket.PacketType.mousepadKeyboardState.rawValue,
         NetworkPacket.PacketType.mpris.rawValue,
+        NetworkPacket.PacketType.ping.rawValue,
     ]
     /// What the sample phone says it sends.
     static let samplePhoneSends: Set<String> = [
@@ -54,6 +55,7 @@ enum SeedData {
         NetworkPacket.PacketType.mousepadRequest.rawValue,
         NetworkPacket.PacketType.presenter.rawValue,
         NetworkPacket.PacketType.mprisRequest.rawValue,
+        NetworkPacket.PacketType.ping.rawValue,
     ]
     /// What the sample computer says it accepts.
     static let sampleDesktopAccepts: Set<String> = [
@@ -64,6 +66,7 @@ enum SeedData {
         NetworkPacket.PacketType.shareRequest.rawValue,
         NetworkPacket.PacketType.mousepadKeyboardState.rawValue,
         NetworkPacket.PacketType.mpris.rawValue,
+        NetworkPacket.PacketType.ping.rawValue,
     ]
     /// What the sample computer says it sends.
     static let sampleDesktopSends: Set<String> = [
@@ -71,6 +74,7 @@ enum SeedData {
         NetworkPacket.PacketType.pair.rawValue,
         NetworkPacket.PacketType.battery.rawValue,
         NetworkPacket.PacketType.clipboard.rawValue,
+        NetworkPacket.PacketType.ping.rawValue,
     ]
 
     static func insertIfRequested(into model: AppModel) {

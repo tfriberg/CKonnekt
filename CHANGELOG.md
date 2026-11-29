@@ -9,6 +9,12 @@ and the project uses [semantic versioning](https://semver.org/).
 
 ### Added
 
+- A ping works in both directions. The phone's Send ping action now shows a
+  notification on the Mac, the way the stock desktop client does, and the Mac
+  can ping the phone from the Device menu or from the menu bar. The Mac
+  claimed it could send a ping before and never did. The Features sheet has a
+  Ping row as well, so the phone's own answer to "can this phone ping?" is
+  on the list.
 - A text written while the phone is away waits for it. The bubble says it is
   waiting and can be taken out of the queue, and the text goes out by itself
   when the link comes back. The stock desktop client drops such a text, so
@@ -52,6 +58,10 @@ and the project uses [semantic versioning](https://semver.org/).
 
 ### Changed
 
+- The Mac says what it can do. It told the phone that it could run commands
+  on it and never did, so it does not say that any more. The README carries a
+  table of the phone's plugins and what CKonnekt does with each one, so the
+  gaps are written down instead of being waited for.
 - A file that goes to the phone is read from the disk as it goes out, in
   pieces, so a large file no longer asks the Mac for its size in memory
   first. A file that turns out to be shorter than the size the phone was

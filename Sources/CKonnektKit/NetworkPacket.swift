@@ -69,6 +69,7 @@ public struct NetworkPacket: Sendable, Equatable {
         PacketType.identity.rawValue,
         PacketType.pair.rawValue,
         PacketType.battery.rawValue,
+        PacketType.ping.rawValue,
         PacketType.clipboard.rawValue,
         PacketType.clipboardConnect.rawValue,
         PacketType.clipboardFile.rawValue,
@@ -113,7 +114,6 @@ public struct NetworkPacket: Sendable, Equatable {
         PacketType.sftpRequest.rawValue,
         PacketType.ping.rawValue,
         PacketType.findMyPhone.rawValue,
-        PacketType.runCommand.rawValue,
     ]
 
     /// Milliseconds since the epoch, set when the packet is built.

@@ -225,6 +225,36 @@ final class NotificationPresenter {
         center.removeDeliveredNotifications(withIdentifiers: [scopedId])
     }
 
+    /// Shows a ping from the phone.
+    ///
+    /// Both reference clients show it the same way: the name of the device
+    /// that pinged is the title, and the text under it is the message the
+    /// ping carried, or "Ping!" when it carried none. The phone's Send ping
+    /// action is in the device's plugin menu, and it has to do something on
+    /// the Mac.
+    func presentPing(message: String, from deviceId: String, deviceName: String) async {
+        guard await currentPermission().allowsDelivery else {
+            DebugLog.write("[CKonnekt] the ping was not shown: Notification Center is blocked")
+            return
+        }
+        let content = UNMutableNotificationContent()
+        content.title = deviceName
+        content.body = message.isEmpty ? "Ping!" : message
+        content.sound = .default
+        content.userInfo = ["deviceId": deviceId]
+        let identifier = DeviceScopedIdentifier(
+            deviceId: deviceId,
+            localId: "ping-\(UUID().uuidString)"
+        ).encoded
+        let request = UNNotificationRequest(identifier: identifier, content: content, trigger: nil)
+        do {
+            try await center.add(request)
+        } catch {
+            DebugLog.write("[CKonnekt] could not show the ping: \(error.localizedDescription)")
+        }
+        await reportDelivered()
+    }
+
     /// Writes down what the system says is on screen.
     ///
     /// This is how a test can tell that an alert really reached
