@@ -203,6 +203,20 @@ the text.
 2. Close the window. The app must stay in the menu bar, with no Dock icon.
 3. Open it again from the menu bar. The Dock icon must come back.
 
+### T-21 A ping reaches the other side (S-030)
+
+**The Mac's ping reaches the phone. Ask before it is sent.**
+
+1. On the phone, open KDE Connect and use its **Send ping** action.
+2. The Mac must show a notification with the name of the phone as the title
+   and **Ping!** as the text.
+3. On the Mac, choose **Device ▸ Ping** (Command-P).
+4. The phone must show its own ping notification.
+
+**Pass:** the ping shows on the other side, both ways.
+**Fail:** nothing shows, or the Mac says it pinged and the phone heard
+nothing.
+
 ## After the session
 
 - Every test that passed goes into the story it belongs to, and the story
