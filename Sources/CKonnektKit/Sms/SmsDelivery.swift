@@ -176,6 +176,17 @@ public enum SmsDelivery: String, Sendable {
             || state == SmsDelivery.queued.rawValue
     }
 
+    /// True when the phone's own copy of the text may still say something new.
+    ///
+    /// A text the Mac never got onto the wire cannot be confirmed, and a
+    /// text Android itself called failed has already been answered. This is
+    /// the set of texts that are worth asking the phone about.
+    public static func isWaitingForThePhone(_ state: String) -> Bool {
+        state == SmsDelivery.sending.rawValue
+            || state == SmsDelivery.androidSending.rawValue
+            || state == SmsDelivery.unconfirmed.rawValue
+    }
+
     /// True when the user may send the text again from its bubble.
     public static func isRetryable(_ state: String) -> Bool {
         state == SmsDelivery.failed.rawValue

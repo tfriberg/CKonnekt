@@ -18,6 +18,16 @@ and the project uses [semantic versioning](https://semver.org/).
   asked to send, and the text in the phone's own message list is the only
   proof that it went out. The bubble now turns into "Android reported sent"
   instead of "Android status unavailable".
+- The Mac asks for the conversations that hold a text still waiting when the
+  link comes back, and asks again every ten seconds for as long as the open
+  conversation holds one. An older text only comes back in the answer to a
+  question about its own conversation, so without this a text that was
+  actually sent could stay "Android status unavailable" for good. The stock
+  desktop client does the same with its safety timer.
+- The log says how many texts came in from the phone and how many of them are
+  the phone's own copies of a text it sent, and it says when a text from the
+  phone has the same text as a bubble that is still waiting. The texts
+  themselves are never written to the log.
 
 ### Fixed
 

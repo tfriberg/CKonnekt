@@ -1325,6 +1325,19 @@ enum SelfTest {
         check("a conversation where every text is confirmed is not asked for again",
               model.shouldAskForTheConversationAgain(settledThread) == false)
 
+        // When the link comes back, the Mac asks the phone for the
+        // conversations that hold a text still waiting. An older text only
+        // comes back in the answer to a question about its own conversation.
+        SelfTestPacketTransport.shared.reset(outcome: .sent)
+        model.askForTheTextsThatWaited(deviceId: "alex")
+        let waitingAsks = SelfTestPacketTransport.shared.attempts
+        check("the phone is asked for the conversation with a text that is waiting",
+              waitingAsks.count == 1 && waitingAsks.first?.packet["threadID"] == .number(42))
+        SelfTestPacketTransport.shared.reset(outcome: .sent)
+        model.askForTheTextsThatWaited(deviceId: "bob")
+        check("another phone's conversations are not asked for",
+              SelfTestPacketTransport.shared.attempts.isEmpty)
+
         // Opening the Messages page clears every unread conversation. Opening
         // one conversation also clears that conversation's count.
         model.markAllMessagesRead()

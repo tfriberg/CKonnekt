@@ -2620,6 +2620,40 @@ final class AppModel {
         }
     }
 
+    /// Asks the phone for the conversations that hold texts still waiting.
+    ///
+    /// The phone answers a request for all the conversations with the newest
+    /// text of each one, so an older text only comes back when its own
+    /// conversation is asked for. Without this, a text the phone did send
+    /// stays "Android status unavailable" for good.
+    ///
+    /// The stock desktop client does the same with its safety timer, which
+    /// re-fetches the pending items when the phone reconnects.
+    func askForTheTextsThatWaited(deviceId: String) {
+        let context = container.mainContext
+        let stored = (try? context.fetch(FetchDescriptor<MessageThread>())) ?? []
+        let threads = stored.filter { thread in
+            guard thread.deviceId == deviceId else { return false }
+            return thread.messages.contains { message in
+                message.isOutgoing && SmsDelivery.isWaitingForThePhone(message.deliveryState)
+            }
+        }
+        guard threads.isEmpty == false else { return }
+        for thread in threads {
+            let ids = thread.remoteThreadIds
+            if ids.isEmpty {
+                // The phone does not know the conversation yet, so the Mac
+                // asks for all of them. The new conversation is among them.
+                sendPacketQuietly(SmsRequests.conversations(), to: deviceId)
+            } else {
+                for id in ids {
+                    sendPacketQuietly(SmsRequests.conversation(threadId: id), to: deviceId)
+                }
+            }
+            DebugLog.write("[CKonnekt] asked the phone for a conversation with a text that is still waiting")
+        }
+    }
+
     /// Takes a text that is waiting for the phone out of the queue.
     ///
     /// The text is not sent. The bubble goes away, the way a message that
@@ -2837,6 +2871,15 @@ final class AppModel {
         deviceId: String
     ) {
         guard messages.isEmpty == false else { return }
+        // The log says how many texts came in and how many of them are the
+        // phone's own copies of a text it sent. The texts themselves are
+        // never written to the log.
+        let copies = messages.filter {
+            $0.isOutgoing && $0.deliveryState == SmsDelivery.sent.rawValue
+        }.count
+        DebugLog.write(
+            "[CKonnekt] the phone sent \(messages.count) texts, \(copies) of them its own sent copies"
+        )
         bufferedPhoneMessages.append(
             PhoneMessageBatch(messages: messages, threadId: threadId)
         )
@@ -2917,6 +2960,22 @@ final class AppModel {
                     // This provider record does not belong to a local
                     // attempt. It can still be a message the phone sent on
                     // its own, so it is stored on its own below.
+                    // The log says when a text the phone sent has the same
+                    // text as a bubble that is still waiting, because that
+                    // is a match that went wrong. The text itself is never
+                    // written to the log.
+                    let sameTextWaits = stored.contains { thread in
+                        thread.messages.contains { message in
+                            message.isOutgoing
+                                && message.body == incoming.body
+                                && SmsDelivery.mayStillBeConfirmed(message.deliveryState)
+                        }
+                    }
+                    if sameTextWaits {
+                        DebugLog.write(
+                            "[CKonnekt] a sent text from the phone does not match the bubble with the same text"
+                        )
+                    }
                     break
                 case .ambiguous:
                     // Two identical texts from this phone are in their way at
@@ -5053,6 +5112,11 @@ final class AppModel {
                 // The phone's file server is asked for, so the Files page can
                 // show the phone's folders.
                 manager.send(SftpPackets.startBrowsing(), to: device.id)
+                // The texts that are still waiting for the phone's own copy
+                // of them are asked for. This comes before the queued texts
+                // go out, so a text that is on its way is not asked for
+                // twice.
+                askForTheTextsThatWaited(deviceId: device.id)
                 // The texts that waited for this phone go out now.
                 sendTextsThatWaited(deviceId: device.id)
             }

@@ -1109,6 +1109,11 @@ Acceptance:
 - [self] The Mac asks the phone for the conversation a text went to, and
   asks again while the text is on its way, so the phone's own copy of the
   text can confirm the bubble.
+- [self] When the link comes back, the Mac asks the phone for every
+  conversation that holds a text still waiting, and it asks again every ten
+  seconds for as long as the conversation the user has open holds one. A text
+  that was sent earlier is only in the answer to a question about its own
+  conversation, so this is what lets it find its confirmation.
 - [unit] The mute request has the protocol type and an empty body; code
   detection follows KDE Connect's four-to-ten-digit rule; suppression
   precedence and timing, payload hashes, icon-cache integrity, exact device

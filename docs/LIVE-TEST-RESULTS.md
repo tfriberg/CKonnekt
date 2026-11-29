@@ -157,3 +157,59 @@ seconds instead of thirty:
     20:25:13.316  failure(transport("The name Vostok-CachyOS.local is not known to the network."))
     20:25:22.286  stopped trying e5770388…: it is offline, and the Mac waits for it
 
+### "Android status unavailable" — where those texts really went
+
+Six texts were written on the Mac on 2026-11-29. Five of them ended as
+**Android status unavailable**, which says that the phone never reported a
+status for them. The person at the Mac asked for a way to see whether a text
+that was sent while the phone was away went out at all.
+
+**The phone's own copy is the only proof, so the Mac now asks for it.** The
+phone answers a request for a conversation with every message in it, and the
+text the Mac sent is among them. The Mac asks three times: right after it
+sends, again while the text is on its way, and again when the link comes
+back. It also asks every ten seconds for as long as the conversation the
+user has open holds a text that is still waiting. The stock desktop client
+does the same with its safety timer, which re-fetches the pending items when
+the phone reconnects.
+
+**What the phone actually had.** The Mac asked for the two conversations that
+held the waiting texts and counted what came back. The counts are in the log,
+and the texts themselves are not:
+
+    21:31:19.841  the phone sent 49 texts, 20 of them its own sent copies
+    21:31:20.135  the phone sent 42 texts, 19 of them its own sent copies
+
+The Mac's own conversation holds 55 texts: 29 that came in, 20 that the
+phone sent on its own, and 6 that the Mac sent. The phone's copy of that
+conversation holds 49: the 29 that came in and 20 of its own. **The texts
+the Mac sent are not among them.** One of the six is there — the phone's
+provider record 471 confirms it, and the bubble says **Android reported
+sent** — but the other five left no trace on the phone at all.
+
+Not one of the phone's own sent copies was a text the Mac had waiting for the
+same text. That was checked on every one of them, and the check is in the
+code: a sent text from the phone that has the same text as a bubble that is
+still waiting is written to the log. The log was empty. So the match did not
+go wrong: **the phone never sent those five texts.**
+
+**Why the phone says nothing.** The stock Android client catches everything
+that can go wrong while it sends a text and writes it to its own log. The
+other side is never told: the code says so in a comment of its own
+(`// TODO: Notify other end`). A phone that cannot send a text — no
+permission, no service, a rejected number — looks exactly like a phone that
+sent it and never answered. There is no packet in the protocol that says
+"this did not go out", so no Mac can tell the two apart.
+
+**What the Mac can say.** "Android status unavailable" is honest: the phone
+reported nothing. It does not claim the text failed, because the text may
+still send, and the bubble offers **Send again** for that reason. What is
+new is that the Mac asks the phone for the answer instead of waiting for the
+phone to volunteer it, so a text the phone *did* send is confirmed and says
+**Android reported sent**.
+
+The texts that were written while the phone was away are a separate case, and
+they are now kept: the bubble says **Waiting for the phone**, it goes out by
+itself when the link comes back, and **Do not send** takes it out of the
+queue.
+
