@@ -251,10 +251,11 @@ UX:
   "Connecting..."
 - Words: "Reconnect", "Reconnecting...", "Last seen 2 minutes ago"
 - Access: status changes announce through VoiceOver without stealing focus
-Status: in progress. The backoff, the keepalive settings and the durable
-record of a paired phone are done, and the paired phone came back on its
-own after the app was restarted. What is left is the test that walks out of
-range and back with the phone.
+Status: done, and tested with the real phone on 2026-11-29. The phone's WiFi
+was turned off and the card went Offline; the WiFi was turned back on and the
+card went back to Connected by itself, with nothing touched on the Mac. The
+app was then quit and opened again from the Dock, and the phone came back
+within a quarter of a second with its identity kept and no key to compare.
 
 The Mac used to try a device that could not be reached for as long as the
 app ran, once every half minute, for every device that had ever been seen.
