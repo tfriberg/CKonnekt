@@ -85,6 +85,38 @@ reply, and no `removeDeliveredAndDisplayedNotifications` in between. The
 Notification Center entry was left alone instead of being torn down every
 half minute.
 
+### Notification Center delivery, proven on the signed build
+
+The one thing T-03 could not settle was whether the alert reaches
+Notification Center at all: the build on this Mac was signed ad hoc, and
+macOS turns such a build away. The build is signed with an Apple Development
+identity now, and the phone kept sending its own alerts during the rest of
+the day. Every one of them was delivered:
+
+    17:37:04.034  delivered notifications: … [Paprika Friberg]
+    18:34:02.686  delivered notifications: … [Device is up-to-date]
+    19:53:19.291  delivered notifications: … [Device is up-to-date], … [Apps are up-to-date]
+    21:22:09.640  delivered notifications: … [Ledger]
+    21:28:29.780  delivered notifications: … [Action required in Play Store]
+    21:35:38.193  delivered notifications: … [Checking for updates]
+    22:06:53.578  delivered notifications: … [Action required in Play Store], … [Nirvati]
+
+The line lists what macOS says is on screen, and it is read from the
+system, not from the app's own bookkeeping. The live log holds **no** line
+that says Notification Center is blocked; the two hundred and thirty-three
+such lines are all in the older log file, from the time the app was replaced
+and the signature went with it.
+
+One thing did not arrive: the icon of the Telegram alert at 22:06. The Mac
+tried to fetch it over the phone's file server, and the phone's address had
+moved on:
+
+    22:06:53.572  the notification icon did not arrive: … No route to host …
+
+The alert itself was delivered. The icon is a picture that comes with a
+second connection, and that connection went to an address the phone no
+longer had.
+
 ### The app was taking the CPU — found, measured, and fixed
 
 The person at the Mac noticed the app using around ninety per cent of a

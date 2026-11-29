@@ -126,12 +126,63 @@ public enum PayloadTransfer {
         throw lastError ?? LinkError.transport("No free port for the file.")
     }
 
+    /// Opens the payload connection, trying the addresses in turn.
+    ///
+    /// The phone keeps its payload socket open for ten seconds, waiting for
+    /// this connection, so an address that the network turns down for a
+    /// moment is tried again rather than lost. A connection that was made is
+    /// never tried again: the phone sends the bytes to the first one that
+    /// gets in.
+    private static func makeConnector(
+        bootstrap: ClientBootstrap,
+        group: EventLoopGroup,
+        hosts: [String],
+        port: Int
+    ) -> PayloadConnector {
+        PayloadConnector(
+            bootstrap: bootstrap,
+            group: group,
+            hosts: hosts,
+            port: port
+        )
+    }
+
     /// Fetches a file from the phone.
     ///
     /// The bytes go to a temporary file that is renamed when the last one
     /// arrives, so a half-finished file never looks finished.
     public static func receive(
         from host: String,
+        port: UInt16,
+        size: Int,
+        deviceId: String,
+        tls: TLSContext,
+        pinnedCertificate: Data?,
+        group: EventLoopGroup,
+        to file: URL,
+        onProgress: @escaping @Sendable (Int) -> Void
+    ) async throws {
+        try await receive(
+            from: [host],
+            port: port,
+            size: size,
+            deviceId: deviceId,
+            tls: tls,
+            pinnedCertificate: pinnedCertificate,
+            group: group,
+            to: file,
+            onProgress: onProgress
+        )
+    }
+
+    /// Fetches a file from the phone, trying the addresses in turn.
+    ///
+    /// The first address is the one the link already uses, and the second is
+    /// the phone's name. The phone keeps its payload socket open for ten
+    /// seconds, waiting for this connection, so an address that the network
+    /// turns down for a moment is tried again rather than lost.
+    public static func receive(
+        from hosts: [String],
         port: UInt16,
         size: Int,
         deviceId: String,
@@ -183,7 +234,13 @@ public enum PayloadTransfer {
 
         let channelBox = NIOLockedValueBox<Channel?>(nil)
         let cancelledBox = NIOLockedValueBox(false)
-        let connectFuture = bootstrap.connect(host: host, port: Int(port))
+        let connector = makeConnector(
+            bootstrap: bootstrap,
+            group: group,
+            hosts: hosts,
+            port: Int(port)
+        )
+        let connectFuture = connector.start()
         connectFuture.whenComplete { result in
             // Cancellation can happen while the TCP connection is still being
             // made. If it later succeeds, close that channel too.
@@ -210,6 +267,9 @@ public enum PayloadTransfer {
                 try await promise.futureResult.get()
             } onCancel: {
                 cancelledBox.withLockedValue { $0 = true }
+                // The connector stops here, so no other address is tried
+                // after the transfer has been called off.
+                connector.cancel()
                 let channel = channelBox.withLockedValue { value in
                     defer { value = nil }
                     return value
@@ -244,6 +304,124 @@ public enum PayloadTransfer {
         // The last byte is in. The file takes the name it should have.
         try? FileManager.default.removeItem(at: file)
         try FileManager.default.moveItem(at: temporary, to: file)
+    }
+}
+
+/// Makes the connection to a phone's payload socket.
+///
+/// Every address is tried twice. The second try comes after a short pause,
+/// so a name the network is still looking up, or an address it has not found
+/// yet, gets another chance while the phone waits.
+private final class PayloadConnector: @unchecked Sendable {
+    /// The client that opens the socket.
+    private let bootstrap: ClientBootstrap
+    /// The event loops the work runs on.
+    private let group: EventLoopGroup
+    /// The addresses to try, each of them twice.
+    private let attempts: [String]
+    /// The port the phone listens on.
+    private let port: Int
+    /// The result of the connection.
+    private let promise: EventLoopPromise<Channel>
+    /// The state that the connection and the cancellation share.
+    private let lock = NSLock()
+    /// The last thing that went wrong.
+    private var lastError: Error = LinkError.transport("The phone's address is not known.")
+    /// True when the connection is done, either way.
+    private var isFinished = false
+
+    init(bootstrap: ClientBootstrap, group: EventLoopGroup, hosts: [String], port: Int) {
+        self.bootstrap = bootstrap
+        self.group = group
+        self.attempts = hosts.flatMap { [$0, $0] }
+        self.port = port
+        self.promise = group.next().makePromise(of: Channel.self)
+    }
+
+    /// Starts the connection and gives back its future.
+    func start() -> EventLoopFuture<Channel> {
+        attempt(0)
+        return promise.futureResult
+    }
+
+    /// Calls the connection off.
+    ///
+    /// The phone's own socket is left alone: it closes by itself after its
+    /// ten seconds. No other address is tried after this.
+    func cancel() {
+        guard takeFinish() else { return }
+        promise.fail(CancellationError())
+    }
+
+    /// Makes one attempt.
+    ///
+    /// The connection that was made is the one that is kept: the phone sends
+    /// the bytes to the first socket that gets in, and a second one would
+    /// wait for bytes that never come.
+    private func attempt(_ index: Int) {
+        guard isStillGoing, index < attempts.count else {
+            finish(with: currentError())
+            return
+        }
+        let isSecondTry = index % 2 == 1
+        // The connector is held by the closure until the connection is made
+        // or has failed. Letting it go would leave the promise unfinished.
+        bootstrap.connect(host: attempts[index], port: port).whenComplete { result in
+            switch result {
+            case .success(let channel):
+                if self.takeFinish() {
+                    self.promise.succeed(channel)
+                } else {
+                    // The transfer was called off while the connection was
+                    // being made. Nobody is waiting for this socket.
+                    channel.close(promise: nil)
+                }
+            case .failure(let error):
+                self.remember(error)
+                guard self.isStillGoing else { return }
+                if isSecondTry {
+                    // The pause is not on the event loop, so a group that is
+                    // shutting down is never asked to do anything.
+                    Task {
+                        try? await Task.sleep(for: .milliseconds(400))
+                        self.attempt(index + 1)
+                    }
+                } else {
+                    self.attempt(index + 1)
+                }
+            }
+        }
+    }
+
+    /// Marks the connection as done, and says whether this call was the one
+    /// that finished it.
+    private func takeFinish() -> Bool {
+        lock.withLock {
+            guard isFinished == false else { return false }
+            isFinished = true
+            return true
+        }
+    }
+
+    /// True while the connection may still be made.
+    private var isStillGoing: Bool {
+        lock.withLock { isFinished == false }
+    }
+
+    /// Keeps the last failure, so it can be reported.
+    private func remember(_ error: Error) {
+        lock.withLock { lastError = error }
+    }
+
+    /// The last failure.
+    private func currentError() -> Error {
+        lock.withLock { lastError }
+    }
+
+    /// Finishes the connection with the last failure.
+    private func finish(with error: Error) {
+        guard takeFinish() else { return }
+        promise.fail(error)
     }
 }
 

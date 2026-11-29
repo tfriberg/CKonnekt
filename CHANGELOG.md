@@ -37,6 +37,12 @@ and the project uses [semantic versioning](https://semver.org/).
 
 ### Fixed
 
+- The bytes that come with a notification, a shared file or a picture on the
+  clipboard find the phone again when the network turns the first attempt
+  down. The Mac asked for the phone's name every time, and a name the
+  network cannot look up at that moment lost the picture. The Mac now uses
+  the address the working link already has, the way the stock desktop client
+  does, and tries again while the phone is still waiting for the bytes.
 - A phone alert is shown once. The phone repeats the alerts in its shade
   every time the Mac asks for them, and every repeat used to sound a banner
   again and put the alert back the way it was. An alert that is already on

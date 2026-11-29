@@ -481,19 +481,18 @@ current shade again and retires rows the phone no longer has; the old live
 store had seven such rows, and they were removed by the fresh answer. The
 Notifications page also has a Refresh action. The Mac now asks for
 Notification Center permission, shows that state in Settings, and shows an
-alert even while the app is in front. On this Mac the installed build is
-signed ad hoc, and macOS rejects Notification Center for such a build with
-`UNErrorDomain` code 1. The app says so instead of pretending the alert was
-delivered. A build signed with an Apple Development identity is still needed
-for the live phone test. The secrets in an alert can be hidden as well: a
-code or a password is shown as dots until the user asks to see one alert in
-full. That hiding is off by default now. The reference clients do not hide
-anything on the desktop: the phone decides what to hide, and Android's
-"Sensitive notification content hidden" is the system's own wording for a
-locked phone, not something KDE Connect sends. The stock desktop client
-shows the text as it was received, and even copies a code to the clipboard in
-addition to showing it. The Mac's own hiding stays as a switch for anyone
-who wants it, and the copy action is unchanged.
+alert even while the app is in front. The build on this Mac is signed with
+an Apple Development identity now, and the phone's own alerts reach
+Notification Center: seven of them were delivered during the day, and the
+log holds no line saying that Notification Center is blocked. The secrets in
+an alert can be hidden as well: a code or a password is shown as dots until
+the user asks to see one alert in full. That hiding is off by default now.
+The reference clients do not hide anything on the desktop: the phone decides
+what to hide, and Android's "Sensitive notification content hidden" is the
+system's own wording for a locked phone, not something KDE Connect sends.
+The stock desktop client shows the text as it was received, and even copies a
+code to the clipboard in addition to showing it. The Mac's own hiding stays
+as a switch for anyone who wants it, and the copy action is unchanged.
 
 The conversation of an alert was read as a list of plain strings, but the
 phone sends a list of objects with a `sender` and a `content`. The Mac
@@ -610,6 +609,10 @@ Acceptance:
 - [manual] A file shared from the phone appears in the Mac's Downloads
   folder.
 - [unit] A download with no payload shows an error and no empty file.
+- [unit] The bytes are fetched from the address the working link already has,
+  the way the stock desktop client does, and an address the network turns
+  down is tried again. The phone keeps its payload socket open for ten
+  seconds, so a second try still has time to arrive.
 Status: done, except the test with the real phone. The file is written to a
 temporary name and renamed when the last byte arrives, so a partial file
 never looks finished. The name is made safe first, so a phone cannot write

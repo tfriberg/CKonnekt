@@ -220,6 +220,51 @@ struct PayloadTransferTests {
         try await group.shutdownGracefully()
     }
 
+    /// The phone waits ten seconds for the payload connection, so an address
+    /// the network turns down is tried again and the next address is tried
+    /// as well. The bytes still arrive.
+    @Test("A payload arrives even when the first address is wrong")
+    func wrongAddressFirst() async throws {
+        let folder = URL(fileURLWithPath: NSTemporaryDirectory())
+            .appending(path: "CKonnekt-payload-addresses-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+
+        let store = CertificateStore(directory: folder)
+        let identity = try store.hostIdentity()
+        let tls = try TLSContext(identity: identity)
+        let group = MultiThreadedEventLoopGroup(numberOfThreads: 1)
+
+        let bytes = Data(repeating: 0x5A, count: 4096)
+        let destination = folder.appending(path: "received.bin")
+
+        let send = try await PayloadTransfer.startSending(
+            data: bytes,
+            deviceId: identity.deviceId,
+            tls: tls,
+            pinnedCertificate: identity.certificateData,
+            group: group,
+            onProgress: { _ in }
+        )
+
+        try await PayloadTransfer.receive(
+            from: ["ckonnekt-no-such-device.invalid", "127.0.0.1"],
+            port: send.port,
+            size: bytes.count,
+            deviceId: identity.deviceId,
+            tls: tls,
+            pinnedCertificate: identity.certificateData,
+            group: group,
+            to: destination,
+            onProgress: { _ in }
+        )
+        try await send.finished.get()
+
+        let received = try Data(contentsOf: destination)
+        #expect(received == bytes)
+
+        try await group.shutdownGracefully()
+    }
+
     /// A file that is shorter than the size the phone was told must fail,
     /// not hang. The phone would wait for bytes that never come.
     @Test("A file shorter than the announced size fails the transfer")

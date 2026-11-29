@@ -1289,6 +1289,29 @@ public final class ConnectionManager: @unchecked Sendable {
         attachPayloadTask(task, operationId: operationId, for: deviceId)
     }
 
+    /// The addresses a payload socket is opened to.
+    ///
+    /// The stock desktop client connects to the address of the phone on the
+    /// link it already has, and not to a name. A name has to be looked up
+    /// first, and the phone waits only ten seconds for the bytes. The link's
+    /// own address comes first, and the phone's name is the second try.
+    private func payloadHosts(for deviceId: String) -> [String] {
+        lock.withLock {
+            let linkAddress = peers[deviceId]?.link?.remoteHost
+            let name = peers[deviceId]?.device.host ?? ""
+            var hosts: [String] = []
+            // A link-local IPv6 address needs a scope, and it cannot be used
+            // here. The name is used for that one.
+            if let linkAddress, linkAddress.isEmpty == false, linkAddress.contains(":") == false {
+                hosts.append(linkAddress)
+            }
+            if name.isEmpty == false, hosts.contains(name) == false {
+                hosts.append(name)
+            }
+            return hosts
+        }
+    }
+
     /// Takes the app icon that came with a phone notification.
     ///
     /// The PNG travels over the payload socket named by the notification
@@ -1318,8 +1341,8 @@ public final class ConnectionManager: @unchecked Sendable {
                 else {
                     throw LinkError.transport("The phone did not send a usable notification icon.")
                 }
-                let host = self.lock.withLock { self.peers[deviceId]?.device.host } ?? ""
-                guard host.isEmpty == false else {
+                let hosts = self.payloadHosts(for: deviceId)
+                guard hosts.isEmpty == false else {
                     throw LinkError.transport("The phone's address is not known.")
                 }
                 guard let tls = self.lock.withLock({ self.tlsContext }) else {
@@ -1332,7 +1355,7 @@ public final class ConnectionManager: @unchecked Sendable {
                 let file = folder.appending(path: ".notification-icon-\(UUID().uuidString).payload")
                 defer { try? FileManager.default.removeItem(at: file) }
                 try await PayloadTransfer.receive(
-                    from: host,
+                    from: hosts,
                     port: port,
                     size: size,
                     deviceId: deviceId,
@@ -1381,8 +1404,8 @@ public final class ConnectionManager: @unchecked Sendable {
                 else {
                     throw LinkError.transport("The phone did not say where the image is.")
                 }
-                let host = self.lock.withLock { self.peers[deviceId]?.device.host } ?? ""
-                guard host.isEmpty == false else {
+                let hosts = self.payloadHosts(for: deviceId)
+                guard hosts.isEmpty == false else {
                     throw LinkError.transport("The phone's address is not known.")
                 }
                 guard let tls = self.lock.withLock({ self.tlsContext }) else {
@@ -1398,7 +1421,7 @@ public final class ConnectionManager: @unchecked Sendable {
                 // remove each other's bytes.
                 let file = folder.appending(path: ".\(UUID().uuidString)-\(filename)")
                 try await PayloadTransfer.receive(
-                    from: host,
+                    from: hosts,
                     port: port,
                     size: size,
                     deviceId: deviceId,
@@ -1442,8 +1465,8 @@ public final class ConnectionManager: @unchecked Sendable {
                     throw LinkError.transport("The phone did not say where the attachment is.")
                 }
                 let identifier = packet.string("filename") ?? ""
-                let host = self.lock.withLock { self.peers[deviceId]?.device.host } ?? ""
-                guard host.isEmpty == false else {
+                let hosts = self.payloadHosts(for: deviceId)
+                guard hosts.isEmpty == false else {
                     throw LinkError.transport("The phone's address is not known.")
                 }
                 guard let tls = self.lock.withLock({ self.tlsContext }) else {
@@ -1455,7 +1478,7 @@ public final class ConnectionManager: @unchecked Sendable {
                 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
                 let file = folder.appending(path: ".sms-attachment-\(UUID().uuidString).payload")
                 try await PayloadTransfer.receive(
-                    from: host,
+                    from: hosts,
                     port: port,
                     size: size,
                     deviceId: deviceId,
@@ -1499,8 +1522,8 @@ public final class ConnectionManager: @unchecked Sendable {
                 guard let port = request.port, let size = request.size else {
                     throw LinkError.transport("The phone did not say where the file is.")
                 }
-                let host = self.lock.withLock { self.peers[deviceId]?.device.host } ?? ""
-                guard host.isEmpty == false else {
+                let hosts = self.payloadHosts(for: deviceId)
+                guard hosts.isEmpty == false else {
                     throw LinkError.transport("The phone's address is not known.")
                 }
                 guard let tls = self.lock.withLock({ self.tlsContext }) else {
@@ -1510,7 +1533,7 @@ public final class ConnectionManager: @unchecked Sendable {
                 let name = TransferFilename.unique(TransferFilename.safe(request.filename), in: folder)
                 let file = folder.appending(path: name)
                 try await PayloadTransfer.receive(
-                    from: host,
+                    from: hosts,
                     port: port,
                     size: size,
                     deviceId: deviceId,
