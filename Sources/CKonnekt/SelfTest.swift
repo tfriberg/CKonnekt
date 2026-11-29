@@ -43,6 +43,7 @@ enum SelfTest {
             checkPairingSheet(model: model)
             checkStoredConversations(context: context)
             checkMirroredAlerts(model: model, context: context)
+            checkConversationAlerts(model: model, context: context)
             checkBlockedApps(model: model, context: context)
             checkTexts(model: model, context: context)
             checkDuplicateThreads(model: model, context: context)
@@ -758,6 +759,90 @@ enum SelfTest {
             context.delete(row)
         }
         for row in retired where row.notificationId == "mirrored-1" {
+            context.delete(row)
+        }
+        try? context.save()
+    }
+
+    /// The alerts that carry a conversation.
+    ///
+    /// The phone sends the messages of a conversation as objects, each with a
+    /// `sender` and a `content`. The stock desktop client shows the whole
+    /// conversation in the body of the notification, not only the last
+    /// message. An alert the phone calls silent is kept in the app and shown
+    /// no popup, because the phone sends the alerts it already had when the
+    /// Mac asks for them with that flag.
+    private static func checkConversationAlerts(model: AppModel, context: ModelContext) {
+        let packet = NetworkPacket(type: .notification, body: [
+            "id": .string("conversation-1"),
+            "appName": .string("Messages"),
+            "title": .string("Carina"),
+            "text": .string("Your verification code is 481529"),
+            "conversation": .array([
+                .object(["sender": .string("Carina"), "content": .string("Your verification code is 481529")]),
+            ]),
+        ])
+        guard let alert = PhoneAlert.parse(packet) else {
+            check("an alert with a conversation is read", false)
+            return
+        }
+        check("the conversation is read", alert.conversation.count == 1)
+        check("the conversation keeps the sender",
+              alert.conversation.first?.sender == "Carina")
+        check("the conversation keeps the message",
+              alert.conversation.first?.content == "Your verification code is 481529")
+        check("an alert with a conversation is a conversation", alert.isConversation)
+
+        // The notification shows the conversation, not only the last message.
+        let body = NotificationPresenter.body(for: alert)
+        check("the notification shows the conversation", body == "Your verification code is 481529")
+
+        // The code in the conversation can still be copied.
+        check("the code in the conversation is found",
+              VerificationCode.find(in: alert) == "481529")
+
+        // The store keeps the conversation, so the code is still there later.
+        model.record(alert, from: "phone")
+        let stored = (try? context.fetch(FetchDescriptor<PhoneNotification>())) ?? []
+        let row = stored.first { $0.notificationId == "conversation-1" }
+        check("the conversation is kept in the store", row?.conversation.count == 1)
+        check("the code is found in the stored conversation",
+              model.verificationCode(for: row ?? PhoneNotification(notificationId: "none")) == "481529")
+
+        // A group chat is named after the group.
+        let groupPacket = NetworkPacket(type: .notification, body: [
+            "id": .string("group-1"),
+            "appName": .string("Messages"),
+            "title": .string("Weekend plans"),
+            "groupName": .string("Weekend plans"),
+            "conversation": .array([
+                .object(["sender": .string("Bo"), "content": .string("Are we still on?")]),
+            ]),
+        ])
+        guard let group = PhoneAlert.parse(groupPacket) else {
+            check("a group alert is read", false)
+            return
+        }
+        check("the name of the group is read", group.groupName == "Weekend plans")
+        check("a group alert is a group", group.isGroupConversation)
+        check("the group is the name of the alert", group.displayTitle == "Weekend plans")
+        check("the reply names the group",
+              NotificationPresenter.replyPlaceholder(for: group) == "Reply in Weekend plans…")
+
+        // An alert the phone calls silent is kept, but shown no popup.
+        var silentPacket = packet
+        silentPacket.body["id"] = .string("silent-1")
+        silentPacket.body["silent"] = .bool(true)
+        guard let silent = PhoneAlert.parse(silentPacket) else {
+            check("a silent alert is read", false)
+            return
+        }
+        check("a silent alert is read as silent", silent.isSilent)
+        check("a silent alert is recorded without being shown",
+              AlertPolicy.decision(for: silent, blockedApps: []) == .recordOnly)
+
+        // The test leaves the store as it found it.
+        for row in stored where row.notificationId == "conversation-1" {
             context.delete(row)
         }
         try? context.save()

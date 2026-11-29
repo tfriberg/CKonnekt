@@ -101,12 +101,60 @@ struct PhoneAlertTests {
     }
 
     /// The conversation of a message comes with the alert.
+    ///
+    /// The phone sends the messages as objects, each with a `sender` and a
+    /// `content`. Both reference clients read them that way.
     @Test("The conversation of a message is read")
     func readsTheConversation() throws {
         let alert = try #require(PhoneAlert.parse(packet(body: [
             "id": .string("one"),
-            "conversation": .array([.string("Ada: hello"), .string("Ada: are you there?")]),
+            "conversation": .array([
+                .object(["sender": .string("Ada"), "content": .string("hello")]),
+                .object(["sender": .string("Ada"), "content": .string("are you there?")]),
+            ]),
         ])))
-        #expect(alert.conversation == ["Ada: hello", "Ada: are you there?"])
+        #expect(alert.conversation == [
+            ConversationMessage(sender: "Ada", content: "hello"),
+            ConversationMessage(sender: "Ada", content: "are you there?"),
+        ])
+        #expect(alert.isConversation)
+        #expect(alert.isGroupConversation == false)
+    }
+
+    /// A client that sends plain strings is still read.
+    @Test("A conversation of plain strings is read")
+    func readsAPlainStringConversation() throws {
+        let alert = try #require(PhoneAlert.parse(packet(body: [
+            "id": .string("one"),
+            "conversation": .array([.string("Ada: hello")]),
+        ])))
+        #expect(alert.conversation == [ConversationMessage(sender: "", content: "Ada: hello")])
+    }
+
+    /// A group chat is named after the group.
+    @Test("The name of the group is read")
+    func readsTheGroupName() throws {
+        let alert = try #require(PhoneAlert.parse(packet(body: [
+            "id": .string("one"),
+            "title": .string("Weekend plans"),
+            "groupName": .string("Weekend plans"),
+            "conversation": .array([
+                .object(["sender": .string("Ada"), "content": .string("hello")]),
+            ]),
+        ])))
+        #expect(alert.groupName == "Weekend plans")
+        #expect(alert.isGroupConversation)
+        #expect(alert.displayTitle == "Weekend plans")
+    }
+
+    /// A chat with one person is named after the title.
+    @Test("A chat with one person keeps the title")
+    func keepsTheTitleForOneOnOne() throws {
+        let alert = try #require(PhoneAlert.parse(packet(body: [
+            "id": .string("one"),
+            "title": .string("Ada"),
+        ])))
+        #expect(alert.displayTitle == "Ada")
+        #expect(alert.groupName.isEmpty)
     }
 }

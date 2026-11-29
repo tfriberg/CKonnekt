@@ -248,7 +248,7 @@ final class NotificationPresenter {
     ) -> UNMutableNotificationContent {
         let content = UNMutableNotificationContent()
         let masked = hidesSecrets ? SensitiveContent.mask(alert) : nil
-        let title = masked?.title ?? alert.title
+        let title = masked?.title ?? alert.displayTitle
         if title.isEmpty {
             // An alert without a title still has to say where it came from.
             content.title = alert.appName
@@ -301,11 +301,21 @@ final class NotificationPresenter {
     /// The phone can offer more actions than one notification carries. The
     /// ones that do not fit are written into the body, so nothing is lost.
     ///
+    /// An alert that carries a conversation shows the conversation, not only
+    /// the last message. The stock desktop client does the same, so the Mac
+    /// and the phone say the same thing about a chat.
+    ///
     /// The secrets in the alert are hidden when `hidesSecrets` is true.
     static func body(for alert: PhoneAlert, hidesSecrets: Bool = false) -> String {
         let masked = hidesSecrets ? SensitiveContent.mask(alert) : nil
+        let text = AlertBody.text(
+            title: alert.title,
+            body: alert.text,
+            conversation: alert.conversation,
+            masked: masked
+        )
         return AlertActions.body(
-            text: masked?.text ?? alert.text,
+            text: text,
             titles: masked?.actionTitles ?? alert.actionTitles
         )
     }
@@ -343,7 +353,7 @@ final class NotificationPresenter {
                     title: "Reply",
                     options: [],
                     textInputButtonTitle: "Send",
-                    textInputPlaceholder: ""
+                    textInputPlaceholder: Self.replyPlaceholder(for: alert)
                 )
             )
         }
@@ -352,6 +362,20 @@ final class NotificationPresenter {
             actions: actions,
             intentIdentifiers: []
         )
+    }
+
+    /// The words in the field where the user types the reply.
+    ///
+    /// The stock desktop client names the group in the field of a reply to a
+    /// group, and the person otherwise.
+    static func replyPlaceholder(for alert: PhoneAlert) -> String {
+        if alert.isGroupConversation {
+            return "Reply in \(alert.groupName)…"
+        }
+        if alert.isConversation {
+            return "Reply to \(alert.title)…"
+        }
+        return "Reply to \(alert.appName)…"
     }
 
     /// The category for a ringing call.

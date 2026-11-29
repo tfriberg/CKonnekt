@@ -77,7 +77,23 @@ Sources:
 
 - The phone sends `kdeconnect.notification` for every alert it shows. The
   fields are `id`, `appName`, `title`, `text`, `time`, `isClearable`,
-  `silent`, `actions` and sometimes `requestReplyId` and `conversation`.
+  `silent`, `actions` and sometimes `requestReplyId`, `conversation` and
+  `groupName`.
+  [V](https://github.com/KDE/kdeconnect-android/blob/master/src/main/java/org/kde/kdeconnect/plugins/notifications/NotificationsPlugin.kt)
+- The conversation is a list of **objects**, each with a `sender` and a
+  `content`, not a list of strings. The Android phone app writes them with
+  `put("sender", …)` and `put("content", …)`, and the stock desktop client
+  reads them with `object.value("sender")` and `object.value("content")`.
+  [V](https://raw.githubusercontent.com/KDE/kdeconnect-kde/master/plugins/notifications/notification.h)
+- A notification that carries a conversation shows the **whole conversation**
+  in the body, not only the last message. Every message gets the name of its
+  sender in front of it, unless the message before it came from the same
+  person. The first message does not repeat the title, because the title is
+  usually the name of the sender.
+  [V](https://raw.githubusercontent.com/KDE/kdeconnect-kde/master/plugins/notifications/notification.cpp)
+- The phone sends the alerts it already had when the Mac asks for them with
+  `silent: true`. The stock desktop client keeps those in its list and shows
+  no popup for them, so a repeated alert never sounds again.
   [V](https://github.com/KDE/kdeconnect-android/blob/master/src/main/java/org/kde/kdeconnect/plugins/notifications/NotificationsPlugin.kt)
 - The time is a string of milliseconds since the epoch. [V]
 - The icon of the app comes as a binary payload on a second connection. The

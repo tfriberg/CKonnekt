@@ -33,7 +33,9 @@ struct VerificationCodeTests {
             "title": .string("Use 111111"),
             "text": .string("Your code is 222222"),
             "actions": .array([.string("Copy 333333")]),
-            "conversation": .array([.string("Earlier: 444444")]),
+            "conversation": .array([
+                .object(["sender": .string("Ada"), "content": .string("Earlier: 444444")]),
+            ]),
         ])
         let alert = try #require(PhoneAlert.parse(packet))
 
@@ -42,10 +44,11 @@ struct VerificationCodeTests {
 
     @Test("The title, body, and conversation are checked in order")
     func codeLocations() {
+        let earlier = ConversationMessage(sender: "Ada", content: "Code 333333")
         #expect(VerificationCode.find(title: "Code 111111") == "111111")
         #expect(VerificationCode.find(text: "Code 222222") == "222222")
-        #expect(VerificationCode.find(conversation: ["Code 333333"]) == "333333")
-        #expect(VerificationCode.find(title: "Title", text: "Code 222222", conversation: ["Code 333333"]) == "222222")
-        #expect(VerificationCode.find(title: "Title", text: "Body", conversation: ["Code 333333"]) == "333333")
+        #expect(VerificationCode.find(conversation: [earlier]) == "333333")
+        #expect(VerificationCode.find(title: "Title", text: "Code 222222", conversation: [earlier]) == "222222")
+        #expect(VerificationCode.find(title: "Title", text: "Body", conversation: [earlier]) == "333333")
     }
 }

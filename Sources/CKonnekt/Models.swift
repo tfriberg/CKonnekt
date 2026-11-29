@@ -291,6 +291,15 @@ final class PhoneNotification {
     var title: String = ""
     /// The body of the alert.
     var text: String = ""
+    /// The messages of the conversation the alert belongs to.
+    ///
+    /// The phone sends the last few messages with the alert. They are kept
+    /// so the Mac can show the conversation the way the stock desktop client
+    /// shows it, and so a code that is only in the conversation can still be
+    /// copied.
+    var conversation: [ConversationMessage] = []
+    /// The name of the group the conversation belongs to.
+    var groupName: String = ""
     /// When the alert arrived.
     var timestamp: Date = Date.now
     /// The actions the phone offers, in order.
@@ -4422,7 +4431,8 @@ final class AppModel {
         VerificationCode.find(
             actionTitles: alert.actionTitles,
             title: alert.title,
-            text: alert.text
+            text: alert.text,
+            conversation: alert.conversation
         )
     }
 
@@ -4531,13 +4541,17 @@ final class AppModel {
         }
         // A new version of the alert has its own secret, so what the user
         // chose to see is forgotten.
-        let hasNewWords = record.title != alert.title || record.text != alert.text
+        let hasNewWords = record.title != alert.title
+            || record.text != alert.text
+            || record.conversation != alert.conversation
         if hasNewWords {
             record.isRevealed = false
         }
         record.appName = alert.appName
         record.title = alert.title
         record.text = alert.text
+        record.conversation = alert.conversation
+        record.groupName = alert.groupName
         record.timestamp = alert.timestamp ?? Date.now
         record.actionTitles = alert.actionTitles
         record.replyId = alert.replyId

@@ -462,6 +462,14 @@ Acceptance:
   Notification Center and in the app's own list, the way Android and
   GrapheneOS keep them out of sight. The store keeps the whole alert, so the
   code can still be copied, and one alert at a time can be shown in full.
+- [unit] An alert that carries a conversation shows the conversation, not
+  only the last message. The phone sends the messages as objects, each with
+  a `sender` and a `content`.
+- [unit] A group chat is named after the group, and the reply field names
+  the group too.
+- [unit] An alert the phone calls silent is kept in the app and shown no
+  popup. The phone sends the alerts it already had when the Mac asks for
+  them with that flag.
 - [snap] Settings has a switch that turns the hiding of codes and passwords
   on and off. It is on by default.
 Status: in progress. The packet is read, the notification is shown, and an
@@ -478,6 +486,20 @@ delivered. A build signed with an Apple Development identity is still needed
 for the live phone test. The secrets in an alert are now hidden as well: a
 code or a password is shown as dots until the user asks to see one alert in
 full.
+
+The conversation of an alert was read as a list of plain strings, but the
+phone sends a list of objects with a `sender` and a `content`. The Mac
+therefore found no conversation at all: the body of a message alert was the
+last message only, a code that was only in the conversation could not be
+copied, and the name of a group was lost. The conversation is now read the
+way both reference clients read it, and the body of the alert is the whole
+conversation, the way the stock desktop client shows it.
+
+The phone sends the alerts it already had when the Mac asks for them with
+`silent: true`, and the stock desktop client shows no popup for a silent
+alert. The Mac did the same only by noticing that the words had not changed.
+It now follows the flag as well, so an alert that arrives with new words in
+answer to a request no longer sounds a banner either.
 
 ### S-010 Reply to a notification inline
 As the user, I type a reply in the notification popup and send it.

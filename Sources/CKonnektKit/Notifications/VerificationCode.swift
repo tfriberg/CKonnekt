@@ -37,14 +37,14 @@ public enum VerificationCode {
         actionTitles: [String] = [],
         title: String = "",
         text: String = "",
-        conversation: [String] = []
+        conversation: [ConversationMessage] = []
     ) -> String? {
         for actionTitle in actionTitles {
             if let code = find(in: actionTitle) {
                 return code
             }
         }
-        for candidate in [title, text] + conversation {
+        for candidate in [title, text] + conversation.map(\.content) {
             if let code = find(in: candidate) {
                 return code
             }

@@ -21,13 +21,22 @@ public enum SensitiveContent {
         public let text: String
         /// The action titles, with the secrets hidden.
         public let actionTitles: [String]
+        /// The conversation, with the secrets hidden.
+        public let conversation: [ConversationMessage]
         /// True when a secret was found and hidden.
         public let holdsSecret: Bool
 
-        public init(title: String, text: String, actionTitles: [String], holdsSecret: Bool) {
+        public init(
+            title: String,
+            text: String,
+            actionTitles: [String],
+            conversation: [ConversationMessage] = [],
+            holdsSecret: Bool
+        ) {
             self.title = title
             self.text = text
             self.actionTitles = actionTitles
+            self.conversation = conversation
             self.holdsSecret = holdsSecret
         }
     }
@@ -53,7 +62,7 @@ public enum SensitiveContent {
         text: String,
         actionTitles: [String] = [],
         appName: String = "",
-        conversation: [String] = []
+        conversation: [ConversationMessage] = []
     ) -> Masked {
         let context = context(
             title: title,
@@ -65,13 +74,21 @@ public enum SensitiveContent {
         let maskedTitle = hideSecrets(in: title, context: context)
         let maskedText = hideSecrets(in: text, context: context)
         let maskedActions = actionTitles.map { hideSecrets(in: $0, context: context) }
+        let maskedConversation = conversation.map {
+            ConversationMessage(
+                sender: $0.sender,
+                content: hideSecrets(in: $0.content, context: context)
+            )
+        }
         let holdsSecret = maskedTitle != title
             || maskedText != text
             || zip(actionTitles, maskedActions).contains { $0 != $1 }
+            || zip(conversation, maskedConversation).contains { $0 != $1 }
         return Masked(
             title: maskedTitle,
             text: maskedText,
             actionTitles: maskedActions,
+            conversation: maskedConversation,
             holdsSecret: holdsSecret
         )
     }
@@ -138,9 +155,13 @@ public enum SensitiveContent {
         text: String,
         actionTitles: [String],
         appName: String,
-        conversation: [String]
+        conversation: [ConversationMessage]
     ) -> Context {
-        let everything = ([title, text, appName] + actionTitles + conversation)
+        let everything = (
+            [title, text, appName]
+                + actionTitles
+                + conversation.flatMap { [$0.sender, $0.content] }
+        )
             .joined(separator: " ")
         var hasCodeContext = containsAny(codeWords, in: everything)
         if isCodeOnItsOwn(title) { hasCodeContext = true }

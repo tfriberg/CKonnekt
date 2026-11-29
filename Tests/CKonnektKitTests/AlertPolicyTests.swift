@@ -56,6 +56,24 @@ struct AlertPolicyTests {
         #expect(AlertPolicy.decision(for: alert, blockedApps: ["", "Spotify"]) == .show)
     }
 
+    /// The phone sends the alerts it already had when the Mac asks for them
+    /// with the silent flag. The stock desktop client keeps those in its list
+    /// and shows no popup for them.
+    @Test("A silent alert is recorded without being shown")
+    func aSilentAlertIsRecordedOnly() {
+        let packet = NetworkPacket(type: .notification, body: [
+            "id": .string("alert-1"),
+            "appName": .string("Signal"),
+            "title": .string("Alex"),
+            "silent": .bool(true),
+        ])
+        guard let alert = PhoneAlert.parse(packet) else {
+            Issue.record("the silent alert was not read")
+            return
+        }
+        #expect(AlertPolicy.decision(for: alert, blockedApps: []) == .recordOnly)
+    }
+
     /// A dismissal goes through even when the app is blocked, so the phone
     /// and the Mac do not drift apart.
     @Test("A dismissal is never blocked")

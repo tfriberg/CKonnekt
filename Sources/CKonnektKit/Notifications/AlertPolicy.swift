@@ -21,6 +21,12 @@ public enum AlertPolicy {
     /// always goes through, even for a blocked app, so the phone and the Mac
     /// stay in step. While notifications are suppressed, the alert is still
     /// recorded in CKonnekt.
+    ///
+    /// An alert the phone calls silent is kept in CKonnekt and stays out of
+    /// Notification Center. The phone sends the alerts it already had when
+    /// the Mac asks for them with that flag, so a silent alert is one the
+    /// user has already seen on the phone. The stock desktop client keeps
+    /// those in its list and shows no popup for them.
     public static func decision(
         for alert: PhoneAlert,
         blockedApps: Set<String>,
@@ -31,6 +37,9 @@ public enum AlertPolicy {
         }
         if isBlocked(alert.appName, blockedApps: blockedApps) {
             return .drop
+        }
+        if alert.isSilent {
+            return .recordOnly
         }
         if isSuppressed {
             return .recordOnly

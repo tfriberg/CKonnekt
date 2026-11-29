@@ -76,7 +76,8 @@ struct NotificationsView: View {
             title: alert.title,
             text: alert.text,
             actionTitles: alert.actionTitles,
-            appName: alert.appName
+            appName: alert.appName,
+            conversation: alert.conversation
         )
     }
 
@@ -108,13 +109,19 @@ private struct AlertRow: View {
             title: alert.title,
             text: alert.text,
             actionTitles: alert.actionTitles,
-            appName: alert.appName
+            appName: alert.appName,
+            conversation: alert.conversation
         )
         let hidesSecret = model.hidesSensitiveContent
             && alert.isRevealed == false
             && masked.holdsSecret
         let title = hidesSecret ? masked.title : alert.title
-        let text = hidesSecret ? masked.text : alert.text
+        let text = AlertBody.text(
+            title: alert.title,
+            body: alert.text,
+            conversation: alert.conversation,
+            masked: hidesSecret ? masked : nil
+        )
         VStack(alignment: .leading, spacing: Space.xs) {
             HStack(alignment: .firstTextBaseline, spacing: Space.sm) {
                 Text(alert.appName)

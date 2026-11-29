@@ -7,6 +7,14 @@ and the project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- A phone alert is shown once. The phone repeats the alerts in its shade
+  every time the Mac asks for them, and every repeat used to sound a banner
+  again and put the alert back the way it was. An alert that is already on
+  screen is now recorded but not shown again, and what the user has read or
+  revealed survives.
+
 ### Changed
 
 - A file that goes to the phone is read from the disk as it goes out, in
@@ -14,6 +22,13 @@ and the project uses [semantic versioning](https://semver.org/).
   first. A file that turns out to be shorter than the size the phone was
   told fails the transfer, instead of leaving the phone waiting for bytes
   that never come.
+- An alert that carries a conversation shows the conversation, not only the
+  last message, and a group chat is named after the group. The phone sends
+  the messages of a conversation as objects with a sender and a text; the
+  Mac read them as plain strings and found none of them.
+- An alert the phone calls silent is kept in the app and shown no popup.
+  The phone sends the alerts it already had when the Mac asks for them with
+  that flag, so a repeated alert never sounds again.
 
 ## [0.2.0] - 2026-11-28
 

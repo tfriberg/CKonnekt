@@ -33,7 +33,12 @@ public struct PhoneAlert: Sendable, Equatable {
     ///
     /// The phone sends the last few messages of a conversation, newest
     /// last. It is empty for an alert that is not a message.
-    public let conversation: [String]
+    public let conversation: [ConversationMessage]
+    /// The name of the group the conversation belongs to.
+    ///
+    /// The phone sends it for a group chat and leaves it out for a chat with
+    /// one person.
+    public let groupName: String
     /// The hash of the app icon that came with the alert.
     ///
     /// The phone may send only the hash when it assumes the Mac already has
@@ -51,7 +56,8 @@ public struct PhoneAlert: Sendable, Equatable {
         isClearable: Bool,
         isSilent: Bool,
         isCancelled: Bool,
-        conversation: [String],
+        conversation: [ConversationMessage] = [],
+        groupName: String = "",
         payloadHash: String? = nil
     ) {
         self.id = id
@@ -65,6 +71,7 @@ public struct PhoneAlert: Sendable, Equatable {
         self.isSilent = isSilent
         self.isCancelled = isCancelled
         self.conversation = conversation
+        self.groupName = groupName
         self.payloadHash = payloadHash
     }
 
@@ -87,9 +94,51 @@ public struct PhoneAlert: Sendable, Equatable {
             isClearable: packet.bool("isClearable") ?? false,
             isSilent: packet.bool("silent") ?? false,
             isCancelled: packet.bool("isCancel") ?? false,
-            conversation: packet.strings("conversation") ?? [],
+            conversation: conversation(in: packet),
+            groupName: packet.string("groupName") ?? "",
             payloadHash: packet.string("payloadHash")
         )
+    }
+
+    /// Reads the conversation out of the packet.
+    ///
+    /// The phone sends the messages as objects, each with a `sender` and a
+    /// `content`. A client that sends plain strings instead is read as well:
+    /// the whole string is the message and the sender is left out.
+    private static func conversation(in packet: NetworkPacket) -> [ConversationMessage] {
+        guard case .array(let values)? = packet["conversation"] else { return [] }
+        return values.compactMap { value in
+            switch value {
+            case .object(let fields):
+                return ConversationMessage(
+                    sender: fields["sender"]?.stringValue ?? "",
+                    content: fields["content"]?.stringValue ?? ""
+                )
+            case .string(let text):
+                return ConversationMessage(sender: "", content: text)
+            default:
+                return nil
+            }
+        }
+    }
+
+    /// True when the alert carries a conversation.
+    public var isConversation: Bool {
+        conversation.isEmpty == false
+    }
+
+    /// True when the conversation is a group.
+    public var isGroupConversation: Bool {
+        groupName.isEmpty == false
+    }
+
+    /// The name the alert is shown under.
+    ///
+    /// A group chat is named after the group, whatever the phone called the
+    /// title. A chat with one person is named after the title, which is the
+    /// name of the person.
+    public var displayTitle: String {
+        groupName.isEmpty ? title : groupName
     }
 
     /// Reads the time of the alert.
