@@ -141,9 +141,22 @@ public final class LinkProvider: @unchecked Sendable {
     /// A phone that answers with a link-local IPv6 address and an IPv4
     /// address is reached over IPv4, because the link-local one only works
     /// on the interface it came from.
+    ///
+    /// The name is looked up once. The socket library would ask the network
+    /// the same question and wait for the same answer, so it is given the
+    /// addresses instead of the name. A name the network does not know takes
+    /// five seconds to say so, and the wait is paid once and not twice.
     public func connect(host: String, port: UInt16, deviceId: String) async throws -> PeerLink {
-        let candidates = HostResolver.candidates(for: host)
-        let addresses = candidates.isEmpty ? [host] : candidates.map(\.address)
+        let answer = await Self.lookUp(host)
+        let candidates = answer.addresses
+        guard candidates.isEmpty == false else {
+            let reason = answer.isUnknown
+                ? "The name \(host) is not known to the network."
+                : "The address of \(host) cannot be used."
+            onEvent(.failure(.transport(reason)))
+            throw LinkError.transport(reason)
+        }
+        let addresses = candidates.map(\.address)
 
         var lastError: Error?
         for address in addresses {
@@ -162,6 +175,25 @@ public final class LinkProvider: @unchecked Sendable {
         let error = lastError ?? LinkError.transport("The phone could not be reached at \(host).")
         onEvent(.failure(.transport(error.localizedDescription)))
         throw error
+    }
+
+    /// The queue the name lookups run on.
+    ///
+    /// A lookup can wait for the network for seconds. It does not belong on
+    /// a thread that other work shares, because a thread that is held up
+    /// there holds up everything that wants it.
+    private static let lookupQueue = DispatchQueue(
+        label: "com.ckonnekt.app.name-lookup",
+        qos: .utility
+    )
+
+    /// Looks a name up without holding up the thread that asked.
+    private static func lookUp(_ host: String) async -> HostResolver.Answer {
+        await withCheckedContinuation { continuation in
+            lookupQueue.async {
+                continuation.resume(returning: HostResolver.resolve(host))
+            }
+        }
     }
 
     /// Opens one connection to one address.

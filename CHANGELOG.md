@@ -7,6 +7,18 @@ and the project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- A text written while the phone is away waits for it. The bubble says it is
+  waiting and can be taken out of the queue, and the text goes out by itself
+  when the link comes back. The stock desktop client drops such a text, so
+  this is the one place where CKonnekt is more careful than the reference.
+- The Mac asks the phone for the conversation a text went to, and asks again
+  while the text is on its way. The phone says nothing about a text it was
+  asked to send, and the text in the phone's own message list is the only
+  proof that it went out. The bubble now turns into "Android reported sent"
+  instead of "Android status unavailable".
+
 ### Fixed
 
 - A phone alert is shown once. The phone repeats the alerts in its shade
@@ -14,6 +26,19 @@ and the project uses [semantic versioning](https://semver.org/).
   again and put the alert back the way it was. An alert that is already on
   screen is now recorded but not shown again, and what the user has read or
   revealed survives.
+- The app no longer takes the CPU away from the rest of the Mac. The Mac
+  announced itself on the network every thirty seconds, and a phone that
+  hears the announcement opens a new connection. The new connection replaced
+  the old one, and every replacement asked the phone for all of its
+  conversations again, which is a hundred and twenty packets every thirty
+  seconds. The Mac now stays quiet while a phone is connected, the way the
+  stock clients do, and the conversations that arrive are put in the store
+  in one go instead of one write per packet.
+- A phone that is not on the network is looked up once and not twice. The
+  Mac asked the network for the name of the phone and then asked the socket
+  library for the same name, and a name the network does not know takes five
+  seconds to say so. The answer is also kept for a moment, so a burst of
+  tries costs one lookup.
 
 ### Changed
 
@@ -29,6 +54,12 @@ and the project uses [semantic versioning](https://semver.org/).
 - An alert the phone calls silent is kept in the app and shown no popup.
   The phone sends the alerts it already had when the Mac asks for them with
   that flag, so a repeated alert never sounds again.
+- A one-time code or a password in an alert is shown as the phone sent it,
+  unless the user turns the hiding on in Settings. The stock clients show
+  the text as it was received, and the phone decides what to hide: Android
+  keeps a code out of sight while the phone is locked. The Mac's own hiding
+  is now off to begin with, and the switch is still there for anyone who
+  wants it.
 
 ## [0.2.0] - 2026-11-28
 

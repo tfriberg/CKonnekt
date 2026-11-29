@@ -131,13 +131,45 @@ connection carries the address. [V]
 ### The phone answers the broadcast, it does not send one
 
 The Android app sends its identity broadcast when it starts and when the
-network changes, but it does not repeat it on a clock the way the desktop
-client does. The way to find an Android phone is the other way round: this
-Mac broadcasts its own identity every thirty seconds, and the phone opens a
-connection to the port in that broadcast. [V]
+network changes. The stock desktop client does the same: it broadcasts when
+it starts and when the network changes, and it sends one datagram back to
+the peer when a connection failed, so that the other side can connect the
+other way round. Neither of them repeats the broadcast on a clock. [V]
 
-So the UDP receiver in this app is mostly of use against the desktop
-client, which does broadcast on a clock.
+The way to find an Android phone is the other way round: this Mac announces
+its own identity, and the phone opens a connection to the port in that
+announcement. [V]
+
+The announcement must not be repeated while a phone is connected. A phone
+that hears an announcement opens a connection, and the new connection
+replaces the old one. Every replacement asks the phone for all of its
+conversations again, which is a hundred and twenty packets, and the phone
+makes a TLS handshake every time.
+
+Measured on this Mac: the announcement went out every thirty seconds, and
+the phone opened a new connection ninety-one milliseconds after the first
+announcement. The announcement is now quiet while a phone is connected, and
+the CPU the app used went from about nine per cent of a core to almost
+nothing.
+
+So this Mac announces itself when it starts, when the user asks for a scan,
+when the name changes, and on a clock — but the clock is quiet while a
+phone is connected. [V]
+
+### The name of a phone is looked up once
+
+The desktop client connects to an address, not to a name: the discovery
+hands it a `QHostAddress`, and the socket is opened on that address. The
+name is never resolved, so a phone that is gone costs a refused connection
+and nothing more. [V]
+
+This Mac is found by a name, because the Bonjour record carries one. A name
+the network does not know takes five seconds to say so. The Mac asked the
+network for the name and then asked the socket library for the same name,
+so it waited twice, and the three tries of a burst waited six times. The
+name is now looked up once, the answer is kept for a moment, and the socket
+is given the addresses instead of the name. A phone that is gone now costs
+one lookup instead of six. [V]
 
 ### A link-local address needs its interface
 

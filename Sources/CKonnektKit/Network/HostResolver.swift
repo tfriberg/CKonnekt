@@ -14,6 +14,10 @@ import Foundation
 /// IPv4 one is the one that works from anywhere on the network, so it goes
 /// first. The link-local one goes last, because it only works on the
 /// interface it came from.
+///
+/// A lookup can wait for the network for seconds. A name that the network
+/// does not know waits the longest, and the answer is kept for a moment, so
+/// a burst of tries costs one lookup instead of one per try.
 public enum HostResolver {
     /// One address to try.
     public struct Candidate: Sendable, Equatable {
@@ -33,17 +37,102 @@ public enum HostResolver {
     /// The list is empty when the host cannot be resolved. A host that is
     /// already an address resolves to itself.
     public static func candidates(for host: String) -> [Candidate] {
-        let trimmed = host.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return [] }
+        resolve(host).addresses
+    }
 
+    /// What a name lookup found.
+    public enum Answer: Sendable, Equatable {
+        /// The addresses the name stands for, in the order they should be tried.
+        case addresses([Candidate])
+        /// The network does not know the name.
+        case unknown
+        /// The name is known, but none of its addresses can be used.
+        case unusable
+
+        /// The addresses to try, in order.
+        public var addresses: [Candidate] {
+            if case .addresses(let found) = self { return found }
+            return []
+        }
+
+        /// True when the network does not know the name at all.
+        ///
+        /// This is the answer that takes the longest to get, because the
+        /// network is asked and waits before it gives up.
+        public var isUnknown: Bool { self == .unknown }
+    }
+
+    /// How long the answer for a name that was found is kept.
+    ///
+    /// The address of a phone on the network changes rarely, and asking the
+    /// network again for a name it already answered costs seconds when the
+    /// name is not there.
+    public static let foundLifetime: TimeInterval = 60
+
+    /// How long the answer for a name that was not found is kept.
+    ///
+    /// A name that cannot be resolved waits for the network to give up, and
+    /// that wait is five seconds. A phone that comes back is found again
+    /// after this wait, and a burst of tries costs one lookup.
+    public static let missingLifetime: TimeInterval = 10
+
+    /// The answers that were given, and when they were given.
+    private static let cache = AnswerCache()
+
+    /// Looks a name up and keeps the answer for a while.
+    ///
+    /// The answer is kept so a burst of tries does not ask the network once
+    /// per try. A name that was found is kept for a minute, and a name that
+    /// was not found for a few seconds, so a phone that comes back is found
+    /// again soon.
+    public static func resolve(_ host: String) -> Answer {
+        let trimmed = host.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.isEmpty == false else { return .unknown }
+
+        let now = Date()
+        if let remembered = cache.answer(for: trimmed) {
+            let age = now.timeIntervalSince(remembered.at)
+            let lifetime = remembered.answer.isUnknown ? missingLifetime : foundLifetime
+            if age < lifetime { return remembered.answer }
+        }
+
+        let answer = lookUp(trimmed)
+        cache.remember(answer, for: trimmed, at: now)
+        cache.countLookup(for: trimmed)
+        return answer
+    }
+
+    /// Forgets every answer that was kept.
+    ///
+    /// A test that changes the network wants to ask the network again, and
+    /// not the answer from before the change.
+    static func clearCache() {
+        cache.removeAll()
+    }
+
+    /// Forgets the answer for one name.
+    static func clearCache(for host: String) {
+        cache.removeAll(for: host)
+    }
+
+    /// How many times the network was asked about one name.
+    ///
+    /// The tests use this to prove that a name is asked about once and not
+    /// once per try.
+    static func lookupCount(for host: String) -> Int {
+        cache.lookupCount(for: host)
+    }
+
+    /// Asks the network about a name.
+    private static func lookUp(_ host: String) -> Answer {
         var hints = addrinfo()
         hints.ai_family = AF_UNSPEC
         hints.ai_socktype = SOCK_STREAM
         hints.ai_flags = 0
 
         var result: UnsafeMutablePointer<addrinfo>?
-        let status = getaddrinfo(trimmed, nil, &hints, &result)
-        guard status == 0, let first = result else { return [] }
+        let status = getaddrinfo(host, nil, &hints, &result)
+        guard status == 0, let first = result else { return .unknown }
         defer { freeaddrinfo(first) }
 
         var found: [Candidate] = []
@@ -61,9 +150,11 @@ public enum HostResolver {
             cursor = info.pointee.ai_next
         }
 
+        guard found.isEmpty == false else { return .unusable }
+
         // The best address first: IPv4, then a global IPv6 address, then a
         // link-local IPv6 address.
-        return found.sorted { rank($0) < rank($1) }
+        return .addresses(found.sorted { rank($0) < rank($1) })
     }
 
     /// Puts an address in the order it should be tried.
@@ -186,5 +277,66 @@ public enum HostResolver {
         let bytes = buffer.map { UInt8(bitPattern: $0) }
         let end = bytes.firstIndex(of: 0) ?? bytes.endIndex
         return String(decoding: bytes[..<end], as: UTF8.self)
+    }
+}
+
+/// The answers that were given, and when they were given.
+///
+/// The answers are shared by every caller, because a name is worth asking
+/// about once. The lock keeps the answers safe, and the answers are only a
+/// short list.
+private final class AnswerCache: @unchecked Sendable {
+    /// One answer, and the moment it was given.
+    struct Entry {
+        var answer: HostResolver.Answer
+        var at: Date
+    }
+
+    /// How many answers are kept at most.
+    ///
+    /// The list is small. The oldest answers are dropped when it grows past
+    /// this many entries.
+    private static let limit = 64
+
+    private let lock = NSLock()
+    private var entries: [String: Entry] = [:]
+    private var lookups: [String: Int] = [:]
+
+    /// The answer that was given for a name, if there is one.
+    func answer(for host: String) -> Entry? {
+        lock.withLock { entries[host] }
+    }
+
+    /// Counts one question that was asked of the network.
+    func countLookup(for host: String) {
+        lock.withLock { lookups[host, default: 0] += 1 }
+    }
+
+    /// How many times the network was asked about a name.
+    func lookupCount(for host: String) -> Int {
+        lock.withLock { lookups[host] ?? 0 }
+    }
+
+    /// Keeps the answer for a name.
+    func remember(_ answer: HostResolver.Answer, for host: String, at: Date) {
+        lock.withLock {
+            entries[host] = Entry(answer: answer, at: at)
+            if entries.count > Self.limit {
+                let old = entries
+                    .sorted { $0.value.at < $1.value.at }
+                    .prefix(entries.count - Self.limit)
+                for entry in old { entries.removeValue(forKey: entry.key) }
+            }
+        }
+    }
+
+    /// Forgets every answer.
+    func removeAll() {
+        lock.withLock { entries.removeAll() }
+    }
+
+    /// Forgets the answer for one name.
+    func removeAll(for host: String) {
+        lock.withLock { _ = entries.removeValue(forKey: host) }
     }
 }

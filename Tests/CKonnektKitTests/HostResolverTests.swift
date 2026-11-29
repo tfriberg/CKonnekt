@@ -27,6 +27,47 @@ struct HostResolverTests {
         #expect(HostResolver.candidates(for: "").isEmpty)
     }
 
+    /// The network is asked about a name once, and the answer is kept.
+    ///
+    /// A name the network does not know takes five seconds to say so. A
+    /// burst of tries that asked every time would hold the app up for the
+    /// whole burst.
+    @Test("A name is asked about once and the answer is kept")
+    func keepsTheAnswer() {
+        let host = "no-such-host-keeps-the-answer.invalid"
+        HostResolver.clearCache(for: host)
+
+        let first = HostResolver.resolve(host)
+        let second = HostResolver.resolve(host)
+
+        #expect(first == .unknown)
+        #expect(second == .unknown)
+        #expect(first.isUnknown)
+        #expect(HostResolver.lookupCount(for: host) == 1)
+    }
+
+    /// A test that changes the network wants to ask it again.
+    @Test("Forgetting the answers asks the network again")
+    func forgetsTheAnswers() {
+        let host = "no-such-host-forgets-the-answer.invalid"
+        HostResolver.clearCache(for: host)
+
+        _ = HostResolver.resolve(host)
+        HostResolver.clearCache(for: host)
+        _ = HostResolver.resolve(host)
+
+        #expect(HostResolver.lookupCount(for: host) == 2)
+    }
+
+    /// A name the network knows gives the addresses to try.
+    @Test("A name the network knows gives its addresses")
+    func knownNameGivesItsAddresses() {
+        HostResolver.clearCache(for: "localhost")
+        let answer = HostResolver.resolve("localhost")
+        #expect(answer.addresses.isEmpty == false)
+        #expect(answer.isUnknown == false)
+    }
+
     /// An address that is already written out resolves to itself.
     @Test("A literal address resolves to itself")
     func literalAddressResolvesToItself() {

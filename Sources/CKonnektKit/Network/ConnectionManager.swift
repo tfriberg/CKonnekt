@@ -454,11 +454,30 @@ public final class ConnectionManager: @unchecked Sendable {
                 eventLoopGroup: group
             ) { [weak self] event in
                 self?.handle(udpEvent: event)
+            } shouldBroadcast: { [weak self] in
+                self?.mayAnnounceItself ?? true
             }
             try await udp.start(identity: identity, tcpPort: port)
             lock.withLock { udpDiscovery = udp }
         } catch {
             onEvent(.failure(.transport(error.localizedDescription)))
+        }
+    }
+
+    /// Whether the Mac may announce itself on the network right now.
+    ///
+    /// A phone that is connected already knows the Mac, and an announcement
+    /// makes it open a second connection. The second connection replaces the
+    /// first one, and the phone asks for everything again when it comes up.
+    /// The reference clients only announce themselves when they start and
+    /// when the network changes, so a phone never hears an announcement it
+    /// did not ask for.
+    ///
+    /// While no phone is connected the announcement goes out as before, so a
+    /// phone that starts later still finds the Mac.
+    private var mayAnnounceItself: Bool {
+        lock.withLock {
+            peers.values.contains { $0.device.isPaired && $0.link != nil } == false
         }
     }
 

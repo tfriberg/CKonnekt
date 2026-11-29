@@ -71,6 +71,17 @@ public final class UdpDiscovery: @unchecked Sendable {
     private let onEvent: @Sendable (Event) -> Void
     private let group: EventLoopGroup
 
+    /// Whether the identity may go out right now.
+    ///
+    /// A phone that is already connected does not need to hear from the Mac
+    /// again, and an announcement makes it open a second connection. The
+    /// reference clients announce themselves once when they start and again
+    /// when the network changes, so a phone never hears an announcement it
+    /// did not ask for. This app repeats the announcement, so a phone that
+    /// starts later still finds the Mac, but only while no phone is
+    /// connected.
+    private let shouldBroadcast: @Sendable () -> Bool
+
     private let lock = NSLock()
     private var channel: Channel?
     private var broadcastTask: RepeatedTask?
@@ -87,16 +98,19 @@ public final class UdpDiscovery: @unchecked Sendable {
     ///   - configuration: How the discovery is set up.
     ///   - eventLoopGroup: The group the socket runs on.
     ///   - onEvent: Where the findings are reported.
+    ///   - shouldBroadcast: Whether the identity may go out right now.
     public init(
         ownDeviceId: String,
         configuration: Configuration = Configuration(),
         eventLoopGroup: EventLoopGroup,
-        onEvent: @escaping @Sendable (Event) -> Void
+        onEvent: @escaping @Sendable (Event) -> Void,
+        shouldBroadcast: @escaping @Sendable () -> Bool = { true }
     ) {
         self.ownDeviceId = ownDeviceId
         self.configuration = configuration
         self.group = eventLoopGroup
         self.onEvent = onEvent
+        self.shouldBroadcast = shouldBroadcast
     }
 
     // MARK: - Lifecycle
@@ -154,6 +168,16 @@ public final class UdpDiscovery: @unchecked Sendable {
             delay: .seconds(interval)
         ) { [weak self] _ in
             guard let self else { return }
+            // A phone that is connected already knows the Mac, and an
+            // announcement makes it open a second connection. The reference
+            // clients never do that, because they only announce themselves
+            // when they start and when the network changes.
+            guard self.shouldBroadcast() else {
+                DebugLog.write(
+                    "[CKonnekt] the identity is not announced: a phone is connected"
+                )
+                return
+            }
             // The identity is read for every broadcast, so a name the user
             // changes is in the next one.
             let (identity, port, channel) = self.lock.withLock { () -> (DeviceIdentity?, UInt16, Channel?) in
@@ -229,6 +253,11 @@ public final class UdpDiscovery: @unchecked Sendable {
             return
         }
 
+        // The announcement is told apart from the rest of the traffic in the
+        // log, because a phone that hears it opens a connection to this Mac.
+        DebugLog.write(
+            "[CKonnekt] announced \(identity.name) on the network at port \(tcpPort)"
+        )
         let envelope = AddressedEnvelope(remoteAddress: address, data: buffer)
         channel.writeAndFlush(envelope, promise: nil)
     }

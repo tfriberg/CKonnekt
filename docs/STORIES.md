@@ -458,10 +458,12 @@ Acceptance:
   the text.
 - [unit] A packet with `isCancel: true` removes the notification instead of
   showing it.
-- [unit] A one-time code or a password in an alert is shown as dots, in
-  Notification Center and in the app's own list, the way Android and
-  GrapheneOS keep them out of sight. The store keeps the whole alert, so the
-  code can still be copied, and one alert at a time can be shown in full.
+- [unit] A one-time code or a password in an alert can be shown as dots, in
+  Notification Center and in the app's own list. The store keeps the whole
+  alert, so the code can still be copied, and one alert at a time can be
+  shown in full. The hiding is off to begin with, because that is what the
+  stock clients do: the phone decides what to hide, and Android keeps a code
+  out of sight while the phone is locked.
 - [unit] An alert that carries a conversation shows the conversation, not
   only the last message. The phone sends the messages as objects, each with
   a `sender` and a `content`.
@@ -471,7 +473,7 @@ Acceptance:
   popup. The phone sends the alerts it already had when the Mac asks for
   them with that flag.
 - [snap] Settings has a switch that turns the hiding of codes and passwords
-  on and off. It is on by default.
+  on and off. It is off by default, the way the stock clients behave.
 Status: in progress. The packet is read, the notification is shown, and an
 alert the phone takes away is taken off the desktop. The list in the app
 keeps the same alerts, newest first. A reconnect now asks for the phone's
@@ -483,9 +485,15 @@ alert even while the app is in front. On this Mac the installed build is
 signed ad hoc, and macOS rejects Notification Center for such a build with
 `UNErrorDomain` code 1. The app says so instead of pretending the alert was
 delivered. A build signed with an Apple Development identity is still needed
-for the live phone test. The secrets in an alert are now hidden as well: a
+for the live phone test. The secrets in an alert can be hidden as well: a
 code or a password is shown as dots until the user asks to see one alert in
-full.
+full. That hiding is off by default now. The reference clients do not hide
+anything on the desktop: the phone decides what to hide, and Android's
+"Sensitive notification content hidden" is the system's own wording for a
+locked phone, not something KDE Connect sends. The stock desktop client
+shows the text as it was received, and even copies a code to the clipboard in
+addition to showing it. The Mac's own hiding stays as a switch for anyone
+who wants it, and the copy action is unchanged.
 
 The conversation of an alert was read as a list of plain strings, but the
 phone sends a list of objects with a `sender` and a `content`. The Mac
@@ -1094,6 +1102,13 @@ Acceptance:
   known failures use **Try again**. A retry reuses the same bubble, and a
   provider record that cannot be assigned to either attempt is left
   unconfirmed instead of being guessed as sent.
+- [self] A text written while the phone is away waits for it. The bubble
+  says **Waiting for the phone**, it survives a restart of the app, it goes
+  out by itself when the link comes back, and **Do not send** takes it out
+  of the queue.
+- [self] The Mac asks the phone for the conversation a text went to, and
+  asks again while the text is on its way, so the phone's own copy of the
+  text can confirm the bubble.
 - [unit] The mute request has the protocol type and an empty body; code
   detection follows KDE Connect's four-to-ten-digit rule; suppression
   precedence and timing, payload hashes, icon-cache integrity, exact device
@@ -1121,6 +1136,17 @@ phone-to-Mac clipboard transfer and one text delivery have been checked
 successfully; no further text is sent without explicit approval. Live muting
 and icon delivery remain. Notification Center delivery is also blocked while
 the app is ad-hoc signed; macOS requires a stable Apple Development identity.
+
+The phone says nothing about a text it was asked to send, and the text in the
+phone's own message list is the only proof that it went out. The Mac never
+asked for that list, so every text it sent ended as **Android status
+unavailable** even when the phone had sent it. The Mac now asks for the
+conversation the text went to, and asks again while the text is on its way.
+
+A text written while the phone was away used to be lost. It now waits for the
+phone, says so, and goes out by itself when the link comes back. The stock
+desktop client drops such a text, so this is the one place where CKonnekt is
+more careful than the reference.
 
 ### R-003 Stream large file transfers
 As the user, I send a large file without the Mac having to hold the whole

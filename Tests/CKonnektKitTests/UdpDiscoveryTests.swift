@@ -187,6 +187,118 @@ struct UdpDiscoveryTests {
         #expect(phoneLog.found.count >= 2)
     }
 
+    /// The Mac stays quiet while a phone is connected.
+    ///
+    /// An announcement makes the phone open a second connection, and the
+    /// second connection replaces the first one. The reference clients only
+    /// announce themselves when they start and when the network changes, so
+    /// a phone never hears an announcement it did not ask for.
+    @Test("The identity is not announced again while a phone is connected")
+    func doesNotAnnounceWhileAPhoneIsConnected() async throws {
+        let group = MultiThreadedEventLoopGroup(numberOfThreads: 2)
+        defer { Task { try? await group.shutdownGracefully() } }
+
+        let macId = DeviceId.generate()
+        let phoneId = DeviceId.generate()
+
+        let phoneLog = UdpLog()
+        let phone = UdpDiscovery(
+            ownDeviceId: phoneId,
+            configuration: .init(
+                listenPort: 0,
+                broadcastAddress: "127.0.0.1",
+                broadcastPort: nil,
+                broadcastInterval: 3600,
+                acceptsLoopback: true
+            ),
+            eventLoopGroup: group
+        ) { event in
+            if case .found(let device) = event { phoneLog.record(device) }
+        }
+        let phonePort = try await phone.start(
+            identity: DeviceIdentity(id: phoneId, name: "Test Phone"),
+            tcpPort: 1717
+        )
+        defer { phone.stop() }
+
+        // The Mac announces itself once, and then stays quiet.
+        let mac = UdpDiscovery(
+            ownDeviceId: macId,
+            configuration: .init(
+                listenPort: 0,
+                broadcastAddress: "127.0.0.1",
+                broadcastPort: phonePort,
+                broadcastInterval: 2,
+                acceptsLoopback: true
+            ),
+            eventLoopGroup: group,
+            onEvent: { _ in },
+            shouldBroadcast: { false }
+        )
+        try await mac.start(identity: DeviceIdentity(id: macId, name: "Mac"), tcpPort: 1716)
+        defer { mac.stop() }
+
+        try await waitForDevice(phoneLog)
+
+        // The repeat would have come by now, and the phone would have heard
+        // it.
+        try await Task.sleep(for: .seconds(6))
+        #expect(phoneLog.found.count == 1)
+    }
+
+    /// The Mac keeps announcing itself while no phone is connected.
+    ///
+    /// A phone that starts later has to find the Mac, and the announcement
+    /// is how it does that on a network where multicast does not get
+    /// through.
+    @Test("The identity is announced again while no phone is connected")
+    func announcesAgainWhileNoPhoneIsConnected() async throws {
+        let group = MultiThreadedEventLoopGroup(numberOfThreads: 2)
+        defer { Task { try? await group.shutdownGracefully() } }
+
+        let macId = DeviceId.generate()
+        let phoneId = DeviceId.generate()
+
+        let phoneLog = UdpLog()
+        let phone = UdpDiscovery(
+            ownDeviceId: phoneId,
+            configuration: .init(
+                listenPort: 0,
+                broadcastAddress: "127.0.0.1",
+                broadcastPort: nil,
+                broadcastInterval: 3600,
+                acceptsLoopback: true
+            ),
+            eventLoopGroup: group
+        ) { event in
+            if case .found(let device) = event { phoneLog.record(device) }
+        }
+        let phonePort = try await phone.start(
+            identity: DeviceIdentity(id: phoneId, name: "Test Phone"),
+            tcpPort: 1717
+        )
+        defer { phone.stop() }
+
+        let mac = UdpDiscovery(
+            ownDeviceId: macId,
+            configuration: .init(
+                listenPort: 0,
+                broadcastAddress: "127.0.0.1",
+                broadcastPort: phonePort,
+                broadcastInterval: 2,
+                acceptsLoopback: true
+            ),
+            eventLoopGroup: group,
+            onEvent: { _ in },
+            shouldBroadcast: { true }
+        )
+        try await mac.start(identity: DeviceIdentity(id: macId, name: "Mac"), tcpPort: 1716)
+        defer { mac.stop() }
+
+        try await waitForDevices(phoneLog, 2)
+        #expect(phoneLog.found.count >= 2)
+    }
+
     /// The Mac hears its own broadcast and ignores it.
     @Test("Our own broadcast is ignored")
     func ignoresItsOwnBroadcast() async throws {        let group = MultiThreadedEventLoopGroup(numberOfThreads: 1)
