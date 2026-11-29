@@ -2365,6 +2365,12 @@ final class AppModel {
     /// The thread the user has open, so a new message there is not unread.
     var openThreadUid: UUID?
 
+    /// The task that keeps asking the phone for the open conversation.
+    ///
+    /// It runs only while a text in that conversation is waiting for the
+    /// phone's own copy of it.
+    @ObservationIgnored private var conversationWatchTask: Task<Void, Never>?
+
     /// Asks the phone for its conversations.
     func requestConversations() {
         guard let device = selectedDevice else { return }
@@ -2380,8 +2386,47 @@ final class AppModel {
         // is nothing to ask for yet. A conversation the phone knows by two
         // ids is asked for by both, so no message is left out.
         for id in thread.remoteThreadIds {
-            manager.send(SmsRequests.conversation(threadId: id), to: device.id)
+            sendPacketQuietly(SmsRequests.conversation(threadId: id), to: device.id)
         }
+        keepAskingForTheConversation(thread, device: device)
+    }
+
+    /// Asks for the open conversation again while a text is waiting.
+    ///
+    /// The phone answers a request for a conversation with one packet, so
+    /// asking a few times costs little. The text is confirmed by the first
+    /// answer that carries it.
+    ///
+    /// The stock desktop client does the same with a timer that re-fetches
+    /// the pending items, and it matters when the phone reconnects or an
+    /// answer was lost. It is also the only way an older text finds its
+    /// confirmation: the phone answers a request for all the conversations
+    /// with the newest text of each one, so an older text only comes back
+    /// when its own conversation is asked for.
+    private func keepAskingForTheConversation(_ thread: MessageThread, device: LiveDevice) {
+        conversationWatchTask?.cancel()
+        let uid = thread.uid
+        conversationWatchTask = Task { [weak self] in
+            for _ in 0..<30 {
+                try? await Task.sleep(for: .seconds(10))
+                guard let self, Task.isCancelled == false else { return }
+                guard self.openThreadUid == uid else { return }
+                guard let open = self.conversations().first(where: { $0.uid == uid }) else { return }
+                guard self.shouldAskForTheConversationAgain(open) else { return }
+                for id in thread.remoteThreadIds {
+                    self.sendPacketQuietly(SmsRequests.conversation(threadId: id), to: device.id)
+                }
+            }
+        }
+    }
+
+    /// Whether the open conversation should be asked for again.
+    ///
+    /// The phone's own copy of a text can confirm a Mac attempt that is still
+    /// waiting for it, so the conversation is asked for again until every
+    /// text in it has been confirmed.
+    func shouldAskForTheConversationAgain(_ thread: MessageThread) -> Bool {
+        thread.messages.contains { SmsDelivery.mayStillBeConfirmed($0.deliveryState) }
     }
 
     /// The phone a conversation belongs to.

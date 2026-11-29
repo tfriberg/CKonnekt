@@ -161,6 +161,21 @@ public enum SmsDelivery: String, Sendable {
         state == SmsDelivery.sending.rawValue
     }
 
+    /// True when the phone's own copy of the text may still confirm it.
+    ///
+    /// The phone answers a request for a conversation with the texts it has,
+    /// and a text the Mac sent is among them. That answer can confirm a text
+    /// that is on its way, and also one that was called unconfirmed or
+    /// failed, because the phone may have sent it after all.
+    public static func mayStillBeConfirmed(_ state: String) -> Bool {
+        state == SmsDelivery.sending.rawValue
+            || state == SmsDelivery.androidSending.rawValue
+            || state == SmsDelivery.failed.rawValue
+            || state == SmsDelivery.androidFailed.rawValue
+            || state == SmsDelivery.unconfirmed.rawValue
+            || state == SmsDelivery.queued.rawValue
+    }
+
     /// True when the user may send the text again from its bubble.
     public static func isRetryable(_ state: String) -> Bool {
         state == SmsDelivery.failed.rawValue

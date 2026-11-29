@@ -1299,6 +1299,32 @@ enum SelfTest {
         check("the resend action says Send again",
               SmsDelivery.resendTitle(for: stale.deliveryState) == "Send again")
 
+        // The phone's own copy of a text can confirm a Mac attempt that is
+        // still waiting for it, so the open conversation is asked for again
+        // until every text in it has been confirmed. This is also the only
+        // way an older text finds its confirmation: the phone answers a
+        // request for all the conversations with the newest text of each
+        // one.
+        check("a conversation with an unconfirmed text is asked for again",
+              model.shouldAskForTheConversationAgain(alex))
+        let settledThread = MessageThread(
+            threadId: "77",
+            address: "+1 202 555 0177",
+            deviceId: "alex"
+        )
+        let settled = Message(
+            messageId: UUID().uuidString,
+            body: "Already confirmed",
+            isOutgoing: true
+        )
+        settled.deliveryState = SmsDelivery.sent.rawValue
+        settled.thread = settledThread
+        context.insert(settledThread)
+        context.insert(settled)
+        try? context.save()
+        check("a conversation where every text is confirmed is not asked for again",
+              model.shouldAskForTheConversationAgain(settledThread) == false)
+
         // Opening the Messages page clears every unread conversation. Opening
         // one conversation also clears that conversation's count.
         model.markAllMessagesRead()

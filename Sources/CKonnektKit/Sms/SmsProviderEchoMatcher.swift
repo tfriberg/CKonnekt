@@ -116,12 +116,7 @@ public enum SmsProviderEchoMatcher {
 
     /// True while a local attempt may still receive a provider status.
     private static func isWaiting(_ state: String) -> Bool {
-        state == SmsDelivery.sending.rawValue
-            || state == SmsDelivery.androidSending.rawValue
-            || state == SmsDelivery.failed.rawValue
-            || state == SmsDelivery.androidFailed.rawValue
-            || state == SmsDelivery.unconfirmed.rawValue
-            || state == SmsDelivery.queued.rawValue
+        SmsDelivery.mayStillBeConfirmed(state)
     }
 
     /// True when a provider id may be used for this recipient.
