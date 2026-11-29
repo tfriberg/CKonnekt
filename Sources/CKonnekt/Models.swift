@@ -330,6 +330,20 @@ final class PhoneNotification {
     }
 }
 
+/// A batch of messages the phone sent in one packet.
+struct PhoneMessageBatch {
+    /// The messages in the packet.
+    var messages: [SmsMessage]
+    /// The conversation the messages belong to, when the phone named it in
+    /// the packet rather than in each message.
+    var threadId: String
+
+    init(messages: [SmsMessage], threadId: String = "") {
+        self.messages = messages
+        self.threadId = threadId
+    }
+}
+
 /// An app on the phone that has sent an alert.
 ///
 /// The settings screen lists these, so the user can stop one app from
@@ -822,11 +836,15 @@ final class AppModel {
     }
     /// Whether the secrets in a phone's alerts are hidden.
     ///
-    /// This is on by default. A one-time code or a password in an alert is
-    /// shown as dots, so it cannot be read over a shoulder or from a lock
-    /// screen. The code can still be copied, and one alert at a time can be
-    /// shown in full.
-    var hidesSensitiveContent: Bool = true {
+    /// This is off by default, because that is what the stock clients do.
+    /// The phone decides what to hide: Android keeps a code out of sight
+    /// while the phone is locked, and the stock desktop client shows the
+    /// text as it was received. The switch turns the Mac's own hiding on for
+    /// anyone who wants it. A one-time code or a password in an alert is
+    /// then shown as dots, so it cannot be read over a shoulder or from a
+    /// lock screen. The code can still be copied, and one alert at a time
+    /// can be shown in full.
+    var hidesSensitiveContent: Bool = false {
         didSet {
             // Test and snapshot runs use their own store. They must not
             // change the preferences in the user's real app.
@@ -969,11 +987,12 @@ final class AppModel {
         self.copiesVerificationCodesAutomatically = Store.isOverridden
             ? false
             : UserDefaults.standard.bool(forKey: Self.copyVerificationCodesKey)
-        // The secrets in an alert are hidden unless the user says otherwise.
+        // The secrets in an alert are shown as the phone sent them, unless
+        // the user asks for them to be hidden.
         self.hidesSensitiveContent = Store.isOverridden
-            ? true
+            ? false
             : (UserDefaults.standard.object(forKey: Self.hideSensitiveContentKey) == nil
-                ? true
+                ? false
                 : UserDefaults.standard.bool(forKey: Self.hideSensitiveContentKey))
         self.sharesClipboardAutomatically = Store.isOverridden
             ? false
@@ -1785,6 +1804,14 @@ final class AppModel {
         return manager.send(packet, to: deviceId)
     }
 
+    /// Sends one protocol packet and says nothing about what happened.
+    ///
+    /// Some packets are asked for again and again, and the answer to one of
+    /// them is not worth a line in the log or a branch in the caller.
+    private func sendPacketQuietly(_ packet: NetworkPacket, to deviceId: String) {
+        _ = sendPacket(packet, to: deviceId)
+    }
+
     /// What is on the Mac clipboard right now.
     ///
     /// The Clipboard page shows it, so the user can see what is waiting to
@@ -2436,6 +2463,9 @@ final class AppModel {
     }
 
     /// Puts a text on the wire and watches it until the phone answers.
+    ///
+    /// A text the phone is not ready for waits in the app instead of being
+    /// lost. It goes out as soon as the link comes back.
     private func putOnTheWire(_ message: Message, to thread: MessageThread) {
         guard let device = device(for: thread) else {
             let reason = thread.deviceId.isEmpty
@@ -2455,9 +2485,106 @@ final class AppModel {
             message.deliveryStartedAt = Date.now
             try? container.mainContext.save()
             watch(message, after: SmsDelivery.timeout)
-        case .noPhone, .linkNotReady, .notPaired, .notSupported:
+            // The phone says nothing about a text it was asked to send. The
+            // only proof that it went out is the text in the phone's own
+            // message database, and the phone sends that only when it is
+            // asked. So the Mac asks for the conversation the text went to.
+            askForTheEcho(of: message, thread: thread, device: device)
+        case .linkNotReady:
+            // The phone is away. The text waits for it.
+            message.deliveryState = SmsDelivery.queued.rawValue
+            message.deliveryError = SmsDelivery.queuedReason
+            message.deliveryStartedAt = nil
+            try? container.mainContext.save()
+            DebugLog.write("[CKonnekt] the phone was away, so the text waits for it")
+        case .noPhone, .notPaired, .notSupported:
             callFailed(message, reason: outcome.reason)
         }
+    }
+
+    /// Asks the phone for the conversation a text went to.
+    ///
+    /// The phone answers with the messages of that conversation, and the text
+    /// the Mac sent is among them. That answer is what says the text went
+    /// out. The stock desktop client gets the same answer from its timer,
+    /// which asks for the conversation again and again.
+    private func askForTheEcho(of message: Message, thread: MessageThread, device: LiveDevice) {
+        let threadIds = thread.remoteThreadIds
+        guard threadIds.isEmpty == false else {
+            // The phone does not know the conversation yet, so the Mac asks
+            // for all of them. The new conversation is among the answer.
+            sendPacketQuietly(SmsRequests.conversations(), to: device.id)
+            return
+        }
+        for id in threadIds {
+            sendPacketQuietly(SmsRequests.conversation(threadId: id), to: device.id)
+        }
+        keepAskingForTheEcho(of: message, thread: thread, device: device)
+    }
+
+    /// Asks for the conversation again while the text is on its way.
+    ///
+    /// The phone answers a request for a conversation with one packet, so
+    /// asking a few times costs little. The text is confirmed by the first
+    /// answer that carries it.
+    private func keepAskingForTheEcho(
+        of message: Message,
+        thread: MessageThread,
+        device: LiveDevice
+    ) {
+        let id = message.uid
+        Task { [weak self] in
+            for _ in 0..<6 {
+                try? await Task.sleep(for: .seconds(2))
+                guard let self else { return }
+                guard self.isStillOnItsWay(id) else { return }
+                let threadIds = thread.remoteThreadIds
+                if threadIds.isEmpty {
+                    self.sendPacketQuietly(SmsRequests.conversations(), to: device.id)
+                } else {
+                    for threadId in threadIds {
+                        self.sendPacketQuietly(SmsRequests.conversation(threadId: threadId), to: device.id)
+                    }
+                }
+            }
+        }
+    }
+
+    /// True while the text has not been answered by the phone.
+    private func isStillOnItsWay(_ id: UUID) -> Bool {
+        let stored = (try? container.mainContext.fetch(FetchDescriptor<Message>())) ?? []
+        guard let message = stored.first(where: { $0.uid == id }) else { return false }
+        return SmsDelivery.isWaiting(message.deliveryState)
+    }
+
+    /// Sends the texts that waited for a phone that was away.
+    ///
+    /// The texts go out when the link comes back, so nothing the user wrote
+    /// while the phone was away is lost.
+    func sendTextsThatWaited(deviceId: String) {
+        let context = container.mainContext
+        let stored = (try? context.fetch(FetchDescriptor<Message>())) ?? []
+        let waiting = stored.filter {
+            SmsDelivery.isQueued($0.deliveryState) && $0.thread?.deviceId == deviceId
+        }
+        guard waiting.isEmpty == false else { return }
+        for message in waiting {
+            guard let thread = message.thread else { continue }
+            DebugLog.write("[CKonnekt] sending a text that waited for the phone")
+            putOnTheWire(message, to: thread)
+        }
+    }
+
+    /// Takes a text that is waiting for the phone out of the queue.
+    ///
+    /// The text is not sent. The bubble goes away, the way a message that
+    /// was never sent goes away.
+    func cancelWaitingText(_ message: Message) {
+        guard SmsDelivery.isQueued(message.deliveryState) else { return }
+        let context = container.mainContext
+        context.delete(message)
+        try? context.save()
+        DebugLog.write("[CKonnekt] a text that waited for the phone was cancelled")
     }
 
     /// Calls a text failed, so the user sees that it did not go out.
@@ -2515,20 +2642,22 @@ final class AppModel {
 
     /// Looks after the texts that were on their way.
     ///
-    /// A queued text found after a restart never reached the transport and
-    /// is known to have failed. A text that was on the wire is called
-    /// unconfirmed, not failed, when Android has not reported a matching
-    /// provider status in time.
+    /// A text that is waiting for the phone stays waiting, even after a
+    /// restart, and goes out when the phone is back. A text that was on the
+    /// wire is called unconfirmed, not failed, when Android has not reported
+    /// a matching provider status in time.
     func lookAfterTextsOnTheirWay() {
         let context = container.mainContext
         let stored = (try? context.fetch(FetchDescriptor<Message>())) ?? []
         var changed = false
         for message in stored {
-            if message.deliveryState == SmsDelivery.queued.rawValue {
-                message.deliveryState = SmsDelivery.failed.rawValue
-                message.deliveryError = SmsDelivery.queuedInterruptedReason
-                message.deliveryStartedAt = nil
-                changed = true
+            if SmsDelivery.isQueued(message.deliveryState) {
+                // The text waits for the phone. It is still waiting after a
+                // restart, and it goes out when the phone is back.
+                if message.deliveryError != SmsDelivery.queuedReason {
+                    message.deliveryError = SmsDelivery.queuedReason
+                    changed = true
+                }
                 continue
             }
             guard SmsDelivery.isWaiting(message.deliveryState) else { continue }
@@ -2642,6 +2771,47 @@ final class AppModel {
         try? context.save()
     }
 
+    /// The messages the phone sent that are not in the store yet.
+    ///
+    /// The phone answers a request for the conversations with one packet per
+    /// conversation, so a refresh arrives as a burst of dozens of packets.
+    /// The burst waits here for a moment and is then put in the store in one
+    /// go, with one write, instead of one write per packet.
+    @ObservationIgnored private var bufferedPhoneMessages: [PhoneMessageBatch] = []
+    /// The task that puts the buffered messages in the store.
+    @ObservationIgnored private var phoneMessageFlushTask: Task<Void, Never>?
+
+    /// Puts a batch of messages the phone sent into the buffer.
+    ///
+    /// The wait is short, so a message the user is waiting for still shows
+    /// up at once, while a burst of packets costs one write instead of
+    /// dozens.
+    private func bufferPhoneMessages(
+        _ messages: [SmsMessage],
+        threadId: String,
+        deviceId: String
+    ) {
+        guard messages.isEmpty == false else { return }
+        bufferedPhoneMessages.append(
+            PhoneMessageBatch(messages: messages, threadId: threadId)
+        )
+        phoneMessageFlushTask?.cancel()
+        phoneMessageFlushTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(200))
+            guard Task.isCancelled == false else { return }
+            self?.flushPhoneMessages(deviceId: deviceId)
+        }
+    }
+
+    /// Puts the buffered messages in the store.
+    private func flushPhoneMessages(deviceId: String) {
+        let batches = bufferedPhoneMessages
+        bufferedPhoneMessages = []
+        phoneMessageFlushTask = nil
+        guard batches.isEmpty == false else { return }
+        merge(batches, deviceId: deviceId)
+    }
+
     /// Takes the messages the phone sent and puts them in the store.
     ///
     /// The phone sends the newest message of every conversation when the app
@@ -2658,12 +2828,32 @@ final class AppModel {
         threadId fallbackThreadId: String = "",
         deviceId: String = ""
     ) {
+        merge(
+            [PhoneMessageBatch(messages: messages, threadId: fallbackThreadId)],
+            deviceId: deviceId
+        )
+    }
+
+    /// Takes several batches of messages from the phone in one go.
+    ///
+    /// The phone answers a request for the conversations with one packet per
+    /// conversation, so a refresh arrives as a burst of dozens of packets.
+    /// The burst is put in the store in one go, with one write, instead of
+    /// one write per packet.
+    func merge(
+        _ batches: [PhoneMessageBatch],
+        deviceId: String = ""
+    ) {
+        let messages = batches.flatMap { batch in
+            batch.messages.map { incoming in
+                (incoming: incoming, remoteId: incoming.threadId.isEmpty ? batch.threadId : incoming.threadId)
+            }
+        }
         guard messages.isEmpty == false else { return }
         let context = container.mainContext
         var stored = (try? context.fetch(FetchDescriptor<MessageThread>())) ?? []
 
-        for incoming in messages {
-            let remoteId = incoming.threadId.isEmpty ? fallbackThreadId : incoming.threadId
+        for (incoming, remoteId) in messages {
             guard remoteId.isEmpty == false else { continue }
 
             // The phone's echo of a message the Mac sent: the bubble is
@@ -4233,7 +4423,7 @@ final class AppModel {
             handleMultimediaControl(request, from: deviceId)
         case NetworkPacket.PacketType.smsMessages.rawValue:
             // The phone answers every request about texts with messages.
-            merge(
+            bufferPhoneMessages(
                 SmsMessage.parse(packet),
                 threadId: packet.string("thread_id") ?? packet.string("threadId") ?? "",
                 deviceId: deviceId
@@ -4818,6 +5008,8 @@ final class AppModel {
                 // The phone's file server is asked for, so the Files page can
                 // show the phone's folders.
                 manager.send(SftpPackets.startBrowsing(), to: device.id)
+                // The texts that waited for this phone go out now.
+                sendTextsThatWaited(deviceId: device.id)
             }
         }
         // The unpaired devices that are no longer on the network are taken

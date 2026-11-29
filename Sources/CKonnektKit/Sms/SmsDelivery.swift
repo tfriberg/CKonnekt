@@ -65,6 +65,13 @@ public enum SmsDelivery: String, Sendable {
     public static let unconfirmedReason =
         "Android status is unavailable for this text. It may still send; sending again can deliver it twice."
 
+    /// The reason shown while the text waits for the phone.
+    ///
+    /// The phone was away when the text was written. It goes out as soon as
+    /// the phone is back, so nothing is lost.
+    public static let queuedReason =
+        "The phone was away when this was written. The text goes out as soon as the phone is back."
+
     /// The reason shown while Android reports that the text is still sending.
     ///
     /// The provider still owns the message, so sending it again can create a
@@ -82,8 +89,10 @@ public enum SmsDelivery: String, Sendable {
         "Android sent a matching record, but CKonnekt cannot tell whether it belongs to the earlier or repeated attempt."
 
     /// The reason shown when the app closed before a queued text went out.
-    public static let queuedInterruptedReason =
-        "The app closed before this text was put on the wire."
+    ///
+    /// The text waits for the phone, so a restart does not lose it. The
+    /// reason is the same one a text that is still waiting carries.
+    public static let queuedInterruptedReason = queuedReason
 
     /// The title shown for a delivery state.
     ///
@@ -93,7 +102,7 @@ public enum SmsDelivery: String, Sendable {
     public static func title(for state: String) -> String {
         guard let current = SmsDelivery(rawValue: state) else { return state }
         switch current {
-        case .queued: return "Queued"
+        case .queued: return "Waiting for the phone"
         case .sending: return "Sent from Mac"
         case .androidSending: return "Android is sending"
         case .sent: return "Android reported sent"
@@ -133,13 +142,18 @@ public enum SmsDelivery: String, Sendable {
             // A state that is settled stays settled.
             return current.rawValue
         case .queued:
-            // A queued text was never handed to the transport. If the app
-            // comes back and still finds it queued, it is safe to call failed.
-            return SmsDelivery.failed.rawValue
+            // A queued text waits for the phone. It is still waiting after
+            // any length of time, and after a restart.
+            return current.rawValue
         case .sending:
             if waited >= timeout { return SmsDelivery.unconfirmed.rawValue }
             return current.rawValue
         }
+    }
+
+    /// True when the text is waiting for the phone to come back.
+    public static func isQueued(_ state: String) -> Bool {
+        state == SmsDelivery.queued.rawValue
     }
 
     /// True when the text is still waiting for Android.

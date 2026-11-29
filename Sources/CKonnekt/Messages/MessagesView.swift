@@ -450,9 +450,19 @@ private struct MessageBubble: View {
         ) {
             switch status {
             case .queued:
-                Text("Queued…")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
+                VStack(alignment: .trailing, spacing: Space.xs) {
+                    Label(SmsDelivery.title(for: status.rawValue), systemImage: "clock.badge.exclamationmark")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                    Text(SmsDelivery.queuedReason)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.trailing)
+                    Button("Do not send") { model.cancelWaitingText(message) }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .help("Take this text out of the queue. It is not sent.")
+                }
             case .sending:
                 Label(SmsDelivery.title(for: status.rawValue), systemImage: "clock")
                     .font(.caption2)

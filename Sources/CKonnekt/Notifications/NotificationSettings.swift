@@ -54,7 +54,7 @@ struct NotificationSettings: View {
             }
             SettingsSection(
                 "Sensitive Content",
-                footer: "On by default. A one-time code or a password in an alert is shown as dots, in Notification Center and in this app. The code can still be copied, and one alert at a time can be shown in full."
+                footer: "Off by default, the way the stock clients behave: the phone decides what to hide, and Android keeps a code out of sight while the phone is locked. Turn this on and the Mac hides a one-time code or a password in an alert as well, in Notification Center and in this app. The code can still be copied, and one alert at a time can be shown in full."
             ) {
                 SettingsRow("Hide codes and passwords") {
                     SettingsSwitch(

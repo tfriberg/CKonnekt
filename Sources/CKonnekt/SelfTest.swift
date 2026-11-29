@@ -965,6 +965,48 @@ enum SelfTest {
               SelfTestPacketTransport.shared.attempts.last?.deviceId == "alex")
         check("the conversation shows the sent text", alex.snippet == "See you at seven")
 
+        // The phone says nothing about a text it was asked to send. The only
+        // proof that it went out is the text in the phone's own message
+        // database, and the phone sends that only when it is asked. So the
+        // Mac asks for the conversation the text went to.
+        check("the Mac asks for the conversation the text went to",
+              SelfTestPacketTransport.shared.attempts.contains {
+                  $0.packet.type == NetworkPacket.PacketType.smsRequestConversation.rawValue
+                      && $0.deviceId == "alex"
+              })
+
+        // A text the phone is not ready for waits for it instead of being
+        // lost.
+        SelfTestPacketTransport.shared.reset(outcome: .linkNotReady)
+        check("a text can be written while the phone is away",
+              model.sendText("I will call you later", to: alex))
+        let waiting = alex.messages.first { $0.body == "I will call you later" }
+        check("the text waits for the phone",
+              waiting?.deliveryState == SmsDelivery.queued.rawValue)
+        check("the waiting text says what it is waiting for",
+              waiting?.deliveryError == SmsDelivery.queuedReason)
+        check("the waiting text is labelled as waiting",
+              waiting.map { SmsDelivery.title(for: $0.deliveryState) } == "Waiting for the phone")
+
+        // The phone comes back, and the text goes out.
+        SelfTestPacketTransport.shared.reset(outcome: .sent)
+        model.sendTextsThatWaited(deviceId: "alex")
+        check("the waiting text goes out when the phone is back",
+              waiting?.deliveryState == SmsDelivery.sending.rawValue)
+
+        // A waiting text can be taken out of the queue.
+        SelfTestPacketTransport.shared.reset(outcome: .linkNotReady)
+        check("a text can be written while the phone is away",
+              model.sendText("Never mind then", to: alex))
+        if let neverMind = alex.messages.first(where: { $0.body == "Never mind then" }) {
+            model.cancelWaitingText(neverMind)
+            check("a waiting text can be taken out of the queue",
+                  alex.messages.contains { $0.body == "Never mind then" } == false)
+        } else {
+            check("a waiting text can be taken out of the queue", false)
+        }
+        SelfTestPacketTransport.shared.reset(outcome: .sent)
+
         if let pending {
             // A rejected transport makes the same bubble retryable. Retrying
             // reuses its row instead of making a duplicate.
@@ -2760,7 +2802,15 @@ enum SelfTest {
               row?.text == "Your verification code is 482193.")
         check("the hidden code can still be found",
               model.verificationCode(for: row ?? PhoneNotification(notificationId: "none")) == "482193")
-        check("the secrets are hidden by default", model.hidesSensitiveContent)
+        check("the secrets are shown as the phone sent them by default",
+              model.hidesSensitiveContent == false)
+        check("the hiding can be turned on",
+              {
+                  model.hidesSensitiveContent = true
+                  let on = model.hidesSensitiveContent
+                  model.hidesSensitiveContent = false
+                  return on
+              }())
 
         // The user can show one alert in full.
         if let row {

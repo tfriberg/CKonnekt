@@ -232,9 +232,13 @@ struct SmsDeliveryTests {
         #expect(SmsDelivery.title(for: "androidSending") == "Android is sending")
     }
 
-    @Test("A queued text found after a restart is known to have failed")
-    func queuedTextFailedAfterRestart() {
-        #expect(SmsDelivery.state(now: "queued", waited: 0) == "failed")
+    @Test("A queued text keeps waiting, even after a restart")
+    func queuedTextKeepsWaiting() {
+        #expect(SmsDelivery.state(now: "queued", waited: 0) == "queued")
+        #expect(SmsDelivery.state(now: "queued", waited: 60 * 60) == "queued")
+        #expect(SmsDelivery.title(for: "queued") == "Waiting for the phone")
+        #expect(SmsDelivery.isQueued("queued"))
+        #expect(SmsDelivery.isQueued("sending") == false)
     }
 
     @Test("A settled text stays settled")
