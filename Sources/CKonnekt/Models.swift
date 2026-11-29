@@ -881,6 +881,13 @@ final class AppModel {
     /// The store keeps the time the phone posted an alert. This separate time
     /// tells a fresh phone snapshot from rows left over from an earlier link.
     @ObservationIgnored private var notificationMirroredAt: [String: Date] = [:]
+    /// The phone alerts a fresh snapshot did not carry.
+    ///
+    /// The phone answers a request with the alerts still in its shade. An
+    /// alert that is missing from one answer may still be on the phone, so it
+    /// is only marked the first time. An alert that is missing from two
+    /// answers in a row is gone, and only then is it taken away.
+    @ObservationIgnored private var notificationRetirementCandidates: Set<String> = []
     /// The attachments whose full file has already been asked for.
     @ObservationIgnored private var requestedAttachmentIds = Set<UUID>()
     /// Phone notifications that are waiting for their app icon.
@@ -4085,7 +4092,14 @@ final class AppModel {
                 record(alert, from: deviceId, receivedAt: receivedAt)
                 Task { await presenter.remove(alert.id, from: deviceId) }
             case .show:
-                record(alert, from: deviceId, receivedAt: receivedAt)
+                // The phone repeats the alerts in its shade every time the
+                // Mac asks for them. An alert that is already on screen is
+                // recorded, but not shown a second time.
+                let shouldShow = record(alert, from: deviceId, receivedAt: receivedAt)
+                guard shouldShow else {
+                    DebugLog.write("[CKonnekt] the alert from \(alert.appName) is already on screen")
+                    return
+                }
                 presentNotification(
                     alert,
                     packet: packet,
@@ -4472,11 +4486,17 @@ final class AppModel {
     ///
     /// This is not private, because the self-test feeds it an alert from the
     /// phone and looks at what the store kept.
+    ///
+    /// The answer says whether the alert has to be shown. A phone repeats the
+    /// alerts in its shade every time the Mac asks for them, so an alert the
+    /// Mac has already shown is not shown again. Only an alert that is new,
+    /// or whose words changed, is worth a banner.
+    @discardableResult
     func record(
         _ alert: PhoneAlert,
         from deviceId: String = "",
         receivedAt: Date = Date.now
-    ) {
+    ) -> Bool {
         let context = container.mainContext
         let stored = (try? context.fetch(FetchDescriptor<PhoneNotification>())) ?? []
         let existing = stored.first {
@@ -4486,14 +4506,17 @@ final class AppModel {
 
         if alert.isCancelled {
             notificationMirroredAt.removeValue(forKey: cacheKey)
+            notificationRetirementCandidates.remove(cacheKey)
             automaticallyCopiedNotificationCodes.removeValue(forKey: cacheKey)
-            guard let existing else { return }
+            guard let existing else { return false }
             context.delete(existing)
             try? context.save()
-            return
+            return false
         }
 
         notificationMirroredAt[cacheKey] = receivedAt
+        // The phone still has this alert, so it is not gone after all.
+        notificationRetirementCandidates.remove(cacheKey)
 
         // The app is remembered, so the settings screen can list the apps
         // that have sent alerts.
@@ -4508,7 +4531,8 @@ final class AppModel {
         }
         // A new version of the alert has its own secret, so what the user
         // chose to see is forgotten.
-        if record.title != alert.title || record.text != alert.text {
+        let hasNewWords = record.title != alert.title || record.text != alert.text
+        if hasNewWords {
             record.isRevealed = false
         }
         record.appName = alert.appName
@@ -4525,6 +4549,8 @@ final class AppModel {
             automaticallyCopiedNotificationCodes[cacheKey] = code
             copyVerificationCode(code, from: deviceId)
         }
+
+        return existing == nil || hasNewWords
     }
 
     /// Starts a fresh snapshot of the phone's current alerts.
@@ -4533,6 +4559,12 @@ final class AppModel {
     /// kept from an earlier link are retired unless the new answer contains
     /// them again. A response can arrive before this event is handled, so the
     /// receive time is used instead of the order of the two events.
+    ///
+    /// An alert that is missing from one answer may still be on the phone:
+    /// the answer may simply not have carried it yet. So the first answer
+    /// without an alert only marks it, and the second one retires it. That
+    /// keeps a live alert from being taken away and put back every half
+    /// minute, which would make the banner sound over and over.
     func beginNotificationRefresh(deviceId: String, requestedAt: Date) {
         let context = container.mainContext
         let stored = (try? context.fetch(FetchDescriptor<PhoneNotification>())) ?? []
@@ -4546,26 +4578,38 @@ final class AppModel {
             let mirroredAt = notificationMirroredAt[cacheKey] ?? .distantPast
             return mirroredAt < requestedAt
         }
-        DebugLog.write("[CKonnekt] notification refresh sees \(stored.count) alerts and retires \(stale.count)")
+        DebugLog.write("[CKonnekt] notification refresh sees \(stored.count) alerts and marks \(stale.count)")
 
+        var retired = 0
+        var marked = 0
         for row in stale {
             let notificationId = row.notificationId
             let cacheKey = notificationRecordKey(
                 deviceId: row.deviceId,
                 notificationId: notificationId
             )
-            context.delete(row)
-            notificationMirroredAt.removeValue(forKey: cacheKey)
-            automaticallyCopiedNotificationCodes.removeValue(forKey: cacheKey)
-            Task { await presenter.remove(notificationId, from: row.deviceId) }
-        }
-        if stale.isEmpty == false {
-            DebugLog.write("[CKonnekt] notification refresh retires \(stale.count) stale alerts")
-            do {
-                try context.save()
-            } catch {
-                DebugLog.write("[CKonnekt] notification refresh could not save: \(error.localizedDescription)")
+            if notificationRetirementCandidates.contains(cacheKey) {
+                // The phone did not carry this alert in the last answer
+                // either. It is gone.
+                retired += 1
+                context.delete(row)
+                notificationMirroredAt.removeValue(forKey: cacheKey)
+                notificationRetirementCandidates.remove(cacheKey)
+                automaticallyCopiedNotificationCodes.removeValue(forKey: cacheKey)
+                Task { await presenter.remove(notificationId, from: row.deviceId) }
+            } else {
+                marked += 1
+                notificationRetirementCandidates.insert(cacheKey)
             }
+        }
+        if retired == 0 && marked == 0 {
+            return
+        }
+        DebugLog.write("[CKonnekt] notification refresh marks \(marked) alerts and retires \(retired)")
+        do {
+            try context.save()
+        } catch {
+            DebugLog.write("[CKonnekt] notification refresh could not save: \(error.localizedDescription)")
         }
     }
 
@@ -4679,6 +4723,7 @@ final class AppModel {
             notificationId: alert.notificationId
         )
         notificationMirroredAt.removeValue(forKey: cacheKey)
+        notificationRetirementCandidates.remove(cacheKey)
         automaticallyCopiedNotificationCodes.removeValue(forKey: cacheKey)
         try? context.save()
         Task { await presenter.remove(alert.notificationId, from: alert.deviceId) }

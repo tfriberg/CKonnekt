@@ -659,8 +659,8 @@ enum SelfTest {
             return
         }
         check("the alert from the phone is read", true)
-        model.record(alert)
-
+        let isNew = model.record(alert)
+        check("a new alert is shown", isNew)
         let stored = (try? context.fetch(FetchDescriptor<PhoneNotification>())) ?? []
         let kept = stored.first { $0.notificationId == "mirrored-1" }
         check("the alert from the phone is kept", kept != nil)
@@ -669,6 +669,23 @@ enum SelfTest {
         check("a new notification is unread", kept?.isRead == false)
         model.markNotificationsRead()
         check("opening notifications marks them read", kept?.isRead == true)
+
+        // The phone repeats the alerts in its shade. An alert the Mac has
+        // already shown is not shown again, or the banner would sound every
+        // time the Mac asks the phone what it is showing.
+        check("the alert the phone repeats is not shown again",
+              model.record(alert) == false)
+        let changedPacket = NetworkPacket(type: .notification, body: [
+            "id": .string("mirrored-1"),
+            "appName": .string("Signal"),
+            "title": .string("Alex"),
+            "text": .string("Bring the good bread and the wine"),
+        ])
+        guard let changed = PhoneAlert.parse(changedPacket) else {
+            check("a changed alert is read", false)
+            return
+        }
+        check("an alert with new words is shown again", model.record(changed) == true)
 
         // The phone takes the alert away.
         packet.body["isCancel"] = .bool(true)
@@ -683,8 +700,27 @@ enum SelfTest {
         check("an alert the phone took away is gone",
               after.first { $0.notificationId == "mirrored-1" } == nil)
 
-        // A fresh snapshot retires an alert the phone no longer has, while
-        // keeping one that arrived in answer to the request.
+        // An alert the phone posts again after it was taken away is new, and
+        // is shown again.
+        check("an alert the phone posts again is shown again",
+              model.record(alert) == true)
+        model.record(PhoneAlert(
+            id: alert.id,
+            appName: alert.appName,
+            title: alert.title,
+            text: alert.text,
+            timestamp: alert.timestamp,
+            actionTitles: alert.actionTitles,
+            replyId: alert.replyId,
+            isClearable: alert.isClearable,
+            isSilent: alert.isSilent,
+            isCancelled: true,
+            conversation: alert.conversation
+        ))
+
+        // A fresh snapshot marks an alert the phone no longer has, while
+        // keeping one that arrived in answer to the request. An alert that is
+        // missing from two snapshots in a row is gone.
         let requestedAt = Date.now
         let stalePacket = NetworkPacket(type: .notification, body: [
             "id": .string("stale-snapshot-1"),
@@ -705,12 +741,23 @@ enum SelfTest {
         model.record(currentAlert, from: "phone", receivedAt: requestedAt.addingTimeInterval(1))
         model.beginNotificationRefresh(deviceId: "phone", requestedAt: requestedAt)
 
-        let refreshed = (try? context.fetch(FetchDescriptor<PhoneNotification>())) ?? []
-        check("an alert missing from a fresh snapshot is retired",
-              refreshed.first { $0.notificationId == "stale-snapshot-1" } == nil)
+        let marked = (try? context.fetch(FetchDescriptor<PhoneNotification>())) ?? []
+        check("an alert missing from a fresh snapshot is marked, not retired",
+              marked.first { $0.notificationId == "stale-snapshot-1" } != nil)
         check("an alert in a fresh snapshot is kept",
-              refreshed.first { $0.notificationId == "current-snapshot-1" } != nil)
-        for row in refreshed where row.notificationId == "current-snapshot-1" {
+              marked.first { $0.notificationId == "current-snapshot-1" } != nil)
+
+        // The phone does not carry it in the next answer either, so it is gone.
+        model.beginNotificationRefresh(deviceId: "phone", requestedAt: requestedAt.addingTimeInterval(2))
+        let retired = (try? context.fetch(FetchDescriptor<PhoneNotification>())) ?? []
+        check("an alert missing from two snapshots is retired",
+              retired.first { $0.notificationId == "stale-snapshot-1" } == nil)
+        check("an alert in a fresh snapshot is still kept",
+              retired.first { $0.notificationId == "current-snapshot-1" } != nil)
+        for row in retired where row.notificationId == "current-snapshot-1" {
+            context.delete(row)
+        }
+        for row in retired where row.notificationId == "mirrored-1" {
             context.delete(row)
         }
         try? context.save()
