@@ -58,10 +58,22 @@ the Mac have to be on the same subnet for discovery to work.
 ### T-04 A secret stays hidden (S-009)
 
 1. A one-time code arrives in an alert on the phone.
-2. On the Mac the code must be shown as dots, in Notification Center and in
-   the app's own list.
-3. One alert at a time can be shown in full, and the code can still be
+2. The code must be shown as the phone sent it, in Notification Center and in
+   the app's own list. The phone decides what to hide: Android keeps a code
+   out of sight while the phone is locked, and the stock desktop client shows
+   the text as it was received.
+3. With **Hide codes and passwords** turned on in Settings, the code must be
+   shown as dots, in Notification Center and in the app's own list.
+4. One alert at a time can be shown in full, and the code can still be
    copied.
+
+**Pass:** the code shows as sent with the switch off, as dots with it on,
+and it can be copied either way.
+**Fail:** the code is hidden when the switch is off, or it cannot be copied.
+
+**Note:** the phone must be unlocked for the code to arrive at all. A locked
+phone sends the system's own wording, "Sensitive notification content
+hidden", and there is no code in the alert to hide.
 
 ### T-05 A notification is dismissed on both sides (S-011)
 
@@ -94,8 +106,14 @@ the text.
 
 1. Turn the phone's WiFi off.
 2. Send a text from the Mac.
-3. The bubble must say **Not sent** at once, and **Send again** must be
-   offered.
+3. The bubble must say **Waiting for the phone** at once, and **Do not send**
+   must be offered.
+4. Turn the WiFi back on.
+5. The bubble must go out by itself, and end as **Android reported sent** when
+   the phone's provider reports the text.
+
+**Pass:** the text waits, goes out when the phone is back, and is confirmed.
+**Fail:** the text is lost, or it goes out twice.
 
 ### T-09 A file goes to the phone (S-014)
 
