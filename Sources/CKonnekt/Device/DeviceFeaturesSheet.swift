@@ -20,36 +20,66 @@ struct DeviceFeaturesSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.md) {
+        VStack(spacing: 0) {
+            header
+            Divider()
+            content
+            Divider()
+            buttonBar
+        }
+        .frame(width: 520)
+        .noInitialFocus()
+        .onExitCommand { model.closeDeviceFeatures() }
+    }
+
+    /// The top of the sheet: what the sheet is about, and which device.
+    private var header: some View {
+        VStack(alignment: .leading, spacing: Space.xs) {
+            Text("Features")
+                .font(.headline)
             if let device {
-                header(device)
+                Text(model.deviceDisplayName(for: device.id))
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(Space.lg)
+    }
+
+    /// The list of features, in a card, and the line under it.
+    @ViewBuilder
+    private var content: some View {
+        if let device {
+            VStack(alignment: .leading, spacing: Space.md) {
                 card(device)
                 Text(footer(device))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-            } else {
-                ContentUnavailableView {
-                    Label("No device", systemImage: "questionmark.circle")
-                } description: {
-                    Text("This device is not paired any more.")
-                }
             }
+            .padding(Space.lg)
+        } else {
+            ContentUnavailableView {
+                Label("No device", systemImage: "questionmark.circle")
+            } description: {
+                Text("This device is not paired any more.")
+            }
+            .padding(Space.lg)
         }
-        .padding(Space.lg)
-        .frame(width: 520)
-        .noInitialFocus()
     }
 
-    /// The top of the sheet: what the sheet is about, and which device.
-    private func header(_ device: LiveDevice) -> some View {
-        VStack(alignment: .leading, spacing: Space.xs) {
-            Text("Features")
-                .font(.headline)
-            Text(model.deviceDisplayName(for: device.id))
-                .font(.callout)
-                .foregroundStyle(.secondary)
+    /// The way out of the sheet.
+    ///
+    /// A Mac sheet says how it is closed. Escape still works, but the button
+    /// is there so that nobody has to guess which key to press.
+    private var buttonBar: some View {
+        HStack {
+            Spacer(minLength: Space.md)
+            Button("Done") { model.closeDeviceFeatures() }
+                .keyboardShortcut(.defaultAction)
         }
+        .padding(Space.md)
     }
 
     /// The list of features, in a card.
