@@ -256,6 +256,11 @@ was turned off and the card went Offline; the WiFi was turned back on and the
 card went back to Connected by itself, with nothing touched on the Mac. The
 app was then quit and opened again from the Dock, and the phone came back
 within a quarter of a second with its identity kept and no key to compare.
+The second session on 2026-11-30 found the other half of it: the Mac held on
+to a connection that was no longer there, so it never called the phone at the
+address it had just been heard at. It now calls a phone it hears from, the
+way the reference clients do, at the plain address the broadcast carried, and
+gives up a connection that reaches an address the phone has left.
 
 The Mac used to try a device that could not be reached for as long as the
 app ran, once every half minute, for every device that had ever been seen.
@@ -434,6 +439,13 @@ does not move while the user types: the panel of matches has its room from
 the start, what is left over stays empty, and a longer list is scrolled. The
 message field is the same field the conversation writes in, and it grows with
 the text, the way that one grows.
+A text written while the phone is away waits for it. The bubble says
+**Waiting for the phone**, it can be taken out of the queue with **Do not
+send**, and it goes out by itself the moment the link comes up. The live
+session on 2026-11-30 found that the flush only happened when the app was
+started again, because the Mac never saw the phone go from connected to
+away; the link now goes down when the phone moves, and the flush happens when
+the link comes up.
 
 ### S-009 See mirrored notifications
 As the user, I get my phone's notifications in Notification Center.
@@ -534,7 +546,9 @@ Acceptance:
 - [self] The alert can also be taken away from the list in the app.
 - [manual] Dismissing on the Mac removes it in the phone's notification
   shade.
-Status: done, except the test with the real phone.
+Status: done, and tested with the real phone on 2026-11-30. An alert arrived
+on the phone, it was dismissed on the Mac, and the person at the Mac checked
+the phone's shade: the alert was gone from it.
 
 The story first said the Mac sends `kdeconnect.notification` with
 `isCancel: true`. That is the other way round: the phone sets `isCancel`

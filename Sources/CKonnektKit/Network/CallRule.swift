@@ -19,10 +19,12 @@ enum CallRule {
         var isPaired: Bool
         /// True when there is a connection the Mac talks over.
         var hasLink: Bool
-        /// True when a connection is on its way.
-        var hasPendingLink: Bool
         /// The address of the connection the Mac talks over.
         var linkHost: String?
+        /// True when a connection is on its way.
+        var hasPendingLink: Bool
+        /// The address of the connection that is on its way.
+        var pendingHost: String?
         /// When the Mac last called this phone.
         var lastCallAt: Date?
     }
@@ -35,7 +37,13 @@ enum CallRule {
         case call
         /// The connection in use is at another address. It is closed, and
         /// the phone is called at the address it was heard at.
-        case replace
+        case replaceLink
+        /// The connection on its way is at another address. It is closed,
+        /// and the phone is called at the address it was heard at.
+        case replacePending
+        /// Both connections are at another address. They are closed, and
+        /// the phone is called at the address it was heard at.
+        case replaceBoth
     }
 
     /// How long the Mac waits before it calls a phone it has heard from
@@ -46,21 +54,28 @@ enum CallRule {
     static func decision(peer: Peer, now: Date = Date()) -> Decision {
         guard peer.host.isEmpty == false else { return .wait }
 
-        // A call that is on its way is not followed by another one. The link
-        // that comes out of it says which of the two connections is the one
-        // the phone talks over.
+        // A connection that reaches an address the phone has left is of no
+        // use. The phone moved, and the old connection reaches an address
+        // that is not the phone any more.
+        let linkIsElsewhere = peer.hasLink
+            && PlainAddress.isSamePlace(peer.linkHost, peer.host) == false
+        let pendingIsElsewhere = peer.hasPendingLink
+            && PlainAddress.isSamePlace(peer.pendingHost, peer.host) == false
+        switch (linkIsElsewhere, pendingIsElsewhere) {
+        case (true, true): return .replaceBoth
+        case (true, false): return .replaceLink
+        case (false, true): return .replacePending
+        case (false, false): break
+        }
+
+        // A connection that is on its way and is at the right address is
+        // left alone. It says which of the two connections is the one the
+        // phone talks over.
         guard peer.hasPendingLink == false else { return .wait }
 
-        // A connection in use is the one the phone talks over. It is only
-        // given up when the phone is heard at another address: the phone
-        // moved, and the old connection reaches an address that is not the
-        // phone any more.
-        if peer.hasLink {
-            guard PlainAddress.isSamePlace(peer.linkHost, peer.host) == false else {
-                return .wait
-            }
-            return .replace
-        }
+        // A connection in use at the right address is the one the phone
+        // talks over.
+        guard peer.hasLink == false else { return .wait }
 
         // A phone at another address is called at once. The address it was
         // heard at is the one the Mac calls it on, and a phone that moved

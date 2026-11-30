@@ -357,8 +357,93 @@ and when the Messages page is opened, the same as the stock desktop client.
 Switching to another page and back asks again. The app does not have to be
 started again.
 
-### T-05 and T-06 — still to do
+### T-05 A notification is dismissed on both sides — pass
 
-The alert was never dismissed on the Mac, and no alert with buttons was tried.
-Both are still open.
+An alert arrived on the phone, it was dismissed on the Mac, and the person at
+the Mac checked the phone's shade: the alert was gone from it. The Mac sends
+the dismissal as `kdeconnect.notification.request` with the alert's id in the
+`cancel` field, which is what the phone reads to take the alert down.
+
+The log cannot show the body of that packet — the body of a packet is never
+written to the log — so the evidence for this test is the phone's own shade,
+not the log.
+
+### T-08 A text that never leaves — failed, and the bug it found
+
+This one found a real bug, and the bug was worth more than the test.
+
+**What was done.** The phone's WiFi was turned off, a text was written on the
+Mac, and the bubble said **Waiting for the phone** at once, with **Do not
+send** offered next to it. That part was right. The WiFi was turned back on,
+and the text never went out. The bubble stayed **Waiting for the phone** until
+the app was started again, and then it went out twice — once for each of the
+two texts that had been waiting.
+
+**Why the Mac did not reach the phone.** The phone came back on a new
+address. The Mac heard it there and did nothing:
+
+    11:23:21  udp identity from 62f466ed… at 192.168.1.137
+    11:23:21  found 62f466ed… Liberty X at 192.168.1.137:1716
+
+There is no connect after that line. Three things stood in the way.
+
+1. **The Mac held on to the old connection.** The link to the phone was still
+   "ready" in the Mac's own records, even though the phone had left the
+   network. The rule was: a phone is called when the address it was heard at
+   is not the address that is known — and only when there is no connection at
+   all. A stale connection therefore stopped the Mac from ever calling the
+   phone again.
+2. **The Mac was quiet on the network.** The announcement the phone needs to
+   find the Mac was sent only when *no* phone was connected. The other paired
+   device, the desktop Vostok-CachyOS, was connected, so the Mac stayed
+   quiet — and the phone, which had just come back, never heard of it:
+
+       11:23:43  the identity is not announced: a phone is connected
+       11:24:13  the identity is not announced: a phone is connected
+       11:24:43  the identity is not announced: a phone is connected
+
+3. **A phone that took the socket and then said nothing could hold the
+   connection open for good.** There was no clock on the handshake, so a
+   phone that accepted the connection and then went quiet left the Mac
+   waiting on it for ever.
+
+**What the reference clients do.** The stock desktop client calls the address
+it heard the device at, never a name: `LanLinkProvider::deviceDiscovered`
+dials `device->getNetworkAddress()`, and `recoverConnectionError` sends the
+identity datagram back to the peer when a connection fails. The stock Android
+client connects to the address the datagram came from
+(`LanLinkProvider.udpPacketReceived`) and leaves a second to the other side to
+send its encrypted identity.
+
+**The fix** (`cee0dbc`).
+
+- A plain address is told apart from a name, and the Mac keeps the address it
+  heard the phone at. A name can stand for several addresses, and looking it
+  up costs the network seconds.
+- The Mac calls a phone it hears from, the way the reference clients do, when
+  it has no connection to it. The call is rate limited to one every fifteen
+  seconds, so a phone that announces itself every few seconds is not called
+  every few seconds.
+- A connection that reaches an address the phone has left is given up, and
+  the phone is called at the address it was heard at.
+- A pending connection to another address is cleared when a different one
+  identifies itself, so it cannot keep the phone from being called again.
+- A phone that takes the socket and then says nothing is given up on after
+  ten seconds, which is how long the stock Android client waits on the
+  socket.
+- The Mac announces itself while one of its phones is away, so a phone that
+  comes back can find the Mac even when another phone is connected.
+
+**The texts went out when the app was started again** — twice, once for each
+waiting text. That is the second half of the bug: the queue was flushed when
+the app started, but not when the link came up. The link came up and the
+phone was still "connected" in the Mac's records, so the app never saw the
+change and never flushed the queue. The self-test now covers the flush at the
+moment the link comes up, not only at the moment the app starts.
+
+### T-06 — still to do
+
+No alert with buttons was tried during the session. The phone has to send an
+alert with a **Reply** action, the buttons have to show up in Notification
+Center, and pressing one has to do what it says on the phone.
 

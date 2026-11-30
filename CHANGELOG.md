@@ -37,6 +37,17 @@ and the project uses [semantic versioning](https://semver.org/).
 
 ### Fixed
 
+- The phone is reached again when it comes back on a new address. The Mac held
+  on to a connection that was no longer there, so it never called the phone at
+  the address it had just been heard at, and the texts that waited for the
+  phone stayed in the queue. The Mac now calls a phone it hears from, the way
+  the reference clients do, at the plain address the broadcast carried. A
+  connection that reaches an address the phone has left is given up, a call
+  that is on its way to an old address is given up, and a phone that takes the
+  socket and then says nothing is given up on after ten seconds, which is how
+  long the stock Android client waits on the socket. The Mac also announces
+  itself while one of its phones is away, so a phone that comes back can find
+  it even when another phone is connected.
 - The bytes that come with a notification, a shared file or a picture on the
   clipboard find the phone again when the network turns the first attempt
   down. The Mac asked for the phone's name every time, and a name the

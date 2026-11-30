@@ -1659,10 +1659,11 @@ public final class ConnectionManager: @unchecked Sendable {
         // phone does, because the discovery path is what the test is about.
         // That peer is not a device, and the app does not list it.
         guard found.name != LanProtocol.testPeerName else { return }
-        // What the Mac does with the phone. The stale link is closed after
+        // What the Mac does with the phone. The stale links are closed after
         // the lock is let go, because closing a link calls back into the
         // manager.
         var staleLink: PeerLink?
+        var stalePending: PeerLink?
         let action = lock.withLock { () -> CallRule.Decision in
             if let peer = peers[found.id] {
                 // We already know it. The address may have changed.
@@ -1701,11 +1702,13 @@ public final class ConnectionManager: @unchecked Sendable {
                     addressChanged: addressChanged,
                     isPaired: peer.device.isPaired,
                     hasLink: peer.link != nil,
-                    hasPendingLink: peer.pendingLink != nil,
                     linkHost: peer.link?.remoteHost,
+                    hasPendingLink: peer.pendingLink != nil,
+                    pendingHost: peer.pendingLink?.remoteHost,
                     lastCallAt: peer.lastCallAt
                 ))
-                if decision == .replace {
+                switch decision {
+                case .replaceLink:
                     // The connection in use reaches an address the phone
                     // has left. It is given up, and the phone is called at
                     // the address it was heard at.
@@ -1713,6 +1716,21 @@ public final class ConnectionManager: @unchecked Sendable {
                     peer.link = nil
                     peer.didAskForNotifications = false
                     peer.device.status = .connecting
+                case .replacePending:
+                    // The connection on its way reaches an address the
+                    // phone has left. It is of no use, and it must not keep
+                    // the phone from being called at the right address.
+                    stalePending = peer.pendingLink
+                    peer.pendingLink = nil
+                case .replaceBoth:
+                    staleLink = peer.link
+                    stalePending = peer.pendingLink
+                    peer.link = nil
+                    peer.pendingLink = nil
+                    peer.didAskForNotifications = false
+                    peer.device.status = .connecting
+                case .call, .wait:
+                    break
                 }
                 return decision
             }
@@ -1746,7 +1764,16 @@ public final class ConnectionManager: @unchecked Sendable {
             DebugLog.write("[CKonnekt] the phone moved: the old link is closed")
             staleLink.close()
         }
-        if action == .call || action == .replace { call(found.id) }
+        if let stalePending {
+            DebugLog.write("[CKonnekt] the phone moved: the old call is given up")
+            stalePending.close()
+        }
+        switch action {
+        case .call, .replaceLink, .replacePending, .replaceBoth:
+            call(found.id)
+        case .wait:
+            break
+        }
     }
 
     /// Calls a phone at the address the Mac knows.

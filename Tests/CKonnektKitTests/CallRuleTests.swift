@@ -10,8 +10,9 @@ struct CallRuleTests {
         addressChanged: Bool = false,
         isPaired: Bool = true,
         hasLink: Bool = false,
-        hasPendingLink: Bool = false,
         linkHost: String? = nil,
+        hasPendingLink: Bool = false,
+        pendingHost: String? = nil,
         lastCallAt: Date? = nil
     ) -> CallRule.Peer {
         CallRule.Peer(
@@ -20,8 +21,9 @@ struct CallRuleTests {
             addressChanged: addressChanged,
             isPaired: isPaired,
             hasLink: hasLink,
-            hasPendingLink: hasPendingLink,
             linkHost: linkHost,
+            hasPendingLink: hasPendingLink,
+            pendingHost: pendingHost,
             lastCallAt: lastCallAt
         )
     }
@@ -51,15 +53,9 @@ struct CallRuleTests {
     /// the one the phone talks over.
     @Test("A phone that is being called is not called again")
     func doesNotCallTwiceAtOnce() {
-        #expect(CallRule.decision(peer: peer(hasPendingLink: true)) == .wait)
         #expect(
             CallRule.decision(
-                peer: peer(
-                    host: "192.0.2.137",
-                    hasLink: true,
-                    hasPendingLink: true,
-                    linkHost: "192.0.2.210"
-                )
+                peer: peer(hasPendingLink: true, pendingHost: "192.0.2.102")
             ) == .wait
         )
     }
@@ -122,7 +118,39 @@ struct CallRuleTests {
                     hasLink: true,
                     linkHost: "192.0.2.210"
                 )
-            ) == .replace
+            ) == .replaceLink
+        )
+    }
+
+    /// A call that is on its way to an old address is of no use. The phone
+    /// has moved on, and the call must not keep the Mac from calling it at
+    /// the address it was heard at.
+    @Test("A call on its way to an old address is given up")
+    func replacesACallToAnOldAddress() {
+        #expect(
+            CallRule.decision(
+                peer: peer(
+                    host: "192.0.2.137",
+                    hasPendingLink: true,
+                    pendingHost: "192.0.2.210"
+                )
+            ) == .replacePending
+        )
+    }
+
+    /// Both connections can be at the old address.
+    @Test("Both connections at an old address are given up")
+    func replacesBothConnectionsAtAnOldAddress() {
+        #expect(
+            CallRule.decision(
+                peer: peer(
+                    host: "192.0.2.137",
+                    hasLink: true,
+                    linkHost: "192.0.2.210",
+                    hasPendingLink: true,
+                    pendingHost: "192.0.2.210"
+                )
+            ) == .replaceBoth
         )
     }
 
@@ -148,6 +176,15 @@ struct CallRuleTests {
                 )
             ) == .wait
         )
+        #expect(
+            CallRule.decision(
+                peer: peer(
+                    host: "192.0.2.137",
+                    hasPendingLink: true,
+                    pendingHost: "::ffff:192.0.2.137"
+                )
+            ) == .wait
+        )
     }
 
     /// A connection whose address is not known is not given up on a guess.
@@ -156,6 +193,11 @@ struct CallRuleTests {
         #expect(
             CallRule.decision(
                 peer: peer(hasLink: true, linkHost: nil)
+            ) == .wait
+        )
+        #expect(
+            CallRule.decision(
+                peer: peer(hasPendingLink: true, pendingHost: nil)
             ) == .wait
         )
     }
