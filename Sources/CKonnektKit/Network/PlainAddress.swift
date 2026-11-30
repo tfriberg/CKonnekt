@@ -40,7 +40,16 @@ enum PlainAddress {
         // One address on one interface and the other on another: the same
         // phone on two interfaces.
         if isLinkLocalIPv6(firstAddress) != isLinkLocalIPv6(secondAddress) { return true }
+        // Two families are two ways of reaching the same network. A phone
+        // that answers on both is one phone, and the connection that works
+        // is not given up for the other one.
+        if isIPv4(firstAddress) != isIPv4(secondAddress) { return true }
         return false
+    }
+
+    /// True when the address is an IPv4 address.
+    static func isIPv4(_ address: String) -> Bool {
+        address.contains(":") == false
     }
 
     /// True when the address only works on one interface.

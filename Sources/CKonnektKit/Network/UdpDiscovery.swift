@@ -233,6 +233,29 @@ public final class UdpDiscovery: @unchecked Sendable {
         sendBroadcast(identity: identity, tcpPort: tcpPort, port: port, on: channel)
     }
 
+    /// Sends the identity packet to one address.
+    ///
+    /// The stock desktop client does this when a connection to a device
+    /// fails: the device learns where this Mac is and can open a connection
+    /// to it instead. The packet goes to that one address, so the rest of
+    /// the network is left alone.
+    public func sendIdentity(to host: String, port: UInt16) {
+        let (identity, tcpPort, channel) = lock.withLock { () -> (DeviceIdentity?, UInt16, Channel?) in
+            (self.identity, self.tcpPort, self.channel)
+        }
+        guard let identity, let channel else { return }
+        guard let address = try? SocketAddress(ipAddress: host, port: Int(port)) else {
+            return
+        }
+        let packet = identity.discoveryPacket(tcpPort: Int(tcpPort))
+        let buffer = ByteBuffer(bytes: packet.json)
+        DebugLog.write(
+            "[CKonnekt] told \(host) where this Mac is, after the call failed"
+        )
+        let envelope = AddressedEnvelope(remoteAddress: address, data: buffer)
+        channel.writeAndFlush(envelope, promise: nil)
+    }
+
     /// Sends the identity packet to every address on the network.
     private func sendBroadcast(
         identity: DeviceIdentity,

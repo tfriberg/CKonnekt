@@ -482,6 +482,9 @@ public final class ConnectionManager: @unchecked Sendable {
     /// announces itself while one of them is away. A phone that comes back
     /// can then find the Mac, even when another phone is connected and kept
     /// the Mac quiet before.
+    /// The Mac stays quiet while every phone it knows is connected. A phone
+    /// that is away finds the Mac another way: it announces itself, and the
+    /// Mac calls it at the address it was heard at.
     private var mayAnnounceItself: Bool {
         lock.withLock {
             AnnounceRule.shouldAnnounce(peers: peers.values.map { peer in
@@ -1799,6 +1802,19 @@ public final class ConnectionManager: @unchecked Sendable {
         connect(to: target)
     }
 
+    /// Tells a phone where this Mac is, after a call to it failed.
+    ///
+    /// The stock desktop client sends its identity datagram back to the peer
+    /// when a connection to it fails, so the peer can open a connection to
+    /// the Mac instead of waiting to be called. The datagram goes to that
+    /// one phone, so the rest of the network is left alone.
+    private func tellThePhoneWhereThisMacIs(_ found: DiscoveredDevice) {
+        // A name is of no use here. The packet has to go to an address.
+        guard PlainAddress.address(of: found.host) != nil else { return }
+        let udp = lock.withLock { udpDiscovery }
+        udp?.sendIdentity(to: found.host, port: found.port)
+    }
+
     /// A phone left the network.
     private func deviceLost(_ id: String) {
         // The phone may still be reachable over the other path, so the link
@@ -1863,6 +1879,10 @@ public final class ConnectionManager: @unchecked Sendable {
                     return true
                 }
                 guard stillCurrent else { return }
+                // The stock desktop client tells the device where this Mac
+                // is when a connection to it fails, so the device can open a
+                // connection to the Mac instead of waiting to be called.
+                self.tellThePhoneWhereThisMacIs(found)
                 self.publishDevices()
                 self.scheduleRetry(for: found.id)
             }

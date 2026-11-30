@@ -68,9 +68,6 @@ struct PlainAddressTests {
         #expect(
             PlainAddress.isSamePlace("fe80::1%en0", "192.0.2.102") == true
         )
-        #expect(
-            PlainAddress.isSamePlace("2001:db8::1", "192.0.2.102") == false
-        )
     }
 
     /// A name cannot be compared with an address, so the two are taken to
@@ -82,5 +79,18 @@ struct PlainAddressTests {
             PlainAddress.isSamePlace("Android_64KPM57W.local", "192.0.2.102") == true
         )
         #expect(PlainAddress.isSamePlace(nil, "192.0.2.102") == true)
+    }
+
+    /// A phone that answers on both an IPv4 address and an IPv6 address is
+    /// one phone. The connection that works is not given up for the other
+    /// one.
+    @Test("Two families are one phone")
+    func twoFamiliesAreOnePhone() {
+        #expect(
+            PlainAddress.isSamePlace("2001:db8::1", "192.0.2.102") == true
+        )
+        #expect(
+            PlainAddress.isSamePlace("2001:db8::1", "2001:db8::2") == false
+        )
     }
 }

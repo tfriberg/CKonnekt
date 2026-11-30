@@ -201,4 +201,19 @@ struct CallRuleTests {
             ) == .wait
         )
     }
+
+    /// A phone that answers on an IPv4 address and on an IPv6 address is one
+    /// phone. The connection that works is not given up for the other one.
+    @Test("A phone on two families is not given up")
+    func doesNotReplaceTheOtherFamily() {
+        #expect(
+            CallRule.decision(
+                peer: peer(
+                    host: "2001:db8::1",
+                    hasLink: true,
+                    linkHost: "192.0.2.102"
+                )
+            ) == .wait
+        )
+    }
 }

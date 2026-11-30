@@ -20,12 +20,13 @@ struct AnnounceRuleTests {
         )
     }
 
-    /// The Mac is quiet while every phone it knows is connected.
+    /// The Mac is quiet while a phone it knows is connected.
     ///
     /// An announcement makes the phone open a second connection, and the
-    /// second connection replaces the first one.
-    @Test("The Mac is quiet while every phone is connected")
-    func quietWhileEveryPhoneIsConnected() {
+    /// second connection replaces the first one. That happened every thirty
+    /// seconds and took the CPU away from the rest of the Mac.
+    @Test("The Mac is quiet while a phone is connected")
+    func quietWhileAPhoneIsConnected() {
         #expect(
             AnnounceRule.shouldAnnounce(peers: [peer(hasLink: true)]) == false
         )
@@ -36,15 +37,24 @@ struct AnnounceRuleTests {
         )
     }
 
-    /// The Mac speaks up while one of its phones is away.
-    ///
-    /// A phone that comes back has to find the Mac, even when another phone
-    /// is connected and kept the Mac quiet before.
-    @Test("The Mac speaks up while one phone is away")
-    func speaksUpWhileAPhoneIsAway() {
+    /// One phone being connected does not make the Mac loud again for the
+    /// other one. The phone that is away announces itself, and the Mac calls
+    /// it at the address it was heard at.
+    @Test("One connected phone keeps the Mac quiet")
+    func quietWhileOnePhoneIsConnectedAndAnotherIsAway() {
         #expect(
             AnnounceRule.shouldAnnounce(
                 peers: [peer(hasLink: true), peer(hasLink: false)]
+            ) == false
+        )
+    }
+
+    /// The Mac announces itself when every phone it knows is away.
+    @Test("The Mac announces itself when every phone is away")
+    func announcesWhileEveryPhoneIsAway() {
+        #expect(
+            AnnounceRule.shouldAnnounce(
+                peers: [peer(hasLink: false), peer(hasLink: false)]
             ) == true
         )
     }
