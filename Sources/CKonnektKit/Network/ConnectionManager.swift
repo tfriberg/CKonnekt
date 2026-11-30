@@ -255,6 +255,11 @@ public final class ConnectionManager: @unchecked Sendable {
         var hasAdvertisedCapabilities = false
         /// How many times the link has been retried.
         var attempt = 0
+        /// When the Mac last called this phone.
+        ///
+        /// A phone that is on the network announces itself every few seconds.
+        /// The Mac calls it when it hears from it, but not every time.
+        var lastCallAt: Date?
         /// The task that waits before the next try.
         var retry: Task<Void, Never>?
         /// The task that gives up on a pairing that got no answer.
@@ -473,11 +478,18 @@ public final class ConnectionManager: @unchecked Sendable {
     /// when the network changes, so a phone never hears an announcement it
     /// did not ask for.
     ///
-    /// While no phone is connected the announcement goes out as before, so a
-    /// phone that starts later still finds the Mac.
+    /// The Mac stays quiet when every phone it knows is connected, and
+    /// announces itself while one of them is away. A phone that comes back
+    /// can then find the Mac, even when another phone is connected and kept
+    /// the Mac quiet before.
     private var mayAnnounceItself: Bool {
         lock.withLock {
-            peers.values.contains { $0.device.isPaired && $0.link != nil } == false
+            AnnounceRule.shouldAnnounce(peers: peers.values.map { peer in
+                AnnounceRule.Peer(
+                    isPaired: peer.device.isPaired,
+                    hasLink: peer.link != nil
+                )
+            })
         }
     }
 
@@ -1647,7 +1659,11 @@ public final class ConnectionManager: @unchecked Sendable {
         // phone does, because the discovery path is what the test is about.
         // That peer is not a device, and the app does not list it.
         guard found.name != LanProtocol.testPeerName else { return }
-        let needsConnect = lock.withLock { () -> Bool in
+        // What the Mac does with the phone. The stale link is closed after
+        // the lock is let go, because closing a link calls back into the
+        // manager.
+        var staleLink: PeerLink?
+        let action = lock.withLock { () -> CallRule.Decision in
             if let peer = peers[found.id] {
                 // We already know it. The address may have changed.
                 let oldHost = peer.device.host
@@ -1656,8 +1672,15 @@ public final class ConnectionManager: @unchecked Sendable {
                 // we know. The phone's mDNS record is stale now and then,
                 // and the address we have is still good.
                 if found.host.isEmpty == false {
-                    peer.device.host = found.host
-                    peer.device.port = found.port
+                    // A plain address is worth more than a name. A name can
+                    // stand for several addresses, and looking it up costs
+                    // the network seconds. The address is where the phone is.
+                    if PlainAddress.address(of: found.host) != nil
+                        || PlainAddress.address(of: peer.device.host) == nil
+                    {
+                        peer.device.host = found.host
+                        peer.device.port = found.port
+                    }
                 }
                 peer.device.name = found.name.isEmpty ? peer.device.name : found.name
                 peer.device.type = found.type == "unknown" ? peer.device.type : found.type
@@ -1666,13 +1689,32 @@ public final class ConnectionManager: @unchecked Sendable {
                 // time matters: a device that stops announcing itself is
                 // gone, and a device that keeps announcing itself is not.
                 peer.device.lastSeen = Date()
-                // A phone whose address changed needs a new link, unless
-                // there is one in use or one on its way.
+
                 let addressChanged = oldHost != peer.device.host || oldPort != peer.device.port
-                return addressChanged
-                    && peer.link == nil
-                    && peer.pendingLink == nil
-                    && peer.device.host.isEmpty == false
+                // The phone is heard while it is not connected. The
+                // reference clients call a device they hear from, and the
+                // call is rate limited, so a phone that announces itself
+                // every few seconds is not called every few seconds.
+                let decision = CallRule.decision(peer: CallRule.Peer(
+                    host: peer.device.host,
+                    port: peer.device.port,
+                    addressChanged: addressChanged,
+                    isPaired: peer.device.isPaired,
+                    hasLink: peer.link != nil,
+                    hasPendingLink: peer.pendingLink != nil,
+                    linkHost: peer.link?.remoteHost,
+                    lastCallAt: peer.lastCallAt
+                ))
+                if decision == .replace {
+                    // The connection in use reaches an address the phone
+                    // has left. It is given up, and the phone is called at
+                    // the address it was heard at.
+                    staleLink = peer.link
+                    peer.link = nil
+                    peer.didAskForNotifications = false
+                    peer.device.status = .connecting
+                }
+                return decision
             }
 
             let isPaired = certificateStore.pinnedCertificate(for: found.id) != nil
@@ -1696,11 +1738,38 @@ public final class ConnectionManager: @unchecked Sendable {
             // A phone without an address is still worth listing. The
             // address arrives later, or the phone opens a connection to this
             // Mac, which carries the address with it.
-            return !found.host.isEmpty
+            return found.host.isEmpty ? .wait : .call
         }
 
         publishDevices()
-        if needsConnect { connect(to: found) }
+        if let staleLink {
+            DebugLog.write("[CKonnekt] the phone moved: the old link is closed")
+            staleLink.close()
+        }
+        if action == .call || action == .replace { call(found.id) }
+    }
+
+    /// Calls a phone at the address the Mac knows.
+    ///
+    /// The address the Mac knows is the one the phone was heard at, and it
+    /// is a plain address whenever the phone announced itself over the
+    /// broadcast. The reference clients connect to the address they heard
+    /// as well.
+    private func call(_ deviceId: String) {
+        let target = lock.withLock { () -> DiscoveredDevice? in
+            guard let peer = peers[deviceId] else { return nil }
+            guard peer.device.host.isEmpty == false else { return nil }
+            return DiscoveredDevice(
+                id: peer.device.id,
+                name: peer.device.name,
+                type: peer.device.type,
+                protocolVersion: peer.device.protocolVersion,
+                host: peer.device.host,
+                port: peer.device.port
+            )
+        }
+        guard let target else { return }
+        connect(to: target)
     }
 
     /// A phone left the network.
@@ -1723,6 +1792,7 @@ public final class ConnectionManager: @unchecked Sendable {
         let generation = lock.withLock { () -> UUID? in
             guard let peer = peers[found.id] else { return nil }
             peer.device.status = .connecting
+            peer.lastCallAt = Date()
             return peer.generation
         }
         guard let generation else { return }
@@ -1781,7 +1851,7 @@ public final class ConnectionManager: @unchecked Sendable {
         // The stale-link check and the link adoption happen under one lock.
         // Otherwise a trust rotation could land between the two decisions and
         // an old link could be adopted into the new relationship.
-        let result = lock.withLock { () -> (isStale: Bool, stale: PeerLink?, kept: PeerLink?) in
+        let result = lock.withLock { () -> (isStale: Bool, stale: PeerLink?, kept: PeerLink?, stalePending: PeerLink?) in
             let key = ObjectIdentifier(link)
             let admissionSerial = linkAdmissions[key] ?? 0
 
@@ -1794,7 +1864,7 @@ public final class ConnectionManager: @unchecked Sendable {
                 }
                 linkAdmissions.removeValue(forKey: key)
                 linkTrustEpochs.removeValue(forKey: key)
-                return (true, nil, nil)
+                return (true, nil, nil, nil)
             }
 
             // The phone may have opened a connection to us while we were
@@ -1806,9 +1876,16 @@ public final class ConnectionManager: @unchecked Sendable {
             // the other one is closed.
             var stale: PeerLink?
             var kept: PeerLink?
+            var stalePending: PeerLink?
             var linkChanged = false
             if let peer = peers[identity.id] {
                 if peer.pendingLink === link {
+                    peer.pendingLink = nil
+                } else if let pending = peer.pendingLink {
+                    // Another link is the one we talk over now. The pending
+                    // one is of no use, and it must not keep the phone from
+                    // being called again.
+                    stalePending = pending
                     peer.pendingLink = nil
                 }
 
@@ -1898,7 +1975,7 @@ public final class ConnectionManager: @unchecked Sendable {
                 }
             }
             peers[identity.id]?.attempt = 0
-            return (false, stale, kept)
+            return (false, stale, kept, stalePending)
         }
 
         if result.isStale {
@@ -1907,6 +1984,12 @@ public final class ConnectionManager: @unchecked Sendable {
             return
         }
         publishDevices()
+
+        // The link that was opened but never said who it was is closed now
+        // that another link is the one we talk over.
+        if let stalePending = result.stalePending {
+            stalePending.close()
+        }
 
         // The connection that was not kept is closed now that the one that
         // is kept is in place. The phone does the same on its side.
@@ -1964,21 +2047,21 @@ public final class ConnectionManager: @unchecked Sendable {
             // anything. The phone may have opened a connection to us while
             // we were opening one to it, and the spare one failing must not
             // take the working one down.
-            let isEstablished = lock.withLock { () -> Bool in
-                guard let peer = peers[id] else { return false }
-                if peer.pendingLink === link {
-                    peer.pendingLink = nil
-                }
-                guard peer.link === link else { return false }
-                peer.device.status = .offline
-                peer.device.lastSeen = peer.device.lastSeen ?? Date()
-                peer.didAskForNotifications = false
-                return true
+            let end = endLink(link, of: id, clearsTheLink: false)
+            switch end {
+            case .established:
+                publishDevices()
+                if error != .closed { onEvent(.failure(error)) }
+                scheduleRetry(for: id)
+            case .pending:
+                // The phone took the call and then said nothing. The Mac
+                // tries again, the same way it does when the link drops.
+                // When there is no other link, the phone is offline.
+                if markOfflineWithoutALink(id) { publishDevices() }
+                scheduleRetry(for: id)
+            case .other:
+                break
             }
-            guard isEstablished else { return }
-            publishDevices()
-            if error != .closed { onEvent(.failure(error)) }
-            scheduleRetry(for: id)
         case .closed:
             lock.withLock {
                 let key = ObjectIdentifier(link)
@@ -1987,22 +2070,65 @@ public final class ConnectionManager: @unchecked Sendable {
                 unidentifiedLinks.removeValue(forKey: key)
             }
             guard let id = owner(of: link) else { return }
-            let isEstablished = lock.withLock { () -> Bool in
-                guard let peer = peers[id] else { return false }
-                if peer.pendingLink === link {
-                    peer.pendingLink = nil
-                }
-                guard peer.link === link else { return false }
-                peer.device.status = .offline
-                peer.link = nil
-                peer.didAskForNotifications = false
-                return true
+            let end = endLink(link, of: id, clearsTheLink: true)
+            switch end {
+            case .established:
+                publishDevices()
+                scheduleRetry(for: id)
+            case .pending:
+                // The phone took the call and then said nothing. The Mac
+                // tries again, the same way it does when the link drops.
+                if markOfflineWithoutALink(id) { publishDevices() }
+                scheduleRetry(for: id)
+            case .other:
+                break
             }
-            guard isEstablished else { return }
-            publishDevices()
-            scheduleRetry(for: id)
         case .connecting, .handshaking:
             break
+        }
+    }
+
+    /// What became of a link that failed or closed.
+    private enum LinkEnd {
+        /// The link was the one the Mac talks over.
+        case established
+        /// The link was on its way and is gone.
+        case pending
+        /// The link was not this phone's.
+        case other
+    }
+
+    /// Takes a link that failed or closed out of the phone's records.
+    ///
+    /// The link that failed stays the one the Mac talks over until the
+    /// socket is really gone, so the phone can be told about the failure
+    /// over the link that is still there.
+    private func endLink(_ link: PeerLink, of deviceId: String, clearsTheLink: Bool) -> LinkEnd {
+        lock.withLock { () -> LinkEnd in
+            guard let peer = peers[deviceId] else { return .other }
+            if peer.pendingLink === link {
+                peer.pendingLink = nil
+                if peer.link !== link { return .pending }
+            }
+            guard peer.link === link else { return .other }
+            peer.device.status = .offline
+            peer.device.lastSeen = peer.device.lastSeen ?? Date()
+            peer.didAskForNotifications = false
+            if clearsTheLink { peer.link = nil }
+            return .established
+        }
+    }
+
+    /// Marks a phone offline when it has no link left.
+    ///
+    /// A phone can be connected over one link while another one fails. It is
+    /// only offline when there is no link at all.
+    private func markOfflineWithoutALink(_ deviceId: String) -> Bool {
+        lock.withLock { () -> Bool in
+            guard let peer = peers[deviceId] else { return false }
+            guard peer.link == nil else { return false }
+            peer.device.status = .offline
+            return true
         }
     }
 

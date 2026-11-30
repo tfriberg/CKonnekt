@@ -1001,6 +1001,24 @@ enum SelfTest {
         check("the waiting text goes out when the phone is back",
               waiting?.deliveryState == SmsDelivery.sending.rawValue)
 
+        // The same thing without the user doing anything: the phone's link
+        // comes up, and the text that waited for it goes out by itself.
+        model.updateDevices([
+            LiveDevice(id: "alex", name: "Alex's Phone", status: .offline, isPaired: true),
+        ])
+        SelfTestPacketTransport.shared.reset(outcome: .linkNotReady)
+        check("a text can be written while the phone is away",
+              model.sendText("The phone is back soon", to: alex))
+        let waitingForTheLink = alex.messages.first { $0.body == "The phone is back soon" }
+        check("the text waits for the phone",
+              waitingForTheLink?.deliveryState == SmsDelivery.queued.rawValue)
+        SelfTestPacketTransport.shared.reset(outcome: .sent)
+        model.updateDevices([
+            LiveDevice(id: "alex", name: "Alex's Phone", status: .connected, isPaired: true),
+        ])
+        check("the waiting text goes out when the link comes up",
+              waitingForTheLink?.deliveryState == SmsDelivery.sending.rawValue)
+
         // A waiting text can be taken out of the queue.
         SelfTestPacketTransport.shared.reset(outcome: .linkNotReady)
         check("a text can be written while the phone is away",

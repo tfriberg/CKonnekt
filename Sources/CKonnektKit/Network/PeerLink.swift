@@ -28,6 +28,15 @@ public final class PeerLink: ChannelDuplexHandler, @unchecked Sendable {
         case responder
     }
 
+    /// How long the phone has to finish the handshake.
+    ///
+    /// The stock desktop client gives the phone one second to send its
+    /// encrypted identity, and the stock Android client waits ten seconds on
+    /// the socket. A phone that takes the socket and then says nothing must
+    /// not hold the connection open for good: the link is closed, so the
+    /// Mac can call the phone again.
+    public static let handshakeTimeout: TimeAmount = .seconds(10)
+
     /// Which part of the handshake the link is in.
     ///
     /// The plaintext identity comes first, and only the side that accepted
@@ -73,6 +82,12 @@ public final class PeerLink: ChannelDuplexHandler, @unchecked Sendable {
     public private(set) var state: State = .connecting {
         didSet {
             guard state != oldValue else { return }
+            // The link is done with the handshake once it is ready, and a
+            // link that failed or closed is done with it too.
+            if state != .connecting && state != .handshaking {
+                handshakeTimeoutTask?.cancel()
+                handshakeTimeoutTask = nil
+            }
             onEvent(.state(state))
         }
     }
@@ -107,6 +122,10 @@ public final class PeerLink: ChannelDuplexHandler, @unchecked Sendable {
     private var pending = ByteBuffer()
     private var reader = PacketReader()
     private var sawSecureIdentity = false
+    /// The task that gives up on a phone that does not finish the handshake.
+    private var handshakeTimeoutTask: Scheduled<Void>?
+    /// How long the phone has to finish the handshake.
+    private var handshakeTimeout: TimeAmount
     /// Which part of the handshake the link is in.
     ///
     /// The side that opened the connection writes its identity and goes
@@ -119,6 +138,7 @@ public final class PeerLink: ChannelDuplexHandler, @unchecked Sendable {
         tlsContext: TLSContext,
         expectedDeviceId: String?,
         pinnedCertificate: @escaping @Sendable (String) -> Data?,
+        handshakeTimeout: TimeAmount = PeerLink.handshakeTimeout,
         onEvent: @escaping @Sendable (Event) -> Void
     ) {
         self.role = role
@@ -126,6 +146,7 @@ public final class PeerLink: ChannelDuplexHandler, @unchecked Sendable {
         self.tlsContext = tlsContext
         self.expectedDeviceId = expectedDeviceId
         self.pinnedCertificate = pinnedCertificate
+        self.handshakeTimeout = handshakeTimeout
         self.onEvent = onEvent
         self.deviceId = expectedDeviceId
         self.phase = role == .initiator ? .encrypted : .plaintext
@@ -139,6 +160,11 @@ public final class PeerLink: ChannelDuplexHandler, @unchecked Sendable {
 
     public func channelActive(context: ChannelHandlerContext) {
         context.fireChannelActive()
+
+        // The phone has a moment to finish the handshake. The wait starts
+        // here, so a phone that takes the socket and then says nothing is
+        // given up on too.
+        scheduleHandshakeTimeout(channel: context.channel)
 
         guard role == .initiator else { return }
 
@@ -316,6 +342,20 @@ public final class PeerLink: ChannelDuplexHandler, @unchecked Sendable {
         } catch {
             fail(.transport(error.localizedDescription))
             context.close(promise: nil)
+        }
+    }
+
+    /// Gives the phone a moment to finish the handshake.
+    ///
+    /// A phone that takes the socket and then says nothing must not keep the
+    /// connection open for good. The link is closed when the phone does not
+    /// answer in time, so the Mac can call the phone again.
+    private func scheduleHandshakeTimeout(channel: Channel) {
+        handshakeTimeoutTask?.cancel()
+        handshakeTimeoutTask = channel.eventLoop.scheduleTask(in: handshakeTimeout) { [weak self] in
+            guard let self, self.state == .connecting || self.state == .handshaking else { return }
+            self.fail(.transport("The phone did not finish the handshake."))
+            channel.close(promise: nil)
         }
     }
 
