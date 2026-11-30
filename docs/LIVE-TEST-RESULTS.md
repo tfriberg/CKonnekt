@@ -245,3 +245,120 @@ they are now kept: the bubble says **Waiting for the phone**, it goes out by
 itself when the link comes back, and **Do not send** takes it out of the
 queue.
 
+## The second session — 2026-11-30, the phone in hand
+
+The phone was picked up and the tests were run one after another. Four of them
+passed. Two could not be judged, and one is blocked by the phone itself.
+
+### T-21 A ping reaches the other side — pass, both ways
+
+The Mac pinged the phone at 07:00:43, and the phone showed its own ping
+notification with the Mac's name on it. The other way took one more try: the
+ping has to be sent from the phone's page for the Mac, not from another
+device's page. Done that way, the phone's ping arrived at 07:35:18:
+
+    07:35:18.304  packet from 62f466ed…: kdeconnect.ping
+    07:35:18.306  the phone pinged the Mac
+
+### T-09 A file goes to the phone — pass
+
+Three files went over, 4 987 bytes twice and 459 160 bytes once. Each one
+showed its progress and finished:
+
+    09:54:13.240  event: transferProgress(…, 4987/4987)
+    09:54:13.249  event: transferFinished(…, ok: true)
+    09:55:29.996  event: transferFinished(…, ok: true)
+
+### T-13 The ringer is muted — pass
+
+The phone rang, the Mac showed the call, and the **Mute** button in the
+notification silenced it:
+
+    09:56:16.021  packet from 62f466ed…: kdeconnect.telephony
+    09:56:21.946  sending kdeconnect.telephony.request_mute
+    09:56:21.947  asked Liberty X to mute its ringer
+
+### The app icons of the alerts now arrive — the fix works on the phone
+
+The fetch that used to fail with "No route to host" now works. The Mac took
+the icon out of the phone three times during the session, each time within a
+few hundredths of a second after the alert:
+
+    07:22:58.795  event: notificationIcon(…, 0|com.android.messaging|0|…, b9f51d66…)
+    07:28:13.578  event: notificationIcon(…, 0|app.grapheneos.apps|2|null|…, 305c97c2…)
+    09:56:24.260  event: notificationIcon(…, 0|com.android.server.telecom|1|…, 6d1c437b…)
+
+The Mac now asks the phone for the picture by the address the working link
+already has, and tries again while the phone is still waiting for the bytes.
+Four failures in one day, all of them within a fifth of a second, became none.
+
+### T-04 A secret stays hidden — the phone hides it before the Mac sees it
+
+The code was sent to the phone twice, once with the phone unlocked and once
+from another device. The phone's own shade showed the code:
+
+    Messaging — Carina Olsson — Your verification code is 481529
+
+The Mac got Android's own wording instead:
+
+    Sensitive notification content hidden
+
+**This is the phone, not the Mac.** Android hides the text of a sensitive
+notification from other apps that listen for notifications. The setting is in
+the platform itself: `redactSensitiveNotificationsFromUntrustedListeners()` in
+`NotificationManagerService`, and the wording is the platform string
+`redacted_notification_message`. The stock desktop client is an ordinary app
+as well, so it gets the same redacted text. Nothing the Mac does can bring
+the code back.
+
+So the Mac's own masking — the dots, **Show Content** and **Copy Code** — could
+not be judged with an alert from the phone's messaging app. It needs an alert
+from an app that does not hide its content. The switch itself is covered by
+the unit tests and by the self-test.
+
+### T-07 A text goes out and comes back — the text arrives, the status does not
+
+The text **Text from the Mac 0833** was written in the Mac's Messages page and
+the bubble said **Sent from Mac** at once. The phone received it. The status
+never came, so the bubble ended as **Android status unavailable**.
+
+There are two reasons, and both are on the phone.
+
+**The test was sent to the phone's own number.** The phone's provider records
+a message that arrives over the network as an *incoming* message, so its own
+copy of the text is not a sent copy and can never confirm the bubble. A text
+sent to somebody else is a different case, and is the one that shows
+**Android reported sent**.
+
+**Android does not tell the other side.** The stock Android client catches
+everything that can go wrong while it sends a text and writes it to its own
+log. The other side is never told: the code says so in a comment of its own
+(`// TODO: Notify other end`). A phone that cannot send a text — no
+permission, no service, a rejected number — looks exactly like a phone that
+sent it and never answered.
+
+The Mac asked for the answer anyway: every ten seconds for as long as the
+conversation holds a text that is still waiting. The phone answered every
+time, with the texts it had. The text the Mac sent was not among them.
+
+### The Messages page could fall behind the phone
+
+The text that came in during the session showed up in the Mac's Messages page
+only after the app was started again.
+
+**Why.** The phone pushes a new text when its own text database changes, but
+only after the other side has asked for messages at least once since the
+phone's plugin was made. When the phone's app was started again, that flag was
+cleared and the phone dropped the next text instead of pushing it. Nothing
+about the link changed, so the Mac had no reason to ask again.
+
+**What the Mac does.** It asks for the conversations when the link comes up
+and when the Messages page is opened, the same as the stock desktop client.
+Switching to another page and back asks again. The app does not have to be
+started again.
+
+### T-05 and T-06 — still to do
+
+The alert was never dismissed on the Mac, and no alert with buttons was tried.
+Both are still open.
+

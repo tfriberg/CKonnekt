@@ -75,6 +75,12 @@ and it can be copied either way.
 phone sends the system's own wording, "Sensitive notification content
 hidden", and there is no code in the alert to hide.
 
+**Note:** Android hides the text of a sensitive notification from every app
+that listens for notifications, the stock desktop client included. The phone's
+messaging app marks its alerts that way, so the Mac gets the redacted wording
+even when the phone is unlocked. Use an alert from an app that does not hide
+its content to test the Mac's own masking.
+
 ### T-05 A notification is dismissed on both sides (S-011)
 
 1. An alert arrives on the phone.
@@ -101,6 +107,11 @@ hidden", and there is no code in the alert to hide.
 **Pass:** the bubble changes to **Android reported sent** and the phone has
 the text.
 **Fail:** the bubble stays **Sent from Mac**, or the phone never gets it.
+
+**Note:** send the text to another number, not to the phone's own number. A
+text that arrives over the network is an incoming message on the phone, so
+the phone's own copy of it can never confirm the bubble. A text sent to
+somebody else is the case that shows **Android reported sent**.
 
 ### T-08 A text that never leaves (S-008)
 

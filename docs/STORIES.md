@@ -591,11 +591,12 @@ Acceptance:
 - [manual] A file sent from the Mac opens on the phone.
 - [unit] A transfer for a file that no longer exists fails with a message
   instead of a crash.
-Status: done, except the test with the real phone. The bytes travel over a
-second TLS socket on a port of the protocol's range, and a test sends a
+Status: done, and tested with the real phone on 2026-11-30. The bytes travel
+over a second TLS socket on a port of the protocol's range, and a test sends a
 file to itself over the loopback interface and reads it back whole. The
 Files page shows one row per transfer with the filename, a progress bar and
-a Cancel button.
+a Cancel button. Three files went to the phone during the live session, and
+each one showed its progress and finished.
 
 ### S-015 Receive a file from the phone
 As the user, I pull a file from the phone onto my Mac.
@@ -1046,10 +1047,12 @@ Acceptance:
   phone takes a ping and sends one.
 - [manual] The phone's Send ping shows up on the Mac, and the Mac's Ping
   makes the phone show its own ping.
-Status: done, except the test with the real phone. The Mac claimed it could
-send a ping before and never did, so the phone's Send ping went nowhere. The
-packet is one line, and the two reference clients are the model for what it
-looks like when it arrives.
+Status: done, and tested with the real phone on 2026-11-30. The Mac claimed it
+could send a ping before and never did, so the phone's Send ping went nowhere.
+The packet is one line, and the two reference clients are the model for what it
+looks like when it arrives. On the phone, the ping has to be sent from the
+page of the device it is meant for: the phone's own page for the Mac showed
+its own ping notification, the Mac's page sent the packet.
 
 ---
 
@@ -1167,9 +1170,10 @@ cache, macOS notification actions, app controls, exact multi-phone ownership,
 delivery states, retries, diagnostics, unit tests, self-test, and snapshots are
 in place and pass. On the available stock Android phone, Mac-to-phone and
 phone-to-Mac clipboard transfer and one text delivery have been checked
-successfully; no further text is sent without explicit approval. Live muting
-and icon delivery remain. Notification Center delivery is also blocked while
-the app is ad-hoc signed; macOS requires a stable Apple Development identity.
+successfully; no further text is sent without explicit approval. Notification
+Center delivery is proven on the signed build. Live muting and icon delivery
+were checked on 2026-11-30: the phone went quiet when the Mac asked, and the
+app icons of the alerts now arrive.
 
 The phone says nothing about a text it was asked to send, and the text in the
 phone's own message list is the only proof that it went out. The Mac never
