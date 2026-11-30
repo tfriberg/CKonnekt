@@ -187,6 +187,21 @@ public enum SmsDelivery: String, Sendable {
             || state == SmsDelivery.unconfirmed.rawValue
     }
 
+    /// True while the text can still get a status from the phone.
+    ///
+    /// This is the set of texts that make a conversation worth asking for
+    /// again while it is open. A text that waits for the phone to come back
+    /// is not in it: it has not gone out yet, so there is nothing to ask
+    /// about. A text the phone never answered is not in it either: the phone
+    /// has had its chance and has said everything it will say. The stock
+    /// desktop client works the same way. It asks for a conversation again
+    /// while a text is on its way, and again when the phone comes back, and
+    /// it does not keep asking for a text the phone never answered.
+    public static func isOnItsWay(_ state: String) -> Bool {
+        state == SmsDelivery.sending.rawValue
+            || state == SmsDelivery.androidSending.rawValue
+    }
+
     /// True when the user may send the text again from its bubble.
     public static func isRetryable(_ state: String) -> Bool {
         state == SmsDelivery.failed.rawValue

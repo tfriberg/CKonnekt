@@ -2438,10 +2438,13 @@ final class AppModel {
     /// Whether the open conversation should be asked for again.
     ///
     /// The phone's own copy of a text can confirm a Mac attempt that is still
-    /// waiting for it, so the conversation is asked for again until every
-    /// text in it has been confirmed.
+    /// on its way, so the conversation is asked for again while a text is
+    /// on its way. A text the phone never answered is not asked for again
+    /// and again: the phone has said everything it will say about it, and the
+    /// stock desktop client does the same. Such a text is asked for once more
+    /// when the phone comes back.
     func shouldAskForTheConversationAgain(_ thread: MessageThread) -> Bool {
-        thread.messages.contains { SmsDelivery.mayStillBeConfirmed($0.deliveryState) }
+        thread.messages.contains { SmsDelivery.isOnItsWay($0.deliveryState) }
     }
 
     /// The phone a conversation belongs to.
@@ -2597,7 +2600,7 @@ final class AppModel {
             for _ in 0..<6 {
                 try? await Task.sleep(for: .seconds(2))
                 guard let self else { return }
-                guard self.isStillOnItsWay(id) else { return }
+                guard self.hasNotBeenAnswered(id) else { return }
                 let threadIds = thread.remoteThreadIds
                 if threadIds.isEmpty {
                     self.sendPacketQuietly(SmsRequests.conversations(), to: device.id)
@@ -2611,7 +2614,7 @@ final class AppModel {
     }
 
     /// True while the text has not been answered by the phone.
-    private func isStillOnItsWay(_ id: UUID) -> Bool {
+    private func hasNotBeenAnswered(_ id: UUID) -> Bool {
         let stored = (try? container.mainContext.fetch(FetchDescriptor<Message>())) ?? []
         guard let message = stored.first(where: { $0.uid == id }) else { return false }
         return SmsDelivery.isWaiting(message.deliveryState)
@@ -2887,14 +2890,19 @@ final class AppModel {
     ) {
         guard messages.isEmpty == false else { return }
         // The log says how many texts came in and how many of them are the
-        // phone's own copies of a text it sent. The texts themselves are
-        // never written to the log.
+        // phone's own copies of a text it sent. It also names the
+        // conversation they belong to, so a text that went missing can be
+        // found. The texts themselves are never written to the log.
         let copies = messages.filter {
             $0.isOutgoing && $0.deliveryState == SmsDelivery.sent.rawValue
         }.count
-        DebugLog.write(
-            "[CKonnekt] the phone sent \(messages.count) texts, \(copies) of them its own sent copies"
-        )
+        let different = Set(messages.map(\.id).filter { $0.isEmpty == false }).count
+        let conversation = messages.first(where: { $0.threadId.isEmpty == false })?.threadId ?? threadId
+        var line = "[CKonnekt] the phone sent \(messages.count) texts for the conversation \(conversation), \(copies) of them its own sent copies"
+        if different != messages.count {
+            line += ", \(different) of them different ones"
+        }
+        DebugLog.write(line)
         bufferedPhoneMessages.append(
             PhoneMessageBatch(messages: messages, threadId: threadId)
         )
@@ -2955,9 +2963,37 @@ final class AppModel {
         guard messages.isEmpty == false else { return }
         let context = container.mainContext
         var stored = (try? context.fetch(FetchDescriptor<MessageThread>())) ?? []
+        // The rows the Mac already has from this phone. A row the phone sends
+        // again is not new, even when it is the phone's own copy of a text
+        // the Mac sent.
+        var knownRows = Set<String>()
+        for thread in stored where threadBelongsTo(thread, deviceId: deviceId) {
+            for message in thread.messages where message.phoneId.isEmpty == false {
+                knownRows.insert(message.phoneId)
+            }
+        }
+        // The phone's own copies of texts it sent that the Mac has not seen
+        // before, counted by what happened to them here. The texts are never
+        // written to the log.
+        var copiesMatched = 0
+        var copiesAmbiguous = 0
+        var copiesRetired = 0
+        var copiesUnattributed = 0
+        var copiesWithoutABubble = 0
+        var copiesWithTheSameText = 0
+        // The rows the phone has that the Mac has never seen.
+        var rowsNewToTheMac = 0
+        var sentCopiesNewToTheMac = 0
 
         for (incoming, remoteId) in messages {
             guard remoteId.isEmpty == false else { continue }
+            let isNew = incoming.id.isEmpty == false && knownRows.contains(incoming.id) == false
+            if isNew {
+                rowsNewToTheMac += 1
+                if incoming.isOutgoing, incoming.deliveryState == SmsDelivery.sent.rawValue {
+                    sentCopiesNewToTheMac += 1
+                }
+            }
 
             // The phone's echo of a message the Mac sent: the bubble is
             // already there, waiting to be confirmed. The phone may know the
@@ -2987,9 +3023,12 @@ final class AppModel {
                         }
                     }
                     if sameTextWaits {
+                        copiesWithTheSameText += 1
                         DebugLog.write(
                             "[CKonnekt] a sent text from the phone does not match the bubble with the same text"
                         )
+                    } else if isNew {
+                        copiesWithoutABubble += 1
                     }
                     break
                 case .ambiguous:
@@ -2997,6 +3036,7 @@ final class AppModel {
                     // once, and Android did not give us an id that names one
                     // of them. Guessing would put one phone's provider status
                     // on the other text.
+                    copiesAmbiguous += 1
                     DebugLog.write(
                         "[CKonnekt] ignored an ambiguous SMS provider echo from \(deviceId)"
                     )
@@ -3004,6 +3044,7 @@ final class AppModel {
                 case .retired:
                     // This id belongs to an older attempt of a bubble that was
                     // sent again. It must not overwrite the new attempt.
+                    copiesRetired += 1
                     continue
                 case .unattributed(let pending):
                     // The earlier attempt never had a provider id, and
@@ -3011,6 +3052,7 @@ final class AppModel {
                     // therefore cannot be assigned to the old attempt or the
                     // repeated one. Keep one bubble, but do not turn an
                     // uncertain record into a sent confirmation.
+                    copiesUnattributed += 1
                     pending.deliveryState = SmsDelivery.unconfirmed.rawValue
                     pending.deliveryError = SmsDelivery.unattributedProviderReason
                     pending.deliveryStartedAt = nil
@@ -3026,6 +3068,7 @@ final class AppModel {
                     // The phone's own account of the text: sent, still going,
                     // queued, or failed. Only Android type 2 is a sent
                     // confirmation.
+                    copiesMatched += 1
                     let echoedState = incoming.deliveryState
                     pending.deliveryState = echoedState ?? SmsDelivery.sending.rawValue
                     pending.retirePhoneID(pending.phoneId)
@@ -3149,6 +3192,21 @@ final class AppModel {
             }
         }
         try? context.save()
+        if rowsNewToTheMac > 0 {
+            // The rows the phone has that the Mac has never seen. The counts
+            // say how many; the texts are never written to the log.
+            DebugLog.write(
+                "[CKonnekt] \(rowsNewToTheMac) of the phone's texts are new to the Mac, \(sentCopiesNewToTheMac) of them its own sent copies"
+            )
+        }
+        if copiesAmbiguous + copiesRetired + copiesUnattributed
+            + copiesWithTheSameText + copiesWithoutABubble > 0 {
+            // What became of the phone's own copies of texts it sent. The
+            // texts are never written to the log.
+            DebugLog.write(
+                "[CKonnekt] of the phone's own copies, \(copiesMatched) matched a bubble, \(copiesAmbiguous) could not be told apart, \(copiesRetired) belonged to an older attempt, \(copiesUnattributed) to an attempt before it, \(copiesWithTheSameText) had the same text as a bubble that is still waiting, \(copiesWithoutABubble) matched no bubble"
+            )
+        }
         // One number is one row in the list, even when the phone knows it
         // by two ids.
         mergeDuplicateThreads()
@@ -3313,7 +3371,8 @@ final class AppModel {
                     deliveryState: message.deliveryState,
                     providerId: message.phoneId,
                     retiredProviderIds: message.retiredPhoneIds,
-                    hasUnattributedProviderAttempt: message.hasUnattributedProviderAttempt
+                    hasUnattributedProviderAttempt: message.hasUnattributedProviderAttempt,
+                    attemptedAt: message.attemptedAt
                 )
             }
         }

@@ -19,6 +19,12 @@ public struct SmsProviderAttempt: Equatable, Sendable {
     /// The stock protocol has no request id in its echo. A matching provider
     /// row cannot then be assigned to the older attempt or the repeated one.
     public let hasUnattributedProviderAttempt: Bool
+    /// When the latest local attempt began, on the Mac's own clock.
+    ///
+    /// Two texts with the same words cannot be told apart by the protocol.
+    /// The phone sends its rows newest first, so the newest attempt is the
+    /// one the newest row belongs to.
+    public let attemptedAt: Date
 
     public init(
         id: UUID,
@@ -27,7 +33,8 @@ public struct SmsProviderAttempt: Equatable, Sendable {
         deliveryState: String,
         providerId: String,
         retiredProviderIds: [String],
-        hasUnattributedProviderAttempt: Bool
+        hasUnattributedProviderAttempt: Bool,
+        attemptedAt: Date = Date(timeIntervalSince1970: 0)
     ) {
         self.id = id
         self.body = body
@@ -36,6 +43,7 @@ public struct SmsProviderAttempt: Equatable, Sendable {
         self.providerId = providerId
         self.retiredProviderIds = retiredProviderIds
         self.hasUnattributedProviderAttempt = hasUnattributedProviderAttempt
+        self.attemptedAt = attemptedAt
     }
 }
 
@@ -110,7 +118,17 @@ public enum SmsProviderEchoMatcher {
                 ? .unattributed(candidate.id)
                 : .current(candidate.id)
         default:
-            return .ambiguous
+            // Two bubbles carry the same words, so the protocol cannot say
+            // which one the phone's row belongs to. The phone sends its rows
+            // newest first, so the newest row is the newest attempt's. The
+            // older bubble keeps waiting for its own row.
+            let newest = candidates.max { $0.attemptedAt < $1.attemptedAt }
+            guard let newest else { return .ambiguous }
+            let sameMoment = candidates.filter { $0.attemptedAt == newest.attemptedAt }
+            guard sameMoment.count == 1 else { return .ambiguous }
+            return newest.hasUnattributedProviderAttempt
+                ? .unattributed(newest.id)
+                : .current(newest.id)
         }
     }
 

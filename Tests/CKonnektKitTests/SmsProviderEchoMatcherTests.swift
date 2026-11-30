@@ -11,7 +11,8 @@ struct SmsProviderEchoMatcherTests {
         state: String = SmsDelivery.sending.rawValue,
         providerId: String = "",
         retiredProviderIds: [String] = [],
-        unattributed: Bool = false
+        unattributed: Bool = false,
+        attemptedAt: Date = Date(timeIntervalSince1970: 1_000)
     ) -> SmsProviderAttempt {
         SmsProviderAttempt(
             id: id,
@@ -20,7 +21,8 @@ struct SmsProviderEchoMatcherTests {
             deliveryState: state,
             providerId: providerId,
             retiredProviderIds: retiredProviderIds,
-            hasUnattributedProviderAttempt: unattributed
+            hasUnattributedProviderAttempt: unattributed,
+            attemptedAt: attemptedAt
         )
     }
 
@@ -108,8 +110,27 @@ struct SmsProviderEchoMatcherTests {
         )
     }
 
-    @Test("Two identical attempts are ambiguous")
-    func ambiguousAttempts() {
+    @Test("Two identical texts belong to the newest attempt")
+    func identicalTextsGoToTheNewestAttempt() {
+        // The phone sends its rows newest first, so the newest row is the
+        // newest attempt's. The older bubble keeps waiting for its own row.
+        let older = UUID()
+        let newer = UUID()
+        #expect(
+            SmsProviderEchoMatcher.match(
+                echoBody: "On my way",
+                echoAddress: "+1 202 555 0100",
+                providerId: "50",
+                attempts: [
+                    attempt(id: older, attemptedAt: Date(timeIntervalSince1970: 1_000)),
+                    attempt(id: newer, attemptedAt: Date(timeIntervalSince1970: 2_000))
+                ]
+            ) == .current(newer)
+        )
+    }
+
+    @Test("Two identical texts sent at the same moment are ambiguous")
+    func identicalTextsAtTheSameMoment() {
         #expect(
             SmsProviderEchoMatcher.match(
                 echoBody: "On my way",

@@ -1240,12 +1240,19 @@ enum SelfTest {
               unidentified.retiredPhoneIds == ["50", "51"])
 
         // Two identical local attempts cannot be told apart by Android's
-        // provider id. Such an echo is ignored rather than guessed onto one
-        // of them.
+        // provider id. The phone sends its rows newest first, so the newest
+        // row belongs to the newest attempt, and the older attempt keeps
+        // waiting for its own row.
         _ = model.sendText("Ambiguous text", to: alex)
         _ = model.sendText("Ambiguous text", to: alex)
-        let ambiguousBubbles = alex.messages.filter { $0.body == "Ambiguous text" }
+        let ambiguousBubbles = alex.messages
+            .filter { $0.body == "Ambiguous text" }
+            .sorted { $0.attemptedAt < $1.attemptedAt }
+        let olderAmbiguous = ambiguousBubbles.first
+        let newerAmbiguous = ambiguousBubbles.last
         if ambiguousBubbles.count == 2 {
+            ambiguousBubbles[0].attemptedAt = Date(timeIntervalSince1970: 1_000)
+            ambiguousBubbles[1].attemptedAt = Date(timeIntervalSince1970: 2_000)
             ambiguousBubbles[0].phoneId = "40"
             ambiguousBubbles[1].phoneId = "41"
         }
@@ -1271,12 +1278,12 @@ enum SelfTest {
             ])
         }
         model.merge(SmsMessage.parse(ambiguousEcho(id: 42, address: alex.address)), deviceId: "alex")
-        check("an ambiguous provider echo is not guessed onto a bubble",
-              ambiguousBubbles.allSatisfy { $0.deliveryState == SmsDelivery.sending.rawValue })
+        check("the newest of two identical texts takes the phone's newest row",
+              newerAmbiguous?.deliveryState == SmsDelivery.sent.rawValue
+                && olderAmbiguous?.deliveryState == SmsDelivery.sending.rawValue)
         model.merge(SmsMessage.parse(ambiguousEcho(id: 40, address: alex.address)), deviceId: "alex")
-        check("an exact provider id resolves an ambiguous echo",
-              ambiguousBubbles[0].deliveryState == SmsDelivery.sent.rawValue
-                && ambiguousBubbles[1].deliveryState == SmsDelivery.sending.rawValue)
+        check("an exact provider id resolves the older identical text",
+              olderAmbiguous?.deliveryState == SmsDelivery.sent.rawValue)
 
         // A provider echo for another number cannot update this bubble.
         let wrongNumber = Message(messageId: UUID().uuidString, body: "Wrong number", isOutgoing: true)
@@ -1325,13 +1332,40 @@ enum SelfTest {
               SmsDelivery.resendTitle(for: stale.deliveryState) == "Send again")
 
         // The phone's own copy of a text can confirm a Mac attempt that is
-        // still waiting for it, so the open conversation is asked for again
-        // until every text in it has been confirmed. This is also the only
-        // way an older text finds its confirmation: the phone answers a
-        // request for all the conversations with the newest text of each
-        // one.
-        check("a conversation with an unconfirmed text is asked for again",
-              model.shouldAskForTheConversationAgain(alex))
+        // still on its way, so the open conversation is asked for again while
+        // a text is on its way. A text the phone never answered is not asked
+        // for again and again: the phone has said everything it will say. It
+        // is asked for once more when the phone comes back.
+        // This conversation belongs to a phone of its own, so it does not
+        // change what is asked of alex below.
+        let unconfirmedThread = MessageThread(
+            threadId: "78",
+            address: "+1 202 555 0178",
+            deviceId: "dana"
+        )
+        let unconfirmed = Message(
+            messageId: UUID().uuidString,
+            body: "Never answered",
+            isOutgoing: true
+        )
+        unconfirmed.deliveryState = SmsDelivery.unconfirmed.rawValue
+        unconfirmed.thread = unconfirmedThread
+        context.insert(unconfirmedThread)
+        context.insert(unconfirmed)
+        try? context.save()
+        check("a conversation with an unconfirmed text is not asked for again",
+              model.shouldAskForTheConversationAgain(unconfirmedThread) == false)
+        let stillOnItsWay = Message(
+            messageId: UUID().uuidString,
+            body: "Still on its way",
+            isOutgoing: true
+        )
+        stillOnItsWay.deliveryState = SmsDelivery.sending.rawValue
+        stillOnItsWay.thread = unconfirmedThread
+        context.insert(stillOnItsWay)
+        try? context.save()
+        check("a conversation with a text on its way is asked for again",
+              model.shouldAskForTheConversationAgain(unconfirmedThread))
         let settledThread = MessageThread(
             threadId: "77",
             address: "+1 202 555 0177",

@@ -258,6 +258,21 @@ struct SmsDeliveryTests {
         #expect(SmsDelivery.isWaiting("failed") == false)
     }
 
+    @Test("Only a text that is on its way is asked for again")
+    func whatIsStillOnItsWay() {
+        #expect(SmsDelivery.isOnItsWay("sending"))
+        #expect(SmsDelivery.isOnItsWay("androidSending"))
+        // A text that waits for the phone has not gone out yet. There is
+        // nothing to ask about until it has.
+        #expect(SmsDelivery.isOnItsWay("queued") == false)
+        // The phone has had its chance and has said everything it will say.
+        #expect(SmsDelivery.isOnItsWay("unconfirmed") == false)
+        #expect(SmsDelivery.isOnItsWay("sent") == false)
+        #expect(SmsDelivery.isOnItsWay("failed") == false)
+        #expect(SmsDelivery.isOnItsWay("androidFailed") == false)
+        #expect(SmsDelivery.isOnItsWay("draft") == false)
+    }
+
     @Test("Failed and unconfirmed texts can be retried, but a sent text cannot")
     func whatCanBeRetried() {
         #expect(SmsDelivery.isRetryable("failed"))
