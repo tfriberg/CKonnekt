@@ -198,6 +198,27 @@ that attempt **Android status unavailable** instead of guessing that the row
 proves the retry was sent.
 [V](https://github.com/KDE/kdeconnect-android/blob/master/src/main/java/org/kde/kdeconnect/plugins/sms/SMSPlugin.kt)
 
+**How the sent status is managed.** There is no status packet to poll. The
+status *is* the Android provider row: the phone writes the row when its
+telephony layer sends, and the row's `type` says where the text got to. The
+phone's own observer on the messages database pushes the rows that changed, so
+the status usually arrives without the desktop asking anything. When the
+desktop does ask, it asks for conversations — `sms.request_conversations` for
+the newest message of every conversation, `sms.request_conversation` for one
+thread with a range — and the rows come back in the same `sms.messages`
+packet. The stock desktop client draws no bubble of its own for a text it
+sent: it sends the request and the row that comes back is the text in the
+conversation. Its own timer does not look for a status; it pages in more
+messages and re-fetches the pending items when the phone reconnects.
+[V](https://github.com/KDE/kdeconnect-kde/blob/master/plugins/sms/smsplugin.cpp)
+[V](https://github.com/KDE/kdeconnect-kde/blob/master/plugins/sms/conversationsdbusinterface.cpp)
+[V](https://github.com/KDE/kdeconnect-kde/blob/master/smsapp/conversationmodel.cpp)
+
+The phone's rows come **newest first** (`DATE DESC`). That is what lets two
+texts with the same words be told apart: the newest row belongs to the newest
+attempt, and the older bubble keeps waiting for its own row.
+[V](https://github.com/KDE/kdeconnect-android/blob/master/src/main/java/org/kde/kdeconnect/helpers/SMSHelper.kt)
+
 ### Contacts packets
 
 The phone is asked for its contacts in two steps. [V](https://github.com/KDE/kdeconnect-android/blob/master/src/main/java/org/kde/kdeconnect/plugins/contacts/ContactsPlugin.kt)

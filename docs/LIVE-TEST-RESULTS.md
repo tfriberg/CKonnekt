@@ -200,10 +200,13 @@ that was sent while the phone was away went out at all.
 phone answers a request for a conversation with every message in it, and the
 text the Mac sent is among them. The Mac asks three times: right after it
 sends, again while the text is on its way, and again when the link comes
-back. It also asks every ten seconds for as long as the conversation the
-user has open holds a text that is still waiting. The stock desktop client
-does the same with its safety timer, which re-fetches the pending items when
-the phone reconnects.
+back. It also asks every ten seconds while a text in the conversation the user
+has open is on its way. A text the phone never answered is not asked for again
+and again: another question about the same conversation cannot answer it,
+because the phone has already said everything it will say about it. Such a
+text is asked for once more when the phone comes back. The stock desktop client
+does not poll for a status at all; it re-fetches the pending items when the
+phone reconnects.
 
 **What the phone actually had.** The Mac asked for the two conversations that
 held the waiting texts and counted what came back. The counts are in the log,
@@ -440,6 +443,78 @@ the app started, but not when the link came up. The link came up and the
 phone was still "connected" in the Mac's records, so the app never saw the
 change and never flushed the queue. The self-test now covers the flush at the
 moment the link comes up, not only at the moment the app starts.
+
+### T-08, run again — the queue works, the phone never sent the text
+
+The test was run again on 2026-11-30, in the late evening. The first half of
+the test passed on its own:
+
+    20:16:34  dropped kdeconnect.sms.request: the link … is not ready
+    20:16:34  the phone was away, so the text waits for it
+
+The bubble said **Waiting for the phone** and offered **Do not send**. The
+phone came back at 20:17:02 and called the Mac itself:
+
+    20:17:02  link 62f466… in@::ffff:192.168.1.140 state: handshaking
+    20:17:02  link 62f466… state: ready
+    20:17:02  sending a text that waited for the phone
+    20:17:02  sending kdeconnect.sms.request
+
+The text went out by itself the moment the link was up. That part of the fix
+works.
+
+**The bubble did not end as *Android reported sent*.** Thirty seconds later it
+said **Android status unavailable**:
+
+    20:17:32  Android did not confirm the text in time
+
+**What the phone's own answer says.** The Mac asked for the conversation every
+ten seconds while the bubble was waiting, and the phone answered the same way
+every time, from before the text was sent until long after the bubble gave up:
+
+    20:15:37  the phone sent 48 texts, 20 of them its own sent copies
+    20:17:11  the phone sent 48 texts, 20 of them its own sent copies
+    20:23:08  the phone sent 48 texts, 20 of them its own sent copies
+
+The count never moved. A text the phone sends leaves a row in the phone's own
+message list — that row is the proof that it went out, and it is the only proof
+there is. The phone's list of that conversation did not grow by one, so **the
+phone never sent the text**. There was no echo to miss, and no match that went
+wrong: the app never claimed the text was sent, and it never claimed it failed
+either. It said what it knows, which is that Android never answered.
+
+**The stock desktop client has nothing better to say.** It does not even draw a
+bubble: it sends `kdeconnect.sms.request` and waits for the phone's own row to
+come back. A text the phone never sends simply does not appear. CKonnekt draws
+the bubble at once, which is friendlier, and it says **Android status
+unavailable** when the phone does not answer in time.
+
+**What is left to find out.** The phone's answer to the conversation says 48
+texts and 20 of them its own sent copies. The Mac's store holds 46 of that
+conversation's rows and 19 of them its own sent copies. Two rows the phone has
+never reached the Mac, one of them a sent copy. The Mac cannot say more from
+the log alone, because the log may not hold a text. The app now says what it
+can:
+
+- the conversation every batch belongs to, so a missing row can be found,
+- how many of the phone's rows are new to the Mac, and how many of those are
+  the phone's own copies of a text it sent,
+- what became of the phone's own copies: how many matched a bubble, how many
+  could not be told apart, and how many matched no bubble at all.
+
+The next run of T-08 will say which of these it was. The phone's own Messages
+app will say the rest: if the text is not in the conversation there, the phone
+did not send it, and the question is then on the phone's side — the KDE Connect
+app needs the **Send SMS** permission, and the send can fail without a word.
+
+**One thing the Mac got wrong while looking for this.** The open conversation
+was asked for again every ten seconds for as long as it held a text the phone
+had never answered. That text could not be confirmed by another question about
+the same conversation — the phone had already said everything it was going to
+say about it — and the question was kept up anyway. The conversation is now
+asked for again only while a text is on its way, and a text the phone never
+answered is asked for once more when the phone comes back. The stock desktop
+client does not poll for a status at all.
 
 ### T-06 — still to do
 

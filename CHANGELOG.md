@@ -34,9 +34,27 @@ and the project uses [semantic versioning](https://semver.org/).
   the phone's own copies of a text it sent, and it says when a text from the
   phone has the same text as a bubble that is still waiting. The texts
   themselves are never written to the log.
+- The log now says which conversation a batch of texts belongs to, how many of
+  the phone's rows are new to the Mac, and what became of the phone's own
+  copies of a text it sent: how many matched a bubble, how many could not be
+  told apart, and how many matched no bubble. A text that went missing can now
+  be found without writing a single text to the log.
 
 ### Fixed
 
+- The Mac stops asking the phone about a text it never answered. The open
+  conversation was asked for again every ten seconds for as long as it held a
+  text the phone had said nothing about. Another question about the same
+  conversation cannot answer it — the phone has already said everything it will
+  say — so the question was kept up for nothing. The conversation is asked for
+  again while a text is on its way, and a text the phone never answered is
+  asked for once more when the phone comes back. The stock desktop client does
+  not poll for a status at all.
+- Two texts with the same words are told apart. The stock protocol carries no
+  id that says which of them the phone's own copy belongs to, so both were left
+  waiting for an answer that could not come. The phone sends its rows newest
+  first, so the newest row belongs to the newest attempt, and the older bubble
+  keeps waiting for its own row.
 - The phone is reached again when it comes back on a new address. The Mac held
   on to a connection that was no longer there, so it never called the phone at
   the address it had just been heard at, and the texts that waited for the

@@ -446,6 +446,14 @@ session on 2026-11-30 found that the flush only happened when the app was
 started again, because the Mac never saw the phone go from connected to
 away; the link now goes down when the phone moves, and the flush happens when
 the link comes up.
+The Mac asks the phone for the conversation a text went to, and asks again
+while the text is on its way. A text the phone never answered is not asked for
+again and again: the phone has already said everything it will say about it,
+and the stock desktop client does not poll for a status at all. Such a text is
+asked for once more when the phone comes back. Two texts with the same words
+are told apart by their order: the phone sends its rows newest first, so the
+newest row belongs to the newest attempt and the older bubble keeps waiting
+for its own row.
 
 ### S-009 See mirrored notifications
 As the user, I get my phone's notifications in Notification Center.
