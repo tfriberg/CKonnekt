@@ -29,6 +29,9 @@ Sources:
 - TXT records: `id`, `name`, `type` (device class), `protocol` (protocol version as int). [V](https://github.com/KDE/kdeconnect-android/blob/master/src/main/java/org/kde/kdeconnect/backends/lan/MdnsDiscovery.kt)
 - The TXT record carries no certificate. The cert is only exchanged during pairing. [V](https://github.com/KDE/kdeconnect-android/blob/master/src/main/java/org/kde/kdeconnect/backends/lan/MdnsDiscovery.kt)
 - UDP broadcast fallback: identity packet to `255.255.255.255:1716`. [V](https://github.com/KDE/kdeconnect-android/blob/master/src/main/java/org/kde/kdeconnect/backends/lan/LanLinkProvider.kt)
+- The desktop client resolves the mDNS service to a **plain address** and dials that, never the name: "We can use the IP to connect so we don't need to store the '<hostname>.local.' address". IPv4 is preferred, then link-local IPv6, and a link-local address carries the interface it belongs to. The Avahi path does the same. [V](https://github.com/KDE/kdeconnect-kde/blob/master/core/backends/lan/mdnsh_wrapper.cpp) [V](https://github.com/KDE/kdeconnect-kde/blob/master/core/backends/avahi/avahidiscovery.cpp)
+- Every sighting is dialled at the address the device was heard at, rate limited per device id. There is no rule in the desktop client that keeps an older address over a newer one. [V](https://github.com/KDE/kdeconnect-kde/blob/master/core/backends/lan/lanlinkprovider.cpp)
+- A connection that fails is answered with the identity datagram to the address that failed, so the peer can open a connection to this Mac instead of waiting to be called. [V](https://github.com/KDE/kdeconnect-kde/blob/master/core/backends/lan/lanlinkprovider.cpp)
 - TCP port range: `1716` to `1764`. The listener walks the range until a bind succeeds, and advertises the chosen port. [V](https://github.com/KDE/kdeconnect-android/blob/master/src/main/java/org/kde/kdeconnect/backends/lan/LanLinkProvider.kt) [V](https://github.com/KDE/kdeconnect-kde/blob/master/core/backends/lan/lanlinkprovider.cpp)
 - Payload transfer ports start at `1739`. [V](https://github.com/KDE/kdeconnect-android/blob/master/src/main/java/org/kde/kdeconnect/backends/lan/LanLinkProvider.kt)
 
@@ -70,6 +73,28 @@ Sources:
   broadcast. The socket therefore gets replaced about every thirty seconds,
   which is what the desktop client does as well, and both sides cope with
   it by swapping the socket inside the link. [V]
+
+### Is there a heartbeat?
+
+- Dead-peer detection is TCP keepalive and nothing else. The desktop client
+  sets `TCP_KEEPIDLE` to 30 s, `TCP_KEEPINTVL` to 10 s and `TCP_KEEPCNT` to
+  3, and says "Detect dead connections in ~60s". CKonnekt uses the same three
+  numbers, because the reference value is the one to match.
+  [V](https://github.com/KDE/kdeconnect-kde/blob/master/core/backends/lan/lanlinkprovider.cpp)
+- There is **no** `kdeconnect.battery.request` packet. The battery report is
+  pushed by the phone, so it cannot be asked for and cannot serve as a
+  heartbeat. [V](https://github.com/KDE/kdeconnect-android/blob/master/src/main/java/org/kde/kdeconnect/plugins/battery/BatteryPlugin.kt) [V](https://github.com/KDE/kdeconnect-kde/blob/master/plugins/battery/batteryplugin.cpp)
+- `kdeconnect.notification.request` is **not** a heartbeat. The phone answers
+  it only when it actually has notifications to send.
+  [V](https://github.com/KDE/kdeconnect-android/blob/master/src/main/java/org/kde/kdeconnect/plugins/notifications/NotificationsPlugin.kt)
+- `kdeconnect.ping` is **not** a round trip. It makes the *receiver* show a
+  ping; the sender shows nothing, and the phone never mirrors its own
+  package's notifications.
+  [V](https://github.com/KDE/kdeconnect-android/blob/master/src/main/java/org/kde/kdeconnect/plugins/ping/PingPlugin.kt)
+- So a phone that goes away without a goodbye can only be found out about by
+  a timeout or by a round trip the phone always answers. Neither reference
+  client has a quiet packet for that, and a probe of our own would be a
+  packet the phone does not know about.
 
 ### Plugin packet types
 
@@ -640,6 +665,8 @@ Patterns: users love the native Mac feel and drop-a-file-on-the-menu-bar trick. 
 - Is the notification `text` field populated for apps that mark their content sensitive? Test: send a WhatsApp message and check for the "Sensitive notification content hidden" case.
 
 ## Closed questions
+
+- Does the stock desktop client keep an outgoing text that the phone never answered? No. `Device::sendPacket` writes the packet to a link and drops it when there is no link; the SMS plugin has no delivery receipt and no queue, and the desktop draws nothing at all until the phone's own row comes back. CKonnekt draws the bubble at once and keeps a queue of its own, which is a deliberate difference and is written down in S-008. [V](https://github.com/KDE/kdeconnect-kde/blob/master/core/device.cpp) [V](https://github.com/KDE/kdeconnect-kde/blob/master/plugins/sms/smsplugin.cpp)
 
 - How does the phone answer a locate, and how does it stop? With sound, light and a banner titled **Found it**. On Android the find-my-phone plugin plays the ringtone on the alarm stream at full volume, flashes the torch if the user turned that on, and posts an ongoing notification titled `Found it`. That notification carries a delete intent, so swiping it away stops the sound and the torch. The plugin sends no packets back, so the Mac never hears that the phone was found; the stock desktop client says nothing either, and its DBus method is called `ring`. [V](https://github.com/KDE/kdeconnect-android/blob/master/src/main/java/org/kde/kdeconnect/plugins/findmyphone/FindMyPhonePlugin.kt) [V](https://github.com/KDE/kdeconnect-android/blob/master/src/main/java/org/kde/kdeconnect/plugins/findmyphone/FindMyPhoneReceiver.kt) [V](https://github.com/KDE/kdeconnect-kde/blob/master/plugins/findmyphone/findmyphoneplugin.cpp)
 - Does the phone accept a connection that carries `targetDeviceId` and `targetProtocolVersion` in the plaintext identity? Yes, the phone checks the target and refuses a connection meant for another device. The desktop sends both when it opens a connection. [V]
