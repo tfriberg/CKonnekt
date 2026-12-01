@@ -392,12 +392,12 @@ struct DeviceCard: View {
             Spacer(minLength: Space.md)
             // The Mac does not keep trying a device it cannot reach, so an
             // offline device is tried again by hand. A device that is there
-            // gets the Ring action, when it has a ringer.
+            // gets the Locate action, when it has a ringer.
             switch kind.action(for: device.status) {
-            case .ring:
-                RingButton(device: device)
+            case .locate:
+                LocateButton(device: device)
                     .frame(width: deviceActionWidth, alignment: .leading)
-                    .gridProbe("ring", area: "card", edge: "=action")
+                    .gridProbe("locate", area: "card", edge: "=action")
             case .reconnect:
                 ReconnectButton(device: device)
                     .frame(width: deviceActionWidth, alignment: .leading)
@@ -443,7 +443,7 @@ struct DeviceCard: View {
 
 /// The width of the action column on a device card.
 ///
-/// The action is Ring or Reconnect, and the two words are not the same
+/// The action is Locate or Reconnect, and the two words are not the same
 /// length. The column keeps its width, so the button sits in the same place
 /// on every card. It is as wide as the widest of them.
 private let deviceActionWidth: CGFloat = 108
@@ -470,26 +470,26 @@ private struct ReconnectButton: View {
     }
 }
 
-/// The Ring action, with a short confirmation while the phone rings.
-private struct RingButton: View {
+/// The Locate action, with a short confirmation while the phone rings.
+private struct LocateButton: View {
     @Environment(AppModel.self) private var model
     let device: LiveDevice
-    @State private var justRang = false
+    @State private var justLocated = false
 
     var body: some View {
         Button {
-            guard model.ring(deviceId: device.id) else { return }
-            justRang = true
+            guard model.locate(deviceId: device.id) else { return }
+            justLocated = true
             Task {
                 try? await Task.sleep(for: .seconds(3))
-                justRang = false
+                justLocated = false
             }
         } label: {
-            Label(justRang ? "Ringing…" : "Ring", systemImage: "bell")
+            Label(justLocated ? "Locating…" : "Locate", systemImage: "bell")
         }
-        .disabled(device.status != .connected || justRang)
-        .help("Make the device ring, so you can find it")
-        .accessibilityLabel(justRang ? "The device is ringing" : "Ring the device")
+        .disabled(device.status != .connected || justLocated)
+        .help("Make the phone ring and show its Found it banner, so you can find it")
+        .accessibilityLabel(justLocated ? "The device is ringing" : "Locate the device")
     }
 }
 

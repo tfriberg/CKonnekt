@@ -149,7 +149,7 @@ enum SelfTest {
         check("the device menu says when the device is connected",
               phone.contains("Connected"))
         check("the device menu sends the clipboard", phone.contains("Send Clipboard"))
-        check("the device menu rings the device", phone.contains("Ring Device"))
+        check("the device menu locates the device", phone.contains("Locate Device"))
         check("the device menu pings the device", phone.contains("Ping Device"))
         check("the device menu sends files", phone.contains("Send Files…"))
         check("the device menu writes a message", phone.contains("SMS Messages…"))
@@ -157,8 +157,8 @@ enum SelfTest {
         // A phone that is not connected still has a ringer, so the command
         // is there and greyed out.
         let sleeping = deviceItems.first { $0.title == "Menu Sleeping Phone" }?
-            .submenu?.items.first { $0.title == "Ring Device" }
-        check("a phone that is not connected cannot be rung yet",
+            .submenu?.items.first { $0.title == "Locate Device" }
+        check("a phone that is not connected cannot be located yet",
               sleeping?.isEnabled == false)
         let sleepingPing = deviceItems.first { $0.title == "Menu Sleeping Phone" }?
             .submenu?.items.first { $0.title == "Ping Device" }
@@ -168,8 +168,8 @@ enum SelfTest {
         let computer = deviceItems.first { $0.title == "Menu Computer" }?.submenu?.items.map(\.title) ?? []
         check("the device menu sends the clipboard to a computer",
               computer.contains("Send Clipboard"))
-        check("a computer has no ringer, so it is not rung",
-              computer.contains("Ring Device") == false)
+        check("a computer has no ringer, so it is not located",
+              computer.contains("Locate Device") == false)
         check("a computer can still take files",
               computer.contains("Send Files…"))
         check("a computer can be pinged",
@@ -1465,16 +1465,16 @@ enum SelfTest {
         try? context.save()
     }
 
-    /// Ringing the phone, and the clipboard in both directions.
+    /// Locating the phone, and the clipboard in both directions.
     private static func checkRingAndClipboard(model: AppModel, context: ModelContext) {
         SelfTestPacketTransport.shared.reset(outcome: .sent)
-        // A second ring right after the first is ignored.
-        check("the simulated transport accepted the first ring",
-              model.ring(deviceId: SeedData.sampleDeviceId))
-        check("the ring packet was aimed at the requested phone",
+        // A second locate right after the first is ignored.
+        check("the simulated transport accepted the first locate",
+              model.locate(deviceId: SeedData.sampleDeviceId))
+        check("the locate packet was aimed at the requested phone",
               SelfTestPacketTransport.shared.attempts.last?.deviceId == SeedData.sampleDeviceId)
-        check("a second ring is ignored", model.ring(deviceId: SeedData.sampleDeviceId) == false)
-        check("the ignored ring did not make another packet",
+        check("a second locate is ignored", model.locate(deviceId: SeedData.sampleDeviceId) == false)
+        check("the ignored locate did not make another packet",
               SelfTestPacketTransport.shared.attempts.count == 1)
 
         // A ping is the other way round: the Mac tells the phone it is
@@ -2967,8 +2967,8 @@ enum SelfTest {
                        status: .connected, isPaired: true),
         ])
         SelfTestPacketTransport.shared.reset(outcome: .sent)
-        check("a computer cannot be rung", model.ring(deviceId: "computer-1") == false)
-        check("a computer gets no ring packet",
+        check("a computer cannot be located", model.locate(deviceId: "computer-1") == false)
+        check("a computer gets no locate packet",
               SelfTestPacketTransport.shared.attempts.isEmpty)
         check("the computer is a paired device",
               model.pairedDevices.contains { $0.id == "computer-1" })
@@ -2984,9 +2984,9 @@ enum SelfTest {
                        status: .connected, isPaired: true),
         ])
         SelfTestPacketTransport.shared.reset(outcome: .sent)
-        check("a peer that says nothing is not rung",
-              model.ring(deviceId: "mystery-1") == false)
-        check("a peer that says nothing gets no ring packet",
+        check("a peer that says nothing is not located",
+              model.locate(deviceId: "mystery-1") == false)
+        check("a peer that says nothing gets no locate packet",
               SelfTestPacketTransport.shared.attempts.isEmpty)
         check("a peer that says nothing is still a paired device",
               model.pairedDevices.contains { $0.id == "mystery-1" })

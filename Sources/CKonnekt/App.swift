@@ -44,11 +44,12 @@ struct CKonnektApp: App {
             ToolbarCommands()
             CommandMenu("Device") {
                 Button("Pair Device…") { model.showFindPhone() }
-                    .keyboardShortcut("f")
+                    .keyboardShortcut("n")
                 Divider()
-                Button("Ring") { ringThePhone() }
-                    .disabled(!menu.canRing)
-                    .help("Make the device ring, so you can find it")
+                Button("Locate") { locateThePhone() }
+                    .disabled(!menu.canLocate)
+                    .keyboardShortcut("f")
+                    .help("Make the phone ring and show its Found it banner, so you can find it")
                 Button("Ping") { pingTheDevice() }
                     .disabled(!menu.canPing)
                     .keyboardShortcut("p")
@@ -73,20 +74,20 @@ struct CKonnektApp: App {
         .windowResizability(.contentSize)
     }
 
-    /// Makes the selected phone ring.
+    /// Locates the selected phone.
     ///
     /// The target is resolved when the menu item is pressed. The menu's
     /// cached name is only used to draw the menu, so a stale copy can never
     /// make the wrong phone ring.
-    private func ringThePhone() {
+    private func locateThePhone() {
         guard let deviceId = model.selectedDevice?.id else { return }
-        model.ring(deviceId: deviceId)
+        model.locate(deviceId: deviceId)
     }
 
     /// Pings the selected device.
     ///
     /// The target is resolved when the menu item is pressed, the same way
-    /// the Ring item does it.
+    /// the Locate item does it.
     private func pingTheDevice() {
         guard let deviceId = model.selectedDevice?.id else { return }
         model.ping(deviceId: deviceId)
@@ -100,8 +101,8 @@ struct CKonnektApp: App {
 
     /// Tries the selected device again.
     ///
-    /// The target is resolved when the menu item is pressed, the same way the
-    /// Ring item does it.
+    /// The target is resolved when the menu item is pressed, the same way
+    /// the Locate item does it.
     private func reconnectTheDevice() {
         guard let deviceId = model.selectedDevice?.id else { return }
         model.reconnect(deviceId: deviceId)
@@ -118,8 +119,8 @@ struct CKonnektApp: App {
 
     /// The device id of the paired phone.
     @Published private(set) var pairedDeviceId: String?
-    /// Whether there is a phone to ring.
-    @Published private(set) var canRing = false
+    /// Whether there is a phone to locate.
+    @Published private(set) var canLocate = false
     /// Whether the selected device is offline and can be tried again.
     @Published private(set) var canReconnect = false
     /// Whether the selected device can be pinged.
@@ -135,8 +136,8 @@ struct CKonnektApp: App {
     var sendClipboardTo: (String) -> Void = { _ in }
     /// Sends files the user chose to one device.
     var sendFilesTo: (String, [URL]) -> Void = { _, _ in }
-    /// Makes one device ring.
-    var ringDevice: (String) -> Void = { _ in }
+    /// Locates one device.
+    var locateDevice: (String) -> Void = { _ in }
     /// Pings one device.
     var pingDevice: (String) -> Void = { _ in }
     /// Starts a new text from one device.
@@ -147,12 +148,12 @@ struct CKonnektApp: App {
     func update(paired: LiveDevice?) {
         let id = paired?.id
         if pairedDeviceId != id { pairedDeviceId = id }
-        // Ring is a live network action. It is available only while the
+        // Locate is a live network action. It is available only while the
         // selected device is connected, and only for a device that has a
         // ringer at all.
-        let canRingNow = paired?.status == .connected
-            && DeviceKind(rawType: paired?.type ?? "").canRing
-        if canRing != canRingNow { canRing = canRingNow }
+        let canLocateNow = paired?.status == .connected
+            && DeviceKind(rawType: paired?.type ?? "").canBeLocated
+        if canLocate != canLocateNow { canLocate = canLocateNow }
         // Reconnect is for a device that is offline. The Mac does not keep
         // trying a device it cannot reach, so this is the way back to it.
         let canReconnectNow = paired?.status == .offline

@@ -26,7 +26,7 @@ CKonnekt. Every name the app puts on screen lives here. One word per idea.
 | Places | The folders the phone shares, beside the files | Locations, Bookmarks |
 | Contacts | The phone's address book | People, Address Book |
 | Call | A phone call placed on the phone | Ring, Dial |
-| Ring | Make a device that has a ringer make a sound | Ping, Find Phone |
+| Locate | Make a device that has a ringer make a sound, so it can be found in the room | Ping, Find Phone |
 | Battery | The device's remaining charge | Power, Charge |
 | Settings | The preferences pages | Preferences, Options |
 | Menu Bar | The strip along the top of the screen | Status Bar, Toolbar |
@@ -38,6 +38,7 @@ CKonnekt. Every name the app puts on screen lives here. One word per idea.
 | Term | Means | Not |
 | --- | --- | --- |
 | Pair Device | Search for a device to pair with | Discover, Scan, Find Phone |
+| Locate Device | Make a phone ring and show its Found it banner | Ring, Find Phone |
 | Scan for Devices | Search the network again for the devices that are on it | Refresh, Search, Discover |
 | Use | Make a device the target for new work | Select, Choose, Activate |
 | Use This Device | The menu bar wording for Use | Select, Choose |

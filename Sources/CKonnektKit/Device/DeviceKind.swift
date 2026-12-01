@@ -5,7 +5,7 @@ import Foundation
 /// A KDE Connect peer says what it is in its identity packet: a phone, a
 /// tablet, a computer, or a television. The app uses that to offer the
 /// actions the device can actually carry out. A computer has no ringer, so
-/// there is nothing to ring, and the icon beside the name is enough to say
+/// there is nothing to locate, and the icon beside the name is enough to say
 /// which kind it is.
 public enum DeviceKind: String, Sendable, CaseIterable, Equatable {
     case phone
@@ -28,9 +28,9 @@ public enum DeviceKind: String, Sendable, CaseIterable, Equatable {
     ///
     /// A phone and a tablet do. A computer and a television do not. A peer
     /// that has not said what it is is not assumed to have a ringer either:
-    /// ringing is a phone capability, and the kind is known as soon as the
-    /// peer speaks, which is when the ring could work at all.
-    public var canRing: Bool {
+    /// locating is a phone capability, and the kind is known as soon as the
+    /// peer speaks, which is when the locate could work at all.
+    public var canBeLocated: Bool {
         switch self {
         case .phone, .tablet: true
         case .tv, .laptop, .desktop, .unknown: false
@@ -64,18 +64,18 @@ public enum DeviceKind: String, Sendable, CaseIterable, Equatable {
     ///
     /// A device that is offline gets a way back: the Mac does not keep
     /// trying a device it cannot reach, so the card offers to try it again.
-    /// A device that is there gets the Ring action, when it has a ringer.
+    /// A device that is there gets the Locate action, when it has a ringer.
     public func action(for status: ConnectionManager.Device.Status) -> DeviceAction? {
         if status == .offline { return .reconnect }
-        guard canRing else { return nil }
-        return .ring
+        guard canBeLocated else { return nil }
+        return .locate
     }
 }
 
 /// The action a device card offers.
 public enum DeviceAction: String, Sendable, CaseIterable, Equatable {
-    /// Make the device ring, so it can be found in the room.
-    case ring
+    /// Locate the device, so it can be found in the room.
+    case locate
     /// Try the device again, because it is offline.
     case reconnect
 }

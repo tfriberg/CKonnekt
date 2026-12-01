@@ -44,23 +44,23 @@ struct DeviceActionTests {
         #expect(DeviceKind.unknown.action(for: .offline) == .reconnect)
     }
 
-    @Test("A device that is there offers a ring, when it has a ringer")
-    func connectedOffersRing() {
-        #expect(DeviceKind.phone.action(for: .connected) == .ring)
-        #expect(DeviceKind.tablet.action(for: .connected) == .ring)
+    @Test("A device that is there offers a locate, when it has a ringer")
+    func connectedOffersLocate() {
+        #expect(DeviceKind.phone.action(for: .connected) == .locate)
+        #expect(DeviceKind.tablet.action(for: .connected) == .locate)
     }
 
-    @Test("A computer has no ringer, so it is not rung")
-    func computerIsNotRung() {
+    @Test("A computer has no ringer, so it is not located")
+    func computerIsNotLocated() {
         #expect(DeviceKind.desktop.action(for: .connected) == nil)
         #expect(DeviceKind.laptop.action(for: .connected) == nil)
         #expect(DeviceKind.tv.action(for: .connected) == nil)
         #expect(DeviceKind.unknown.action(for: .connected) == nil)
     }
 
-    @Test("A device that is still connecting keeps the ring action, greyed out")
-    func connectingKeepsTheRingAction() {
-        #expect(DeviceKind.phone.action(for: .connecting) == .ring)
-        #expect(DeviceKind.phone.action(for: .discovered) == .ring)
+    @Test("A device that is still connecting keeps the locate action, greyed out")
+    func connectingKeepsTheLocateAction() {
+        #expect(DeviceKind.phone.action(for: .connecting) == .locate)
+        #expect(DeviceKind.phone.action(for: .discovered) == .locate)
     }
 }

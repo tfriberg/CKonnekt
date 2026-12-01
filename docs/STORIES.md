@@ -207,15 +207,15 @@ UX:
 - States: connected "Connected"; connecting "Connecting..." with a spinner;
   offline "Offline" with the last-seen time below it
 - Words: "Connected", "Connecting...", "Offline", "Last seen just now",
-  "Use", "Reconnect", "Ring", "Remove..."
+  "Use", "Reconnect", "Locate", "Remove..."
 - Access: the status is a text label, so VoiceOver reads it and the state is
   never conveyed by color alone
 Status: done. Tested against the real phone. The card reads "Sample Phone",
 "Connected", "Last seen just now" and the battery percentage, and the
 accessibility tree shows the same. A paired computer shows the same card
-with a computer icon and without the Ring action, because a computer has no
+with a computer icon and without the Locate action, because a computer has no
 ringer to ring. The kind is not guessed: a peer that has not announced one
-yet is shown as an unnamed device until it does, and it is not rung.
+yet is shown as an unnamed device until it does, and it is not located.
 
 The card was two rows and 148 points tall, and the Dashboard page stopped
 at 560 points, so a few devices filled the whole screen. The card is now
@@ -727,19 +727,20 @@ battery is a line of text. The dropdown itself has no snapshot:
 screencapture cannot open a menu bar menu, so the menu is checked by
 building it and reading its titles.
 
-### S-020 Ring the phone
+### S-020 Locate the phone
 As the user, I make my phone ring, to find it in the room.
 Screens: 01-dashboard.png
 Depends: S-003
 Acceptance:
-- [self] A Ring action sends `kdeconnect.findmyphone.request`.
+- [self] A Locate action sends `kdeconnect.findmyphone.request`.
 - [manual] The phone rings and the action shows a success state.
-- [unit] A second Ring within five seconds is ignored.
-- [self] A device without a ringer is not rung at all: a computer has no
-  Ring action, and a request aimed at one is not sent.
-Status: done, except the test with the real phone. The button reads Ringing
+- [unit] A second Locate within five seconds is ignored.
+- [self] A device without a ringer is not located at all: a computer has no
+  Locate action, and a request aimed at one is not sent.
+Status: done, except the test with the real phone. The button reads Locating
 for three seconds after a tap, and the policy is a value with unit tests. A
-paired computer has no Ring action, because it has nothing to ring.
+paired computer has no Locate action, because it has nothing to ring. The
+phone's own banner says Found it, and dismissing it stops the sound.
 
 ---
 
@@ -977,9 +978,9 @@ Acceptance:
   per paired device, and "Quit CKonnekt".
 - [self] The menu of a device shows its battery, its state, and the
   commands that act on it: "Use This Device", "Send Clipboard",
-  "Ring Device", "Ping Device", "Send Files…" and "SMS Messages…".
+  "Locate Device", "Ping Device", "Send Files…" and "SMS Messages…".
 - [self] A command the device can never carry out is not in its menu. A
-  computer has no ringer, so "Ring Device" is not in a computer's menu. A
+  computer has no ringer, so "Locate Device" is not in a computer's menu. A
   phone that has a ringer but is not connected keeps the command, greyed
   out, because it can work as soon as the phone is back.
 - [self] Every command in a device's menu acts on that device. The device
@@ -1009,7 +1010,7 @@ Depends: S-003
 Acceptance:
 - [snap] The device card opens a Features sheet, with a row for every
   feature CKonnekt knows: Calls, Clipboard, Notifications, Text messages,
-  Contacts, Files, Phone files, Remote input, Media keys, Ring the phone and
+  Contacts, Files, Phone files, Remote input, Media keys, Locate the phone and
   Ping.
 - [snap] Each row says what the feature does, and the phone's answer sits at
   the trailing edge: Advertised, Not advertised, or Waiting.

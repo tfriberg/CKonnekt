@@ -148,9 +148,11 @@ somebody else is the case that shows **Android reported sent**.
 
 ### T-12 The phone rings (S-020)
 
-1. Press **Ring** on the device card.
+1. Press **Locate** on the device card.
 2. The phone must ring.
-3. The button must say **Ringing** while it does.
+3. The button must say **Locating** while it does.
+4. The phone must show a banner titled **Found it**. Swiping that banner away
+   must stop the sound.
 
 ### T-13 The ringer is muted (R-002)
 

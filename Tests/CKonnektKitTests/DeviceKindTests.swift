@@ -4,22 +4,22 @@ import Testing
 
 @Suite("The kind of a paired device")
 struct DeviceKindTests {
-    @Test("A computer cannot ring")
-    func computerCannotRing() {
-        #expect(DeviceKind(rawType: "desktop").canRing == false)
-        #expect(DeviceKind(rawType: "laptop").canRing == false)
+    @Test("A computer cannot be located")
+    func computerCannotBeLocated() {
+        #expect(DeviceKind(rawType: "desktop").canBeLocated == false)
+        #expect(DeviceKind(rawType: "laptop").canBeLocated == false)
     }
 
-    @Test("A phone can ring")
-    func phoneCanRing() {
-        #expect(DeviceKind(rawType: "phone").canRing)
-        #expect(DeviceKind(rawType: "tablet").canRing)
+    @Test("A phone can be located")
+    func phoneCanBeLocated() {
+        #expect(DeviceKind(rawType: "phone").canBeLocated)
+        #expect(DeviceKind(rawType: "tablet").canBeLocated)
     }
 
-    @Test("A peer that says nothing is not rung")
-    func unknownIsNotRung() {
-        #expect(DeviceKind(rawType: "unknown").canRing == false)
-        #expect(DeviceKind(rawType: "").canRing == false)
+    @Test("A peer that says nothing is not located")
+    func unknownIsNotLocated() {
+        #expect(DeviceKind(rawType: "unknown").canBeLocated == false)
+        #expect(DeviceKind(rawType: "").canBeLocated == false)
     }
 
     @Test("A peer that says nothing is still a device")

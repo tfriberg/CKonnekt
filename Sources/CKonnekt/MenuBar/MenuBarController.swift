@@ -36,12 +36,12 @@ struct MenuDevice {
     var isConnected: Bool
     /// Whether the device has a ringer at all.
     ///
-    /// A computer has none, so the menu does not offer to ring it. A menu
+    /// A computer has none, so the menu does not offer to locate it. A menu
     /// that shows a command the device cannot carry out is a menu that
     /// asks the user to try something that cannot work.
     var hasRinger: Bool
-    /// Whether the device can be rung right now.
-    var canRing: Bool
+    /// Whether the device can be located right now.
+    var canLocate: Bool
     /// Whether the Mac clipboard can be sent to it now.
     var canSendClipboard: Bool
 
@@ -221,16 +221,16 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         // A device with no ringer has nothing to ring, so the command is
         // not in its menu at all.
         if device.hasRinger {
-            let ring = NSMenuItem(title: "Ring Device", action: #selector(ringDevice(_:)), keyEquivalent: "")
-            ring.target = self
-            ring.representedObject = device
-            ring.isEnabled = device.canRing
-            if device.canRing {
-                ring.toolTip = "Make \(device.name) ring, so you can find it in the room"
+            let locate = NSMenuItem(title: "Locate Device", action: #selector(locateDevice(_:)), keyEquivalent: "")
+            locate.target = self
+            locate.representedObject = device
+            locate.isEnabled = device.canLocate
+            if device.canLocate {
+                locate.toolTip = "Make \(device.name) ring, so you can find it in the room"
             } else {
-                ring.toolTip = "\(device.name) is not connected"
+                locate.toolTip = "\(device.name) is not connected"
             }
-            submenu.addItem(ring)
+            submenu.addItem(locate)
         }
 
         // A ping is for every device, phone or not, and it only needs the
@@ -280,10 +280,10 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         MenuState.shared.sendClipboardTo(device.id)
     }
 
-    /// Makes one device ring.
-    @objc private func ringDevice(_ sender: NSMenuItem) {
+    /// Locates one device.
+    @objc private func locateDevice(_ sender: NSMenuItem) {
         guard let device = sender.representedObject as? MenuDevice else { return }
-        MenuState.shared.ringDevice(device.id)
+        MenuState.shared.locateDevice(device.id)
     }
 
     /// Pings one device.

@@ -26,7 +26,7 @@ enum DeviceFeature: String, CaseIterable, Identifiable {
     case phoneFiles
     case remoteInput
     case mediaKeys
-    case ring
+    case locate
     case ping
 
     var id: String { rawValue }
@@ -43,7 +43,7 @@ enum DeviceFeature: String, CaseIterable, Identifiable {
         case .phoneFiles: "Phone files"
         case .remoteInput: "Remote input"
         case .mediaKeys: "Media keys"
-        case .ring: "Ring the phone"
+        case .locate: "Locate the phone"
         case .ping: "Ping"
         }
     }
@@ -60,7 +60,7 @@ enum DeviceFeature: String, CaseIterable, Identifiable {
         case .phoneFiles: "internaldrive"
         case .remoteInput: "cursorarrow.rays"
         case .mediaKeys: "speaker.wave.2"
-        case .ring: "bell.badge"
+        case .locate: "bell.badge"
         case .ping: "antenna.radiowaves.left.and.right"
         }
     }
@@ -86,7 +86,7 @@ enum DeviceFeature: String, CaseIterable, Identifiable {
             "The phone can drive the pointer and the keyboard of this Mac."
         case .mediaKeys:
             "The phone's media keys can play and pause what this Mac is playing."
-        case .ring:
+        case .locate:
             "The phone can be made to ring, so it can be found in the room."
         case .ping:
             "The phone's ping shows up here, and the Mac can ping the phone from the menus."
@@ -108,7 +108,7 @@ enum DeviceFeature: String, CaseIterable, Identifiable {
         case .phoneFiles: "SFTP"
         case .remoteInput: "Remote Input"
         case .mediaKeys: "Media Control"
-        case .ring: "Find my Phone"
+        case .locate: "Find my Phone"
         case .ping: "Ping"
         }
     }
@@ -136,7 +136,7 @@ enum DeviceFeature: String, CaseIterable, Identifiable {
         case .phoneFiles: [.takes(.sftpRequest)]
         case .remoteInput: [.sends(.mousepadRequest)]
         case .mediaKeys: [.sends(.mprisRequest)]
-        case .ring: [.takes(.findMyPhone)]
+        case .locate: [.takes(.findMyPhone)]
         case .ping: [.sends(.ping), .takes(.ping)]
         }
     }

@@ -2,48 +2,48 @@ import Foundation
 import Testing
 @testable import CKonnektKit
 
-@Suite("Ring policy")
-struct RingPolicyTests {
+@Suite("Locate policy")
+struct LocatePolicyTests {
     private let now = Date(timeIntervalSince1970: 1_700_000_000)
 
-    @Test("The first ring goes out")
-    func firstRing() {
-        #expect(RingPolicy().canRing(at: now))
+    @Test("The first locate goes out")
+    func firstLocate() {
+        #expect(LocatePolicy().canLocate(at: now))
     }
 
-    @Test("A second ring within five seconds is ignored")
-    func secondRingTooSoon() {
-        let policy = RingPolicy().ringing(at: now)
-        #expect(policy.canRing(at: now.addingTimeInterval(4.9)) == false)
+    @Test("A second locate within five seconds is ignored")
+    func secondLocateTooSoon() {
+        let policy = LocatePolicy().locating(at: now)
+        #expect(policy.canLocate(at: now.addingTimeInterval(4.9)) == false)
     }
 
-    @Test("A ring after five seconds goes out")
-    func ringAfterTheWait() {
-        let policy = RingPolicy().ringing(at: now)
-        #expect(policy.canRing(at: now.addingTimeInterval(5)))
+    @Test("A locate after five seconds goes out")
+    func locateAfterTheWait() {
+        let policy = LocatePolicy().locating(at: now)
+        #expect(policy.canLocate(at: now.addingTimeInterval(5)))
     }
 
-    @Test("Ringing again moves the wait")
-    func ringingMovesTheWait() {
-        var policy = RingPolicy()
-        policy = policy.ringing(at: now)
-        policy = policy.ringing(at: now.addingTimeInterval(10))
-        #expect(policy.canRing(at: now.addingTimeInterval(14)) == false)
-        #expect(policy.canRing(at: now.addingTimeInterval(15)))
+    @Test("Locating again moves the wait")
+    func locatingMovesTheWait() {
+        var policy = LocatePolicy()
+        policy = policy.locating(at: now)
+        policy = policy.locating(at: now.addingTimeInterval(10))
+        #expect(policy.canLocate(at: now.addingTimeInterval(14)) == false)
+        #expect(policy.canLocate(at: now.addingTimeInterval(15)))
     }
 }
 
-@Suite("Ring policy for several phones")
-struct RingPolicyBookTests {
+@Suite("Locate policy for several phones")
+struct LocatePolicyBookTests {
     private let now = Date(timeIntervalSince1970: 1_700_000_000)
 
-    @Test("One phone's cooldown does not stop another phone from ringing")
+    @Test("One phone's cooldown does not stop another phone from being located")
     func phonesHaveSeparateCooldowns() {
-        var policies = RingPolicyBook()
-        policies.recordRing(deviceId: "phone-a", at: now)
-        #expect(policies.canRing(deviceId: "phone-a", at: now.addingTimeInterval(1)) == false)
-        #expect(policies.canRing(deviceId: "phone-b", at: now.addingTimeInterval(1)))
-        #expect(policies.canRing(deviceId: "phone-a", at: now.addingTimeInterval(5)))
+        var policies = LocatePolicyBook()
+        policies.recordLocate(deviceId: "phone-a", at: now)
+        #expect(policies.canLocate(deviceId: "phone-a", at: now.addingTimeInterval(1)) == false)
+        #expect(policies.canLocate(deviceId: "phone-b", at: now.addingTimeInterval(1)))
+        #expect(policies.canLocate(deviceId: "phone-a", at: now.addingTimeInterval(5)))
     }
 }
 

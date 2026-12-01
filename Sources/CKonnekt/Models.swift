@@ -971,8 +971,8 @@ final class AppModel {
     @ObservationIgnored private var clipboardSync = ClipboardSync()
     @ObservationIgnored private var clipboardTimer: Timer?
     @ObservationIgnored private var lastChangeCount = NSPasteboard.general.changeCount
-    /// How often each phone may be made to ring.
-    @ObservationIgnored private var ringPolicies = RingPolicyBook()
+    /// How often each phone may be located.
+    @ObservationIgnored private var locatePolicies = LocatePolicyBook()
 
     init(
         container: ModelContainer,
@@ -1088,8 +1088,8 @@ final class AppModel {
         MenuState.shared.sendFilesTo = { [weak self] deviceId, files in
             self?.sendFiles(files, to: deviceId)
         }
-        MenuState.shared.ringDevice = { [weak self] deviceId in
-            self?.ring(deviceId: deviceId)
+        MenuState.shared.locateDevice = { [weak self] deviceId in
+            self?.locate(deviceId: deviceId)
         }
         MenuState.shared.pingDevice = { [weak self] deviceId in
             self?.ping(deviceId: deviceId)
@@ -1398,10 +1398,10 @@ final class AppModel {
                 isSelected: device.id == selectedDeviceId,
                 isConnected: device.status == .connected,
                 // A computer has no ringer, so the menu does not offer to
-                // ring it. A phone that is not connected is still rung-able,
-                // so the command stays and is greyed out.
-                hasRinger: kind.canRing,
-                canRing: device.status == .connected && kind.canRing,
+                // locate it. A phone that is not connected is still
+                // locate-able, so the command stays and is greyed out.
+                hasRinger: kind.canBeLocated,
+                canLocate: device.status == .connected && kind.canBeLocated,
                 canSendClipboard: snapshot.clipboardHasContent && device.status == .connected
             )
         }
@@ -1751,29 +1751,32 @@ final class AppModel {
         sortKnownDevices()
     }
 
-    /// Makes the phone ring, so it can be found in the room.
+    /// Locates the phone, so it can be found in the room.
     ///
-    /// A second ring of the same phone within five seconds is ignored: the
+    /// The phone rings and shows its own Found it banner, and that banner is
+    /// what silences it again.
+    ///
+    /// A second locate of the same phone within five seconds is ignored: the
     /// phone is already ringing, and the user is looking for it. Another
-    /// phone has its own cooldown and can still be rung.
+    /// phone has its own cooldown and can still be located.
     ///
-    /// A device without a ringer is not rung at all. A computer has nothing
-    /// to ring, so the request would only be noise on the network.
+    /// A device without a ringer is not located at all. A computer has
+    /// nothing to ring, so the request would only be noise on the network.
     @discardableResult
-    func ring(deviceId: String) -> Bool {
+    func locate(deviceId: String) -> Bool {
         if let device = devices.first(where: { $0.id == deviceId }) {
             let kind = DeviceKind(rawType: device.type)
-            guard kind.canRing else {
+            guard kind.canBeLocated else {
                 DebugLog.write(
-                    "[CKonnekt] \(deviceDisplayName(for: deviceId)) was not rung: it is a \(kind.title.lowercased())"
+                    "[CKonnekt] \(deviceDisplayName(for: deviceId)) was not located: it is a \(kind.title.lowercased())"
                 )
                 return false
             }
         }
-        guard ringPolicies.canRing(deviceId: deviceId) else { return false }
+        guard locatePolicies.canLocate(deviceId: deviceId) else { return false }
         let outcome = sendPacket(NetworkPacket(type: .findMyPhone), to: deviceId)
         guard outcome.isSent else { return false }
-        ringPolicies.recordRing(deviceId: deviceId)
+        locatePolicies.recordLocate(deviceId: deviceId)
         return true
     }
 

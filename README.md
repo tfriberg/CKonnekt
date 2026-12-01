@@ -35,7 +35,7 @@ here too, so nobody waits for a feature that is not there.
 | Clipboard | Yes | Copy on one side, paste on the other |
 | Contacts | Yes | The phone's contacts, with their photos |
 | Files (Share) | Yes | Send a file to the phone, or receive one from it |
-| Find my phone | Yes | Make the phone ring |
+| Find my phone | Yes | Make the phone ring, and find it with the phone's own Found it banner |
 | Media keys | Yes | The phone's media keys play and pause the Mac |
 | Notifications | Yes | The phone's alerts in Notification Center, with a reply and the phone's own actions |
 | Ping | Yes | The phone's Send ping shows up here, and the Mac can ping the phone from the menus |

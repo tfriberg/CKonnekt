@@ -1020,8 +1020,11 @@ public final class ConnectionManager: @unchecked Sendable {
         return .sent
     }
 
-    /// Makes the phone ring, so it can be found in the room.
-    public func ring(deviceId: String) {
+    /// Locates the phone, so it can be found in the room.
+    ///
+    /// The phone rings and shows its own Found it banner, and that banner is
+    /// what silences it again.
+    public func locate(deviceId: String) {
         send(NetworkPacket(type: .findMyPhone), to: deviceId)
     }
 

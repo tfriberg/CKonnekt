@@ -42,8 +42,9 @@ a column of scraps.
 
 | Action | Where it lives | Shortcut |
 | --- | --- | --- |
-| Pair Device | Device menu, Dashboard empty state | Command-F |
-| Ring | Device menu, device card, device menu in the menu bar | |
+| Pair Device | Device menu, Dashboard empty state | Command-N |
+| Locate | Device menu, device card, device menu in the menu bar | Command-F |
+| Ping | Device menu, device menu in the menu bar | Command-P |
 | Reconnect | Device menu, device card | |
 | Use This Device | Device menu in the menu bar | |
 | Send Clipboard | Device menu in the menu bar, Clipboard page | |
@@ -88,7 +89,7 @@ One card at the top of the Dashboard, from the Bounce Connect reference.
 
 ```
 ┌────────────────────────────────────────────────────────────┐
-│ 📱  Sample Phone  Selected          [Ring]  ⓘ  Remove…  [ 82% ]│
+│ 📱  Sample Phone  Selected        [Locate]  ⓘ  Remove…  [ 82% ]│
 │     Connected · Last seen just now                         │
 └────────────────────────────────────────────────────────────┘
 ```
@@ -105,9 +106,9 @@ room more than the entry does.
 
 The card is one row and 68 points tall. It was two rows and 148 points,
 which meant that a handful of devices filled the whole screen. The action
-column keeps its width, so the Ring button, the Reconnect button and the
+column keeps its width, so the Locate button, the Reconnect button and the
 battery sit in the same place on every card, whatever the card holds. A
-device without a ringer has no Ring action, and an offline device has a
+device without a ringer has no Locate action, and an offline device has a
 Reconnect action instead, because the Mac does not keep trying a device it
 cannot reach. The card says "Use" and "Remove..." rather than naming a
 kind of device.
@@ -180,7 +181,7 @@ than a card with a symbol in it.
 
 Every feature CKonnekt knows gets a row: Calls, Clipboard, Notifications,
 Text messages, Contacts, Files, Phone files, Remote input, Media keys and
-Ring the phone. The row says what the feature does, and the phone's answer
+Locate the phone. The row says what the feature does, and the phone's answer
 sits at the trailing edge: Advertised, Not advertised, or Waiting.
 
 The word is written in the full ink and the mark beside it carries the
@@ -335,12 +336,12 @@ Quit CKonnekt
 
 Every paired device has a menu of its own, with the commands that act on
 it: the battery, the state, "Use This Device", "Send Clipboard",
-"Ring Device", "Send Files…" and "SMS Messages…". The device travels with
+"Locate Device", "Send Files…" and "SMS Messages…". The device travels with
 every command, so a command can never land on another device by accident.
 A command that cannot work now is greyed out, and says why in its tooltip.
 
 A command the device can never carry out is not in its menu at all. A
-computer has no ringer, so "Ring Device" is not in a computer's menu: a
+computer has no ringer, so "Locate Device" is not in a computer's menu: a
 menu that offers to do something impossible is a menu that asks the user
 to try. A phone that has a ringer but is not connected keeps the command,
 greyed out, because it can work as soon as the phone is back.
