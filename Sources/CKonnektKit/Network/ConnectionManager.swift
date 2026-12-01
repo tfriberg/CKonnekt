@@ -32,7 +32,16 @@ public final class ConnectionManager: @unchecked Sendable {
         /// The kind of device, such as `phone`.
         public var type: String
         /// The address the phone listens on.
+        ///
+        /// This is the plain address the phone was heard at, when the Mac
+        /// knows one. It is the name the phone announces when it does not.
         public var host: String
+        /// The name the phone announces on the network.
+        ///
+        /// The name is kept next to the address, because the address goes
+        /// stale when the phone's WiFi flaps and the name does not. The name
+        /// is looked up only when the address cannot be reached.
+        public var hostName: String
         /// The TCP port the phone listens on.
         public var port: UInt16
         /// The protocol version the phone speaks.
@@ -80,6 +89,7 @@ public final class ConnectionManager: @unchecked Sendable {
             type: String = "unknown",
             host: String = "",
             port: UInt16 = 0,
+            hostName: String = "",
             protocolVersion: Int = NetworkPacket.protocolVersion,
             status: Status = .discovered,
             isPaired: Bool = false,
@@ -96,6 +106,7 @@ public final class ConnectionManager: @unchecked Sendable {
             self.type = type
             self.host = host
             self.port = port
+            self.hostName = hostName
             self.protocolVersion = protocolVersion
             self.status = status
             self.isPaired = isPaired
@@ -708,6 +719,11 @@ public final class ConnectionManager: @unchecked Sendable {
             ), trustEpoch: trustEpoch)
             peer.device.host = host
             peer.device.port = port
+            // A remembered name is the way back to a phone that has moved.
+            // The address it stands for is looked up when the link is made.
+            if PlainAddress.address(of: host) == nil {
+                peer.device.hostName = host
+            }
             if peer.device.name.isEmpty { peer.device.name = name }
             // The kind is remembered with the address. A computer that was
             // paired is not turned into a phone when the app starts.
@@ -724,7 +740,8 @@ public final class ConnectionManager: @unchecked Sendable {
             type: type,
             protocolVersion: NetworkPacket.protocolVersion,
             host: host,
-            port: port
+            port: port,
+            hostName: PlainAddress.address(of: host) == nil ? host : ""
         ))
     }
 
@@ -1312,18 +1329,39 @@ public final class ConnectionManager: @unchecked Sendable {
     /// The stock desktop client connects to the address of the phone on the
     /// link it already has, and not to a name. A name has to be looked up
     /// first, and the phone waits only ten seconds for the bytes. The link's
-    /// own address comes first, and the phone's name is the second try.
+    /// own address comes first, the address the phone was heard at comes
+    /// next, and the phone's name is the last try.
     private func payloadHosts(for deviceId: String) -> [String] {
         lock.withLock {
             let linkAddress = peers[deviceId]?.link?.remoteHost
-            let name = peers[deviceId]?.device.host ?? ""
+            let device = peers[deviceId]?.device
             var hosts: [String] = []
             // A link-local IPv6 address needs a scope, and it cannot be used
             // here. The name is used for that one.
             if let linkAddress, linkAddress.isEmpty == false, linkAddress.contains(":") == false {
                 hosts.append(linkAddress)
             }
-            if name.isEmpty == false, hosts.contains(name) == false {
+            // The address the phone was heard at is where the phone is now.
+            if let host = device?.host,
+               host.isEmpty == false,
+               PlainAddress.address(of: host) != nil,
+               hosts.contains(host) == false
+            {
+                hosts.append(host)
+            }
+            // The name is the way back to a phone that has moved. It is
+            // looked up when it is tried.
+            if let host = device?.host,
+               host.isEmpty == false,
+               PlainAddress.address(of: host) == nil,
+               hosts.contains(host) == false
+            {
+                hosts.append(host)
+            }
+            if let name = device?.hostName,
+               name.isEmpty == false,
+               hosts.contains(name) == false
+            {
                 hosts.append(name)
             }
             return hosts
@@ -1675,6 +1713,13 @@ public final class ConnectionManager: @unchecked Sendable {
                 // We already know it. The address may have changed.
                 let oldHost = peer.device.host
                 let oldPort = peer.device.port
+                // The name the phone announces is kept next to the address.
+                // The address goes stale when the phone's WiFi flaps, and
+                // the name does not, so the name is the way back to a phone
+                // that has moved.
+                if found.hostName.isEmpty == false {
+                    peer.device.hostName = found.hostName
+                }
                 // A sighting without an address does not throw away the one
                 // we know. The phone's mDNS record is stale now and then,
                 // and the address we have is still good.
@@ -1753,6 +1798,7 @@ public final class ConnectionManager: @unchecked Sendable {
                 type: found.type,
                 host: found.host,
                 port: found.port,
+                hostName: found.hostName,
                 protocolVersion: found.protocolVersion,
                 status: .discovered,
                 isPaired: isPaired,
@@ -1786,8 +1832,9 @@ public final class ConnectionManager: @unchecked Sendable {
     ///
     /// The address the Mac knows is the one the phone was heard at, and it
     /// is a plain address whenever the phone announced itself over the
-    /// broadcast. The reference clients connect to the address they heard
-    /// as well.
+    /// broadcast. The name the phone announces is the second try, because
+    /// the phone's address changes when its WiFi flaps and the name does
+    /// not. The reference clients connect to the address they heard as well.
     private func call(_ deviceId: String) {
         let target = lock.withLock { () -> DiscoveredDevice? in
             guard let peer = peers[deviceId] else { return nil }
@@ -1798,7 +1845,8 @@ public final class ConnectionManager: @unchecked Sendable {
                 type: peer.device.type,
                 protocolVersion: peer.device.protocolVersion,
                 host: peer.device.host,
-                port: peer.device.port
+                port: peer.device.port,
+                hostName: peer.device.hostName
             )
         }
         guard let target else { return }
@@ -1844,11 +1892,17 @@ public final class ConnectionManager: @unchecked Sendable {
         guard let generation else { return }
         publishDevices()
 
+        // The address the phone was heard at comes first. The name comes
+        // second, because the phone's address changes when its WiFi flaps
+        // and the name does not. The name is looked up when it is tried, so
+        // it gives the address the phone has now.
+        let hosts = found.hosts
+
         Task { [weak self] in
             guard let self else { return }
             do {
                 let link = try await provider.connect(
-                    host: found.host,
+                    hosts: hosts,
                     port: found.port,
                     deviceId: found.id
                 )
@@ -2478,7 +2532,8 @@ public final class ConnectionManager: @unchecked Sendable {
                 type: device.type,
                 protocolVersion: device.protocolVersion,
                 host: device.host,
-                port: device.port
+                port: device.port,
+                hostName: device.hostName
             ))
         }
     }
@@ -2505,7 +2560,8 @@ public final class ConnectionManager: @unchecked Sendable {
                 type: peer.device.type,
                 protocolVersion: peer.device.protocolVersion,
                 host: peer.device.host,
-                port: peer.device.port
+                port: peer.device.port,
+                hostName: peer.device.hostName
             )
         }
         guard let found else {

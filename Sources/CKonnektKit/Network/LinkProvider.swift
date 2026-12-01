@@ -147,33 +147,86 @@ public final class LinkProvider: @unchecked Sendable {
     /// addresses instead of the name. A name the network does not know takes
     /// five seconds to say so, and the wait is paid once and not twice.
     public func connect(host: String, port: UInt16, deviceId: String) async throws -> PeerLink {
+        try await connect(hosts: [host], port: port, deviceId: deviceId)
+    }
+
+    /// Connects to a phone, trying every place it may be at.
+    ///
+    /// The address the phone was heard at comes first. The name comes
+    /// second: the phone's address changes when its WiFi flaps, and the name
+    /// does not, so the name is looked up when it is tried and gives the
+    /// address the phone has now.
+    public func connect(hosts: [String], port: UInt16, deviceId: String) async throws -> PeerLink {
+        var lastError: Error?
+        for host in hosts where host.isEmpty == false {
+            do {
+                return try await connect(
+                    toHost: host,
+                    port: port,
+                    deviceId: deviceId
+                )
+            } catch {
+                lastError = error
+                DebugLog.write(
+                    "[CKonnekt] connect to \(host) failed: \(error.localizedDescription)"
+                )
+            }
+        }
+
+        let error = lastError ?? LinkError.transport("The phone could not be reached.")
+        onEvent(.failure(.transport(error.localizedDescription)))
+        throw error
+    }
+
+    /// Connects to one place a phone may be at.
+    ///
+    /// The name of the phone can answer with more than one address. Each of
+    /// them is tried in turn, the best one first, until one of them takes.
+    /// A phone that answers with a link-local IPv6 address and an IPv4
+    /// address is reached over IPv4, because the link-local one only works
+    /// on the interface it came from.
+    ///
+    /// The name is looked up once. The socket library would ask the network
+    /// the same question and wait for the same answer, so it is given the
+    /// addresses instead of the name. A name the network does not know takes
+    /// five seconds to say so, and the wait is paid once and not twice.
+    private func connect(
+        toHost host: String,
+        port: UInt16,
+        deviceId: String
+    ) async throws -> PeerLink {
         let answer = await Self.lookUp(host)
         let candidates = answer.addresses
         guard candidates.isEmpty == false else {
             let reason = answer.isUnknown
                 ? "The name \(host) is not known to the network."
                 : "The address of \(host) cannot be used."
-            onEvent(.failure(.transport(reason)))
             throw LinkError.transport(reason)
         }
-        let addresses = candidates.map(\.address)
 
         var lastError: Error?
-        for address in addresses {
+        for candidate in candidates {
             do {
                 return try await connect(
-                    to: address,
+                    toAddress: candidate.address,
                     port: port,
                     deviceId: deviceId
                 )
             } catch {
                 lastError = error
-                DebugLog.write("[CKonnekt] connect to \(address) failed: \(error.localizedDescription)")
+                DebugLog.write(
+                    "[CKonnekt] connect to \(candidate.address) failed: \(error.localizedDescription)"
+                )
             }
         }
 
+        // The answer for a name that did not work is forgotten, so the next
+        // try asks the network again. The phone's address changes when its
+        // WiFi flaps, and the name stays the same, so an answer that was
+        // given before the phone moved is of no use.
+        HostResolver.clearCache(for: host)
+
         let error = lastError ?? LinkError.transport("The phone could not be reached at \(host).")
-        onEvent(.failure(.transport(error.localizedDescription)))
         throw error
     }
 
@@ -198,7 +251,7 @@ public final class LinkProvider: @unchecked Sendable {
 
     /// Opens one connection to one address.
     private func connect(
-        to address: String,
+        toAddress address: String,
         port: UInt16,
         deviceId: String
     ) async throws -> PeerLink {

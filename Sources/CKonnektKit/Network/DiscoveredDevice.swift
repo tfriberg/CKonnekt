@@ -16,9 +16,18 @@ public struct DiscoveredDevice: Sendable, Equatable {
     /// The protocol version the phone speaks.
     public let protocolVersion: Int
     /// The address the phone listens on.
+    ///
+    /// The broadcast path gives a plain address. The Bonjour path gives the
+    /// name the phone announces on the network.
     public let host: String
     /// The TCP port the phone listens on.
     public let port: UInt16
+    /// The name the phone announces on the network.
+    ///
+    /// The name is kept next to the address, because the address goes stale
+    /// when the phone's WiFi flaps and the name does not. The name is looked
+    /// up only when the address cannot be reached.
+    public let hostName: String
 
     public init(
         id: String,
@@ -26,7 +35,8 @@ public struct DiscoveredDevice: Sendable, Equatable {
         type: String,
         protocolVersion: Int,
         host: String,
-        port: UInt16
+        port: UInt16,
+        hostName: String = ""
     ) {
         self.id = id
         self.name = name
@@ -34,5 +44,21 @@ public struct DiscoveredDevice: Sendable, Equatable {
         self.protocolVersion = protocolVersion
         self.host = host
         self.port = port
+        self.hostName = hostName
+    }
+
+    /// The places the phone may be at, the best one first.
+    ///
+    /// The address comes first, because it is where the phone was heard. The
+    /// name comes second, because the phone's address changes when its WiFi
+    /// flaps and the name does not. The stock desktop client dials the
+    /// address it heard the phone at, and resolves the name when it has to.
+    public var hosts: [String] {
+        var hosts: [String] = []
+        if host.isEmpty == false { hosts.append(host) }
+        if hostName.isEmpty == false, hosts.contains(hostName) == false {
+            hosts.append(hostName)
+        }
+        return hosts
     }
 }

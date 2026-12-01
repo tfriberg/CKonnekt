@@ -165,7 +165,12 @@ public final class PeerDiscovery: @unchecked Sendable {
             type: details?.type ?? "unknown",
             protocolVersion: details?.protocolVersion ?? 0,
             host: host ?? "",
-            port: port
+            port: port,
+            // The browse answers with the name the phone announces. The
+            // phone's address is not part of the answer, and the name is
+            // what tells the Mac where the phone is when its address has
+            // changed.
+            hostName: host ?? ""
         )
 
         // What changed about the device, if anything.
