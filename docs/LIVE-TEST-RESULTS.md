@@ -516,6 +516,29 @@ asked for again only while a text is on its way, and a text the phone never
 answered is asked for once more when the phone comes back. The stock desktop
 client does not poll for a status at all.
 
+### T-12 The phone rings — to do again under the new name
+
+The action that makes the phone ring is called **Locate** now. It sends the
+same packet as before (`kdeconnect.findmyphone.request`), and the phone's
+answer is unchanged: the ringtone on the alarm stream, the torch if the user
+turned it on, and an ongoing banner titled **Found it**. Swiping that banner
+away stops the sound — it carries a delete intent that the phone reads as
+"found it".
+
+So the name is the phone's own, and the test has one step more than it had:
+
+1. Press **Locate** on the device card.
+2. The phone must ring.
+3. The button must say **Locating** while it does.
+4. The phone must show a banner titled **Found it**.
+5. Swiping that banner away must stop the sound.
+
+**What the Mac cannot know.** The phone's plugin sends no packets back, so
+the Mac never hears that the phone was found. The stock desktop client says
+nothing either, and its own DBus method is called `ring`. The banner on the
+phone is the only answer there is, and it is the reason the action is called
+Locate rather than Ring.
+
 ### T-06 — still to do
 
 No alert with buttons was tried during the session. The phone has to send an
