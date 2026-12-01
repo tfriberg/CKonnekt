@@ -1058,6 +1058,136 @@ enum SelfTest {
             check("the retry still used the same bubble", false)
         }
 
+        // A text that was on the wire when the phone went away waits for
+        // the phone again. The phone's own rows are the proof that it
+        // reached the phone, so the text is not sent again before they are
+        // here.
+        //
+        // The conversation has a row the Mac already knows, so the phone's
+        // answer for it can be told apart from a push of rows that changed.
+        let proofThread = MessageThread(
+            threadId: "91",
+            address: "+1 202 555 0191",
+            deviceId: "alex"
+        )
+        context.insert(proofThread)
+        let knownRow = Message(
+            messageId: UUID().uuidString,
+            body: "An old text",
+            isOutgoing: false
+        )
+        knownRow.phoneId = "90"
+        knownRow.thread = proofThread
+        context.insert(knownRow)
+        let lostOnTheWire = Message(
+            messageId: UUID().uuidString,
+            body: "Lost on the wire",
+            isOutgoing: true
+        )
+        lostOnTheWire.deliveryState = SmsDelivery.sending.rawValue
+        lostOnTheWire.wentToTheWire = true
+        lostOnTheWire.thread = proofThread
+        context.insert(lostOnTheWire)
+        try? context.save()
+
+        // The phone goes away.
+        model.updateDevices([
+            LiveDevice(id: "alex", name: "Alex's Phone", status: .offline, isPaired: true),
+        ])
+        check("a text that was on the wire waits for the phone again",
+              lostOnTheWire.deliveryState == SmsDelivery.queued.rawValue)
+        check("the waiting text says that the phone went away",
+              lostOnTheWire.deliveryError == SmsDelivery.queuedAfterThePhoneWentAwayReason)
+        check("the waiting text is labelled as waiting",
+              SmsDelivery.title(for: lostOnTheWire.deliveryState) == "Waiting for the phone")
+
+        // The phone comes back. The text waits for the phone's rows.
+        SelfTestPacketTransport.shared.reset(outcome: .sent)
+        model.updateDevices([
+            LiveDevice(id: "alex", name: "Alex's Phone", status: .connected, isPaired: true),
+        ])
+        check("a text that was on the wire is not sent again at once",
+              lostOnTheWire.deliveryState == SmsDelivery.queued.rawValue)
+        check("the phone is asked for the conversation with the text",
+              SelfTestPacketTransport.shared.attempts.contains {
+                  $0.packet.type == NetworkPacket.PacketType.smsRequestConversation.rawValue
+                      && $0.deviceId == "alex"
+              })
+
+        // The phone's rows come back and they do not hold the text. The
+        // phone never had it, so it goes out again.
+        let conversationWithoutTheText = NetworkPacket(type: .smsMessages, body: [
+            "version": .number(2),
+            "messages": .array([
+                .object([
+                    "_id": .number(92),
+                    "thread_id": .number(91),
+                    "addresses": .array([.object(["address": .string("+1 202 555 0191")])]),
+                    "body": .string("A newer text"),
+                    "date": .number(Date.now.timeIntervalSince1970 * 1000 - 300),
+                    "type": .number(2),
+                    "read": .number(1),
+                ]),
+                .object([
+                    "_id": .number(90),
+                    "thread_id": .number(91),
+                    "addresses": .array([.object(["address": .string("+1 202 555 0191")])]),
+                    "body": .string("An old text"),
+                    "date": .number(Date.now.timeIntervalSince1970 * 1000 - 600),
+                    "type": .number(2),
+                    "read": .number(1),
+                ]),
+            ]),
+        ])
+        model.merge(SmsMessage.parse(conversationWithoutTheText), deviceId: "alex")
+        check("a text the phone never had goes out again",
+              lostOnTheWire.deliveryState == SmsDelivery.sending.rawValue)
+        check("the text that goes out again is still one bubble",
+              proofThread.messages.filter { $0.body == "Lost on the wire" }.count == 1)
+
+        // A text the phone does hold is confirmed by the phone's rows, and
+        // it is not sent again.
+        let heldByThePhone = Message(
+            messageId: UUID().uuidString,
+            body: "The phone has it",
+            isOutgoing: true
+        )
+        heldByThePhone.deliveryState = SmsDelivery.sending.rawValue
+        heldByThePhone.wentToTheWire = true
+        heldByThePhone.thread = proofThread
+        context.insert(heldByThePhone)
+        try? context.save()
+        model.updateDevices([
+            LiveDevice(id: "alex", name: "Alex's Phone", status: .offline, isPaired: true),
+        ])
+        check("a text the phone has waits for the phone again",
+              heldByThePhone.deliveryState == SmsDelivery.queued.rawValue)
+        model.updateDevices([
+            LiveDevice(id: "alex", name: "Alex's Phone", status: .connected, isPaired: true),
+        ])
+        let echoOfTheText = NetworkPacket(type: .smsMessages, body: [
+            "version": .number(2),
+            "messages": .array([
+                .object([
+                    "_id": .number(93),
+                    "thread_id": .number(91),
+                    "addresses": .array([.object(["address": .string("+1 202 555 0191")])]),
+                    "body": .string("The phone has it"),
+                    "date": .number(Date.now.timeIntervalSince1970 * 1000),
+                    "type": .number(2),
+                    "read": .number(1),
+                ]),
+            ]),
+        ])
+        model.merge(SmsMessage.parse(echoOfTheText), deviceId: "alex")
+        check("a text the phone has is confirmed, not sent again",
+              heldByThePhone.deliveryState == SmsDelivery.sent.rawValue)
+
+        // The conversation belongs to this check alone, so it does not
+        // change what the rest of the self-test asks the phone for.
+        context.delete(proofThread)
+        try? context.save()
+
         // A text that went out waits for the phone's echo.
         let onItsWay = Message(messageId: UUID().uuidString, body: "On my way", isOutgoing: true)
         onItsWay.deliveryState = "sending"

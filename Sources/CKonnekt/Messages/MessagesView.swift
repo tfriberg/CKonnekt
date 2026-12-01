@@ -454,7 +454,9 @@ private struct MessageBubble: View {
                     Label(SmsDelivery.title(for: status.rawValue), systemImage: "clock.badge.exclamationmark")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
-                    Text(SmsDelivery.queuedReason)
+                    Text(message.deliveryError.isEmpty
+                        ? SmsDelivery.queuedReason
+                        : message.deliveryError)
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.trailing)

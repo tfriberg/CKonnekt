@@ -72,6 +72,15 @@ public enum SmsDelivery: String, Sendable {
     public static let queuedReason =
         "The phone was away when this was written. The text goes out as soon as the phone is back."
 
+    /// The reason shown while a text waits for the phone after it was on the
+    /// wire.
+    ///
+    /// The text left the Mac, but the phone went away before Android said
+    /// anything about it. The phone's own rows decide whether the text is
+    /// sent once more, so it waits for them.
+    public static let queuedAfterThePhoneWentAwayReason =
+        "The phone went away before Android confirmed this text. It goes out as soon as the phone is back."
+
     /// The reason shown while Android reports that the text is still sending.
     ///
     /// The provider still owns the message, so sending it again can create a
@@ -155,6 +164,24 @@ public enum SmsDelivery: String, Sendable {
     public static func isQueued(_ state: String) -> Bool {
         state == SmsDelivery.queued.rawValue
     }
+
+    /// True when the text left the Mac and the phone never reported a status.
+    ///
+    /// These are the texts that may never have reached the phone. When the
+    /// phone goes away, they wait for it again instead of being left in a
+    /// state that says nothing can be done about them.
+    public static func wasNotConfirmed(_ state: String) -> Bool {
+        state == SmsDelivery.sending.rawValue
+            || state == SmsDelivery.unconfirmed.rawValue
+    }
+
+    /// How long the phone is given to show a text that was on the wire.
+    ///
+    /// The phone's own rows are the only proof that a text reached it. The
+    /// rows come when the phone is asked for the conversation, and they
+    /// arrive at once on a link that works. A text that has waited longer
+    /// than this goes out again, because a text that waits for good is lost.
+    public static let proofWait: TimeInterval = 10
 
     /// True when the text is still waiting for Android.
     public static func isWaiting(_ state: String) -> Bool {
