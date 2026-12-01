@@ -261,6 +261,17 @@ to a connection that was no longer there, so it never called the phone at the
 address it had just been heard at. It now calls a phone it hears from, the
 way the reference clients do, at the plain address the broadcast carried, and
 gives up a connection that reaches an address the phone has left.
+The session on 2026-12-01 found the last piece of it. A phone announces
+itself with a **name**, and the Mac kept that name only as a string it could
+print; it never asked the network where the name points now, so a phone whose
+address had moved was only ever dialled at the address it had left. The name
+is kept beside the address now, and the name is tried when the address cannot
+be reached. The answer for a name that did not work is forgotten, so the next
+try asks the network again. The stock desktop client resolves the SRV target
+to a plain address and dials the address, preferring IPv4 and then link-local
+IPv6, and the stock Android client keeps the host name in `MdnsDiscovery` and
+in `NsdResolveQueue` — so a name next to an address is what the reference
+clients do, and what the Mac does now.
 
 The Mac used to try a device that could not be reached for as long as the
 app ran, once every half minute, for every device that had ever been seen.
@@ -446,6 +457,18 @@ session on 2026-11-30 found that the flush only happened when the app was
 started again, because the Mac never saw the phone go from connected to
 away; the link now goes down when the phone moves, and the flush happens when
 the link comes up.
+A text that was already on the wire when the phone went away waits for it
+too, and says why: **The phone went away before Android confirmed this
+text**. Such a text may have reached the phone, so it is not sent again on
+the Mac's own word. The phone's own rows are the proof, and they are the only
+proof there is: when the phone comes back the Mac asks for the conversation
+the text went to, and a text the rows do not hold goes out again, while a
+text the rows do hold is confirmed and not sent twice. A phone that says
+nothing gets ten seconds, and then the text goes out again — a text that
+waits for good is lost, and a phone that cannot answer cannot be reached by
+the text either. The live session on 2026-12-01 found the case this rule is
+for: the phone's WiFi was off, the link had not noticed yet, and the text
+went into a socket that was going nowhere.
 The Mac asks the phone for the conversation a text went to, and asks again
 while the text is on its way. A text the phone never answered is not asked for
 again and again: the phone has already said everything it will say about it,

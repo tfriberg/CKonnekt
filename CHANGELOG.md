@@ -55,6 +55,27 @@ and the project uses [semantic versioning](https://semver.org/).
 
 ### Fixed
 
+- A text that was on the wire when the phone went away is not lost. The text
+  left the Mac while the phone's WiFi was off, the link had not noticed yet,
+  and the bubble was left in a state that said nothing could be done about
+  it. Such a text now waits for the phone again, with the reason **The phone
+  went away before Android confirmed this text**. A text that may have
+  reached the phone is not sent again on the Mac's own word: the phone's own
+  rows are the proof, and they are the only proof there is. When the phone
+  comes back the Mac asks for the conversation the text went to, and a text
+  the rows do not hold goes out again, while a text the rows do hold is
+  confirmed and not sent twice. A phone that says nothing gets ten seconds,
+  and then the text goes out again — a text that waits for good is lost.
+- The Mac reaches a phone that has moved. A phone announces itself with a
+  name, and the Mac kept that name only as a string it could print, so a
+  phone whose address had changed was only ever dialled at the address it
+  had left. The name is kept beside the address now, and the name is tried
+  when the address cannot be reached, so the phone is found where it is now.
+  The answer for a name that did not work is forgotten, so the next try asks
+  the network again. The stock desktop client resolves the SRV target to a
+  plain address and dials the address, and the stock Android client keeps the
+  host name in its own resolver, so a name next to an address is what the
+  reference clients do.
 - The Mac stops asking the phone about a text it never answered. The open
   conversation was asked for again every ten seconds for as long as it held a
   text the phone had said nothing about. Another question about the same

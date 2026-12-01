@@ -516,22 +516,101 @@ asked for again only while a text is on its way, and a text the phone never
 answered is asked for once more when the phone comes back. The stock desktop
 client does not poll for a status at all.
 
-### T-12 The phone rings — to do again under the new name
+### T-08, run a third time — the text was lost, and the phone could not be reached
 
-The action that makes the phone ring is called **Locate** now. It sends the
-same packet as before (`kdeconnect.findmyphone.request`), and the phone's
-answer is unchanged: the ringtone on the alarm stream, the torch if the user
-turned it on, and an ongoing banner titled **Found it**. Swiping that banner
-away stops the sound — it carries a delete intent that the phone reads as
-"found it".
+The third run was on 2026-12-01, in the afternoon, with the phone in hand.
+The test was the same one: the phone's WiFi was turned off, a text was written
+on the Mac, and the WiFi was turned back on. **Both halves failed**, and they
+failed for two different reasons.
 
-So the name is the phone's own, and the test has one step more than it had:
+**The text was lost.** The bubble did not say **Waiting for the phone**. It
+said the text was sent, and then it said Android had not confirmed it:
 
-1. Press **Locate** on the device card.
-2. The phone must ring.
-3. The button must say **Locating** while it does.
-4. The phone must show a banner titled **Found it**.
-5. Swiping that banner away must stop the sound.
+    13:16:31  sending kdeconnect.sms.request
+    13:17:01  Android did not confirm the text in time
+
+The text had left the Mac while the phone's WiFi was off. The link was still
+up in the Mac's own records — the socket had not noticed yet — so the packet
+went into a socket that was going nowhere, and the bubble was left in a state
+that said nothing could be done about it. The text was not in the queue, so
+nothing sent it again when the phone came back.
+
+**The phone could not be reached.** This is the half that matters, because it
+is the same fault as the earlier runs. The phone's WiFi came back, the Mac
+heard it, and the Mac never called it:
+
+    13:17:01  found 62f466ed… Liberty X at Android_64KPM57W.local:1716
+    13:17:04  link 62f466ed… out@192.168.1.231 state: failed
+    13:17:18  connect to 192.168.1.231 failed
+    13:17:18  told 192.168.1.231 where this Mac is, after the call failed
+    13:17:18  stopped trying 62f466ed…: it is offline, and the Mac waits for it
+
+The Mac kept calling **192.168.1.231** — the address the phone had before its
+WiFi went off — and gave up. The line above it says the whole story: the phone
+was heard at a **name**, `Android_64KPM57W.local`, and the Mac kept the name
+only as a string it could print. It never asked the network where that name
+points now, so it never learned that the phone had come back at a different
+address. The phone's address on this network moves: the log shows it at
+192.168.1.106, .122, .134, .140 and .231 over one afternoon.
+
+**What the reference clients do.** The stock desktop client resolves the SRV
+target to a plain address and dials the address, preferring IPv4 and then
+link-local IPv6 (`core/backends/lan/mdnsh_wrapper.cpp`, and the same in
+`core/backends/avahi/avahidiscovery.cpp`). The stock Android client keeps the
+**host name** in `MdnsDiscovery` and in `NsdResolveQueue`, and resolves it when
+it needs the phone. So both sides of the reference pair keep a name and a
+place to turn it into an address. CKonnekt kept the name and never turned it
+into an address, which is the fault in the log.
+
+**The proof that the name would have worked.** The phone called the Mac at
+14:46:50, and it came from 192.168.1.134 — an address the Mac had never seen
+the phone use:
+
+    14:46:50  link 62f466ed… out@192.168.1.134 state: handshaking
+    14:46:50  handshake done for 62f466ed… as server
+
+Looking that name up at that moment gives that address. The Mac had the
+answer in hand and had never asked.
+
+**What is changed.**
+
+1. **The phone's name is kept next to its address.** A phone that is heard at
+   a name keeps the name, and a phone that is heard at an address keeps the
+   address. Both are kept. The Mac calls the address first, and the name
+   second, and the name is looked up when it is tried — so it gives the
+   address the phone has *now*. The answer for a name that did not work is
+   forgotten, so the next try asks the network again.
+2. **A text that was on the wire goes back into the queue.** When the phone
+   goes away, a text that left the Mac and that the phone never confirmed
+   waits for the phone again, with the reason **The phone went away before
+   Android confirmed this text**. A text that never left the Mac has no such
+   doubt and goes out at once when the phone is back.
+
+**The one thing the Mac may not do.** A text that was on the wire may have
+reached the phone. So it is not sent again on the Mac's own word: the phone's
+own rows are the proof, and they are the only proof there is. When the phone
+comes back, the Mac asks for the conversation the text went to. If the rows
+hold the whole conversation and the text is not in it, the phone never had the
+text, and it goes out again. If the rows hold the text, it is confirmed and
+not sent twice. A phone that says nothing at all gets ten seconds, and then
+the text goes out again: a text that waits for good is lost, and a phone that
+cannot answer cannot be reached by the text either.
+
+### T-12 The phone rings under the new name — pass
+
+The action is called **Locate** now. It sends the same packet as before
+(`kdeconnect.findmyphone.request`), and the phone's answer is unchanged: the
+ringtone on the alarm stream, the torch if the user turned it on, and an
+ongoing banner titled **Found it**. Swiping that banner away stops the sound —
+it carries a delete intent that the phone reads as "found it".
+
+The test was run on 2026-12-01 and passed:
+
+1. **Locate** on the device card.
+2. The phone rang.
+3. The button said **Locating** while it did.
+4. The phone showed the banner titled **Found it**.
+5. Swiping the banner away stopped the sound.
 
 **What the Mac cannot know.** The phone's plugin sends no packets back, so
 the Mac never hears that the phone was found. The stock desktop client says

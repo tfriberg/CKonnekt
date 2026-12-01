@@ -80,6 +80,11 @@ sources and are recorded in `docs/research/protocol.md`.
 - **Every sighting is dialled at the address it was heard at**, rate limited
   per device (`LanLinkProvider::deviceDiscovered`). There is no rule that
   keeps an older address over a newer one.
+- **The phone keeps the host name of the device it heard** (`MdnsDiscovery`,
+  `NsdResolveQueue`) and resolves it when it needs the address. The desktop
+  client resolves the name to a plain address and throws the name away. CKonnekt
+  keeps both: the address first, the name second, and the name is resolved
+  when it is tried.
 - **A failed connect is answered with the identity datagram**, so the peer can
   call back (`LanLinkProvider::recoverConnectionError`).
 - **The desktop client has no delivery receipt and no outgoing queue.** It
