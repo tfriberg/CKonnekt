@@ -146,7 +146,7 @@ somebody else is the case that shows **Android reported sent**.
 2. Copy an image on the Mac and send it the same way. The Android clipboard
    plugin reads text only, so the image must arrive as a shared file.
 
-### T-12 The phone rings (S-020)
+### T-12 The phone is located (S-020)
 
 1. Press **Locate** on the device card.
 2. The phone must ring.

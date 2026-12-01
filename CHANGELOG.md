@@ -7,19 +7,6 @@ and the project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
-### Changed
-
-- The action that makes the phone ring is called **Locate** now, in the Device
-  menu, on the device card, in the menu bar and in the Features sheet. The
-  packet, the five-second cooldown and the rule that a computer is not located
-  are the same as before. The name is the phone's own: KDE Connect calls the
-  plugin Find my phone, and the phone answers a locate with a banner titled
-  **Found it**, and that banner is what stops the sound. The old name said
-  only that a sound comes out, and said nothing about how it stops.
-- Locate has the keyboard shortcut Command-F, and Pair Device moved to
-  Command-N. Command-F is what the action is for, and Command-N reads as
-  adding a device.
-
 ### Added
 
 - A ping works in both directions. The phone's Send ping action now shows a
@@ -52,6 +39,19 @@ and the project uses [semantic versioning](https://semver.org/).
   copies of a text it sent: how many matched a bubble, how many could not be
   told apart, and how many matched no bubble. A text that went missing can now
   be found without writing a single text to the log.
+
+### Changed
+
+- The action that makes the phone ring is called **Locate** now, in the Device
+  menu, on the device card, in the menu bar and in the Features sheet. The
+  packet, the five-second cooldown and the rule that a computer is not located
+  are the same as before. The name is the phone's own: KDE Connect calls the
+  plugin Find my phone, and the phone answers a locate with a banner titled
+  **Found it**, and that banner is what stops the sound. The old name said
+  only that a sound comes out, and said nothing about how it stops.
+- Locate has the keyboard shortcut Command-F, and Pair Device moved to
+  Command-N. Command-F is what the action is for, and Command-N reads as
+  adding a device.
 
 ### Fixed
 

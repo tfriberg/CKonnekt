@@ -183,9 +183,9 @@ Acceptance:
   seconds.
 - [snap] The card names the kind of device with an icon, and the actions on
   it do not call a computer a phone: the card reads "Use" and "Remove...", and
-  a device without a ringer has no Ring action.
+  a device without a ringer has no Locate action.
 - [snap] The card is one row and 68 points tall: the icon, the name and its
-  state, the Use action, the Ring or Reconnect action, the Remove action
+  state, the Use action, the Locate or Reconnect action, the Remove action
   and the battery. Many devices fit on the page, and the actions keep the
   same place on every card.
 - [snap] A name that is too long for the card is cut off with an ellipsis
@@ -197,7 +197,7 @@ Acceptance:
 - [snap] The Dashboard page scrolls the whole detail panel, so a long
   device list is reached by scrolling and nothing is cut off at the side.
 - [self] A peer that has not said what it is yet is shown as a device and not
-  as a phone, and it is not rung. The kind is learned from the peer's
+  as a phone, and it is not located. The kind is learned from the peer's
   announcement on the network.
 UX:
 - Flow: Open CKonnekt -> the Dashboard shows the device card -> the card
@@ -220,7 +220,7 @@ yet is shown as an unnamed device until it does, and it is not located.
 The card was two rows and 148 points tall, and the Dashboard page stopped
 at 560 points, so a few devices filled the whole screen. The card is now
 one row of 68 points, the page takes the whole detail panel and scrolls it,
-and the action column keeps its width, so the Ring and Reconnect buttons
+and the action column keeps its width, so the Locate and Reconnect buttons
 and the battery sit in the same place on every card.
 
 ### S-004 Keep the connection alive
@@ -268,7 +268,7 @@ That is a lot of traffic for a device that is simply gone. The Mac now
 makes three tries and stops, and the way back is either the device
 announcing itself on the network, which the passive discovery still
 notices, or the user's own Reconnect action. The action is on the device
-card, where an offline device has a Reconnect button instead of a Ring
+card, where an offline device has a Reconnect button instead of a Locate
 button, and in the Device menu of the app. The waiting times live in one
 place, `ReconnectPolicy`, with unit tests.
 
@@ -990,7 +990,7 @@ Acceptance:
   the other devices offer "Use This Device".
 - [self] A command that cannot work now is greyed out with a tooltip that
   says why: the clipboard send on a device that is not connected, and the
-  ring on a phone that is not connected.
+  locate on a phone that is not connected.
 - [self] The number of discovered devices that are not paired is shown as
   a line of its own.
 - [self] The self-test builds the menu and reads its titles.
