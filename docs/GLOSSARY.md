@@ -25,7 +25,7 @@ CKonnekt. Every name the app puts on screen lives here. One word per idea.
 | Phone Files | The page browsing the phone's storage | File Browser, Remote Files, Explorer |
 | Places | The folders the phone shares, beside the files | Locations, Bookmarks |
 | Contacts | The phone's address book | People, Address Book |
-| Call | A phone call placed on the phone | Ring, Dial |
+| Call | A phone call placed on the phone | Locate, Dial |
 | Locate | Make a device that has a ringer make a sound, so it can be found in the room | Ping, Find Phone |
 | Battery | The device's remaining charge | Power, Charge |
 | Settings | The preferences pages | Preferences, Options |
@@ -55,3 +55,4 @@ CKonnekt. Every name the app puts on screen lives here. One word per idea.
 | Allow | Let an app send notifications to the Mac | Enable, Permit |
 | Block | Stop an app from sending notifications to the Mac | Deny, Mute, Filter |
 | Cancel | Stop without saving | Close, Abort |
+| Ping | Tell the phone that the Mac is there, with a banner on the phone | Locate, Ring |
