@@ -1188,6 +1188,33 @@ enum SelfTest {
         context.delete(proofThread)
         try? context.save()
 
+        // A text that was on the wire when the app was closed waits for the
+        // phone too. The Mac never saw the phone go from connected to away,
+        // so the wait cannot depend on that moment.
+        let afterRestart = MessageThread(
+            threadId: "94",
+            address: "+1 202 555 0194",
+            deviceId: "restarted-phone"
+        )
+        context.insert(afterRestart)
+        let lostWhileClosed = Message(
+            messageId: UUID().uuidString,
+            body: "Lost while the app was closed",
+            isOutgoing: true
+        )
+        lostWhileClosed.deliveryState = SmsDelivery.sending.rawValue
+        lostWhileClosed.wentToTheWire = true
+        lostWhileClosed.thread = afterRestart
+        context.insert(lostWhileClosed)
+        try? context.save()
+        model.updateDevices([
+            LiveDevice(id: "restarted-phone", name: "Restarted Phone", status: .offline, isPaired: true),
+        ])
+        check("a text that was on the wire waits for a phone that is away",
+              lostWhileClosed.deliveryState == SmsDelivery.queued.rawValue)
+        context.delete(afterRestart)
+        try? context.save()
+
         // A text that went out waits for the phone's echo.
         let onItsWay = Message(messageId: UUID().uuidString, body: "On my way", isOutgoing: true)
         onItsWay.deliveryState = "sending"

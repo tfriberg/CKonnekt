@@ -5335,7 +5335,12 @@ final class AppModel {
             // The phone went away. A text that was on the wire and that the
             // phone never confirmed goes back to the queue, so it is not
             // lost with the phone.
-            if device.isPaired, wasConnected, device.status != .connected {
+            //
+            // The rule is the phone being offline, and not the moment the
+            // status changed: a text that was on the wire when the app was
+            // closed waits for the phone too, and a link that is being made
+            // is not a phone that has gone.
+            if device.isPaired, device.status == .offline {
                 queueTextsThatWereOnTheWire(deviceId: device.id)
             }
             // The link came up: ask for what the phone has, so the screens
