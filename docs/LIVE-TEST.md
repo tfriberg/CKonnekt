@@ -117,11 +117,17 @@ somebody else is the case that shows **Android reported sent**.
 
 1. Turn the phone's WiFi off.
 2. Send a text from the Mac.
-3. The bubble must say **Waiting for the phone** at once, and **Do not send**
-   must be offered.
+3. The bubble must wait for the phone. It says **Waiting for the phone** at
+   once when the Mac already knows the phone is away. When the link has not
+   noticed yet, the bubble says **Sent from Mac** first, and goes back to
+   **Waiting for the phone** when the phone is gone, with the reason **The
+   phone went away before Android confirmed this text**. **Do not send** must
+   be offered either way.
 4. Turn the WiFi back on.
-5. The bubble must go out by itself, and end as **Android reported sent** when
-   the phone's provider reports the text.
+5. The Mac must reach the phone. The phone's address has usually changed, so
+   this is the step that finds the phone by the name it announces.
+6. The bubble must go out by itself, exactly once, and end as **Android
+   reported sent** when the phone's provider reports the text.
 
 **Pass:** the text waits, goes out when the phone is back, and is confirmed.
 **Fail:** the text is lost, or it goes out twice.
@@ -229,6 +235,17 @@ somebody else is the case that shows **Android reported sent**.
 **Pass:** the ping shows on the other side, both ways.
 **Fail:** nothing shows, or the Mac says it pinged and the phone heard
 nothing.
+
+### T-22 The phone is called again by hand (S-004)
+
+1. The phone is paired and the Dashboard says **Offline**.
+2. Press **Reconnect** on the device card, or in the Device menu.
+3. The phone must be found and connected, even when its address is not the
+   one the Mac had before.
+
+**Pass:** the card goes back to **Connected**.
+**Fail:** the card stays **Offline**, or the Mac only tries the address the
+phone has left.
 
 ## After the session
 
