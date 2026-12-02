@@ -671,6 +671,70 @@ the phone's record of the text the Mac sent to it.
 the phone's own copy of the text is a sent copy. The bubble must then say
 **Android reported sent**, and the phone must have the text exactly once.
 
+### Why a text from Monday went out three more times
+
+**The question.** A text written on the Mac on Monday 30 November at 10:03
+to +46 70 530 64 99 (Jon Sörensson) reached the recipient three more times:
+Tuesday 1 December at 21:16, Wednesday 2 December at 06:18 and at 06:35.
+The Mac holds one bubble for that text, so the extra copies were not new
+rows. They were the same row going out again.
+
+**What the store says.**
+
+- Row 329 is the only bubble with that text. Its `ZISOUTGOING` is 1, its
+  `ZDATE` is 2026-11-30 10:03:19, and its `ZMESSAGEID` is a UUID
+  (`FD3E37D6-4460-479F-9348-C745CD541712`), so the Mac wrote the bubble.
+  `ZWENTTOTHEWIRE` is 1, so it left the Mac.
+- It has no provider id and no provider date. The phone never sent back a row
+  that belongs to this text, so the Mac never learned what the phone did with
+  it. Its state is **unconfirmed**: the text was on the wire and nobody said
+  anything about it.
+- The text before it in the same conversation (row 298, 27 November) has the
+  provider id 449 and the state **sent**. The echo works in this
+  conversation; this one text is the one that never came back.
+
+**How many texts were in that state.** Thirteen outgoing rows carry
+`ZWENTTOTHEWIRE = 1` and the state `unconfirmed`: rows 253, 309, 311, 313,
+315, 326, 328, 329, 331, 332, 340, 401 and 402. They are all the texts the
+Mac sent and never got a confirmation for. Before the fix, all thirteen were
+put back in the queue when the phone went away, and every one of them could
+be sent again.
+
+**When the phone came back.** The times the extra copies arrived are the
+times the phone's WiFi came back.
+
+- Tuesday 1 December: the Mac's link to the phone failed at 20:57:20
+  (`link 62f466ed… out@192.168.1.207 state: failed`) and the Mac stopped
+  trying. The phone was not connected from then; the last line before the
+  quiet stretch is 21:16:09, and at 21:31:40 the phone is connected again.
+  The recipient's first extra copy came at 21:16.
+- Wednesday 2 December: 06:18 and 06:35 are the two times the phone's WiFi
+  came back in the fourth run of T-08.
+
+Every extra copy went out in the same minute as a reconnect of the phone.
+
+**What the Mac did, proven.** Seven of the thirteen went out again in one
+batch at 06:35:35 on 2 December — rows 253, 328, 331, 332, 340, 401 and 402
+all carried the same send time — and the same seven had gone out at 06:18.
+Those are the texts in the conversation with the phone's own number. The
+build that ran then was the release build, which writes no log, so the store
+and the code are the evidence.
+
+**What cannot be told apart yet.** The Mac's own rules were one cause. The
+other is the phone. This text never came back to the Mac, so the Mac holds
+no record of what the phone's messaging app did with it. An app on the phone
+that holds a message and sends it again when the phone has connectivity
+again would give the same pattern: a copy in the same minute as every
+reconnect. The Mac cannot see that and cannot stop it.
+
+The next run separates the two. The log says every time the Mac puts a text
+on the wire (`sending kdeconnect.sms.request`). If the log shows one send
+and the phone's messages app shows two deliveries, the phone sent it again.
+If the log shows two sends, the Mac did it. The build that is running now
+cannot send it twice on its own, so the log must show one send.
+
+**What is changed** is written down above, in the fourth run of T-08.
+
 ### T-12 The phone rings under the new name — pass
 
 The action is called **Locate** now. It sends the same packet as before
