@@ -194,13 +194,12 @@ final class Message {
     /// one bubble, but the app does not guess that Android reported the new
     /// attempt sent.
     var hasUnattributedProviderAttempt: Bool = false
-    /// True when this text was put on the wire and the phone never
-    /// confirmed it.
+    /// True when this attempt was put on the wire.
     ///
-    /// A text that was on the wire may have reached the phone, so it is not
-    /// sent again until the phone's own rows show that it never had it. A
-    /// text that never left the Mac has no such doubt and goes out as soon
-    /// as the phone is back.
+    /// A text that was on the wire may have reached the phone, so the Mac
+    /// never sends it again on its own. It waits for the phone's own rows,
+    /// which are the only proof that it arrived. A text that never left the
+    /// Mac has no such doubt and goes out as soon as the phone is back.
     var wentToTheWire: Bool = false
     /// The files attached to the message.
     @Relationship(deleteRule: .cascade, inverse: \MessageAttachment.message)
@@ -2502,6 +2501,10 @@ final class AppModel {
     /// The same `Message` row is reused. Its uid, place in the conversation,
     /// and attachments stay the same, so a retry never makes a duplicate
     /// bubble.
+    ///
+    /// Only the user asks for this. The app never sends a text that was on
+    /// the wire again on its own, because such a text may have reached the
+    /// phone.
     @discardableResult
     func retry(_ message: Message) -> Bool {
         guard message.isOutgoing else { return false }
@@ -2529,6 +2532,10 @@ final class AppModel {
         message.providerDate = nil
         message.deliveryStartedAt = Date.now
         message.attemptedAt = Date.now
+        // The new attempt has not been on the wire yet. The older attempt
+        // may have reached the phone, but this one has not, so the text may
+        // wait for the phone like any text that never left the Mac.
+        message.wentToTheWire = false
         // `date` stays where it was. The bubble keeps its uid, row, and
         // place in the conversation when it is sent again.
         try? container.mainContext.save()
@@ -2569,10 +2576,12 @@ final class AppModel {
             askForTheEcho(of: message, thread: thread, device: device)
         case .linkNotReady:
             // The phone is away. The text waits for it.
+            //
+            // Only a text that never left the Mac waits here. A text that
+            // was on the wire keeps its own state, because the phone may
+            // have it, and the Mac never sends such a text again on its own.
             message.deliveryState = SmsDelivery.queued.rawValue
-            message.deliveryError = message.wentToTheWire
-                ? SmsDelivery.queuedAfterThePhoneWentAwayReason
-                : SmsDelivery.queuedReason
+            message.deliveryError = SmsDelivery.queuedReason
             message.deliveryStartedAt = nil
             try? container.mainContext.save()
             DebugLog.write("[CKonnekt] the phone was away, so the text waits for it")
@@ -2642,8 +2651,9 @@ final class AppModel {
     /// while the phone was away is lost.
     ///
     /// A text that was on the wire when the phone went away is not in this
-    /// list. It may have reached the phone, so it waits for the phone's own
-    /// rows first.
+    /// list. It may have reached the phone, so the Mac never sends it again
+    /// on its own. It waits for the phone's own rows, which are the only
+    /// proof that it arrived.
     func sendTextsThatWaited(deviceId: String) {
         let context = container.mainContext
         let stored = (try? context.fetch(FetchDescriptor<Message>())) ?? []
@@ -2667,12 +2677,10 @@ final class AppModel {
     /// conversation is asked for. Without this, a text the phone did send
     /// stays "Android status unavailable" for good.
     ///
-    /// A text that was on the wire when the phone went away is in this list
-    /// too. Its own rows are the proof that it reached the phone, so they
-    /// are asked for before the text is sent again.
-    ///
-    /// The stock desktop client does the same with its safety timer, which
-    /// re-fetches the pending items when the phone reconnects.
+    /// This is the whole of the proof. The phone's own rows are what say that
+    /// a text reached the phone, and the stock desktop client does the same
+    /// when a device comes back: it re-fetches the pending items and waits
+    /// for the rows. It never sends the text again.
     func askForTheTextsThatWaited(deviceId: String) {
         let context = container.mainContext
         let stored = (try? context.fetch(FetchDescriptor<MessageThread>())) ?? []
@@ -2681,7 +2689,6 @@ final class AppModel {
             return thread.messages.contains { message in
                 guard message.isOutgoing else { return false }
                 return SmsDelivery.isWaitingForThePhone(message.deliveryState)
-                    || (SmsDelivery.isQueued(message.deliveryState) && message.wentToTheWire)
             }
         }
         guard threads.isEmpty == false else { return }
@@ -2698,63 +2705,6 @@ final class AppModel {
             }
             DebugLog.write("[CKonnekt] asked the phone for a conversation with a text that is still waiting")
         }
-        waitForThePhoneToSayItNeverHadIt(deviceId: deviceId)
-    }
-
-    /// Gives the phone time to show that it has a text that was on the wire.
-    ///
-    /// The phone's own rows are the proof. When they do not come in time, the
-    /// text goes out again: a text that waits for good is lost, and the
-    /// phone that is not answering cannot be reached by the text either.
-    private func waitForThePhoneToSayItNeverHadIt(deviceId: String) {
-        Task { [weak self] in
-            try? await Task.sleep(for: .seconds(SmsDelivery.proofWait))
-            guard let self else { return }
-            self.sendTextsThatWaitedLongEnough(deviceId: deviceId)
-        }
-    }
-
-    /// Sends the texts that have waited long enough for the phone's rows.
-    ///
-    /// These are the texts that were on the wire when the phone went away and
-    /// that the phone's rows have not settled. The phone did not answer, so
-    /// the text goes out again rather than waiting for good.
-    private func sendTextsThatWaitedLongEnough(deviceId: String) {
-        let context = container.mainContext
-        let stored = (try? context.fetch(FetchDescriptor<Message>())) ?? []
-        for message in stored {
-            guard message.isOutgoing else { continue }
-            guard message.wentToTheWire else { continue }
-            guard SmsDelivery.isQueued(message.deliveryState) else { continue }
-            guard message.thread?.deviceId == deviceId else { continue }
-            guard let thread = message.thread else { continue }
-            DebugLog.write("[CKonnekt] the phone did not show the text, so it goes out again")
-            putOnTheWire(message, to: thread)
-        }
-    }
-
-    /// Puts the texts that were on the wire back in the queue.
-    ///
-    /// The phone went away before Android said anything about these texts.
-    /// The packet may never have reached it, so the text waits for the phone
-    /// again instead of standing in a state that says nothing can be done.
-    /// The phone's own rows decide whether it is sent once more.
-    func queueTextsThatWereOnTheWire(deviceId: String) {
-        let context = container.mainContext
-        let stored = (try? context.fetch(FetchDescriptor<Message>())) ?? []
-        var changed = false
-        for message in stored {
-            guard message.isOutgoing else { continue }
-            guard message.thread?.deviceId == deviceId else { continue }
-            guard SmsDelivery.wasNotConfirmed(message.deliveryState) else { continue }
-            message.deliveryState = SmsDelivery.queued.rawValue
-            message.deliveryError = SmsDelivery.queuedAfterThePhoneWentAwayReason
-            message.deliveryStartedAt = nil
-            message.wentToTheWire = true
-            changed = true
-            DebugLog.write("[CKonnekt] the phone went away, so a text waits for it again")
-        }
-        if changed { try? context.save() }
     }
 
     /// Takes a text that is waiting for the phone out of the queue.
@@ -2834,13 +2784,20 @@ final class AppModel {
         var changed = false
         for message in stored {
             if SmsDelivery.isQueued(message.deliveryState) {
-                // The text waits for the phone. It is still waiting after a
-                // restart, and it goes out when the phone is back. A text
-                // that was on the wire says so, because it may have reached
-                // the phone.
-                let reason = message.wentToTheWire
-                    ? SmsDelivery.queuedAfterThePhoneWentAwayReason
-                    : SmsDelivery.queuedReason
+                if message.wentToTheWire {
+                    // An older version put a text that was on the wire back
+                    // in the queue when the phone went away. The text was on
+                    // the wire, so the phone may have it, and the Mac never
+                    // sends such a text again on its own. The honest state is
+                    // the one a text that got no answer has.
+                    message.deliveryState = SmsDelivery.unconfirmed.rawValue
+                    message.deliveryError = SmsDelivery.unconfirmedReason
+                    changed = true
+                    continue
+                }
+                // The text never left the Mac. It waits for the phone, and it
+                // goes out when the phone is back.
+                let reason = SmsDelivery.queuedReason
                 if message.deliveryError != reason {
                     message.deliveryError = reason
                     changed = true
@@ -3300,60 +3257,6 @@ final class AppModel {
         // One number is one row in the list, even when the phone knows it
         // by two ids.
         mergeDuplicateThreads()
-        // The phone's rows say whether it ever had the texts that were on
-        // the wire when it went away.
-        sendTextsThePhoneNeverHad(batches, deviceId: deviceId)
-    }
-
-    /// Sends the texts that the phone's rows show it never had.
-    ///
-    /// A text that was on the wire when the phone went away waits for the
-    /// phone's own rows. When those rows hold the whole conversation and the
-    /// text is not in it, the phone never had the text, and sending it again
-    /// cannot deliver it twice.
-    ///
-    /// The phone answers a question about all its conversations with one
-    /// packet per conversation, and each of those packets holds the newest
-    /// message of that conversation. It answers a question about one
-    /// conversation with one packet that holds all of them, and it pushes
-    /// the rows that changed with a packet of its own. Only the answer that
-    /// holds every row the Mac knows about the conversation says that a text
-    /// is not there.
-    private func sendTextsThePhoneNeverHad(_ batches: [PhoneMessageBatch], deviceId: String) {
-        for batch in batches {
-            guard batch.messages.count > 1 else { continue }
-            let remoteIds = Set(batch.messages.compactMap { message -> String? in
-                message.threadId.isEmpty ? nil : message.threadId
-            })
-            guard remoteIds.isEmpty == false else { continue }
-            let batchIds = Set(batch.messages.map(\.id))
-            let stored = (try? container.mainContext.fetch(
-                FetchDescriptor<MessageThread>()
-            )) ?? []
-            for thread in stored where threadBelongsTo(thread, deviceId: deviceId) {
-                guard thread.remoteThreadIds.contains(where: { remoteIds.contains($0) })
-                else { continue }
-                // The rows the Mac knows about this conversation. The answer
-                // has to hold all of them, or it is a push of rows that
-                // changed and not the whole conversation.
-                let known = Set(thread.messages.compactMap { message -> String? in
-                    message.phoneId.isEmpty ? nil : message.phoneId
-                })
-                guard known.isEmpty == false else { continue }
-                guard known.isSubset(of: batchIds) else { continue }
-                for message in thread.messages {
-                    guard message.isOutgoing else { continue }
-                    guard message.wentToTheWire else { continue }
-                    // The text is still waiting, so the phone's rows do not
-                    // hold it.
-                    guard SmsDelivery.isQueued(message.deliveryState) else { continue }
-                    DebugLog.write(
-                        "[CKonnekt] the phone does not have the text, so it goes out again"
-                    )
-                    putOnTheWire(message, to: thread)
-                }
-            }
-        }
     }
 
     /// The state stored for a message that came from Android.
@@ -5332,17 +5235,6 @@ final class AppModel {
             let device = keepBattery(of: device)
             known[device.id] = device
             merged.append(device)
-            // The phone went away. A text that was on the wire and that the
-            // phone never confirmed goes back to the queue, so it is not
-            // lost with the phone.
-            //
-            // The rule is the phone being offline, and not the moment the
-            // status changed: a text that was on the wire when the app was
-            // closed waits for the phone too, and a link that is being made
-            // is not a phone that has gone.
-            if device.isPaired, device.status == .offline {
-                queueTextsThatWereOnTheWire(deviceId: device.id)
-            }
             // The link came up: ask for what the phone has, so the screens
             // are not empty after a restart.
             if device.isPaired, device.status == .connected, wasConnected == false {
@@ -5356,7 +5248,9 @@ final class AppModel {
                 // go out, so a text that is on its way is not asked for
                 // twice.
                 askForTheTextsThatWaited(deviceId: device.id)
-                // The texts that waited for this phone go out now.
+                // The texts that waited for this phone go out now. A text
+                // that was on the wire is not in this list: the phone may
+                // have it, so the Mac never sends it again on its own.
                 sendTextsThatWaited(deviceId: device.id)
             }
         }

@@ -312,6 +312,20 @@ struct SmsDeliveryTests {
         #expect(SmsDelivery.title(for: "androidFailed") == "Android reported failure")
     }
 
+    @Test("Only a text that was on the wire can be confirmed by the phone")
+    func whatCanStillBeConfirmed() {
+        #expect(SmsDelivery.mayStillBeConfirmed("sending"))
+        #expect(SmsDelivery.mayStillBeConfirmed("androidSending"))
+        #expect(SmsDelivery.mayStillBeConfirmed("unconfirmed"))
+        #expect(SmsDelivery.mayStillBeConfirmed("failed"))
+        #expect(SmsDelivery.mayStillBeConfirmed("androidFailed"))
+        // A text that waits for the phone never left the Mac. The phone
+        // cannot have it yet, so its rows say nothing about it.
+        #expect(SmsDelivery.mayStillBeConfirmed("queued") == false)
+        #expect(SmsDelivery.mayStillBeConfirmed("sent") == false)
+        #expect(SmsDelivery.mayStillBeConfirmed("draft") == false)
+    }
+
     @Test("An unavailable Android status can be sent again without claiming failure")
     func unavailableStatusOffersSendAgain() {
         #expect(SmsDelivery.resendTitle(for: "unconfirmed") == "Send again")

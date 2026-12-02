@@ -11,6 +11,7 @@ import Foundation
 /// These states therefore keep three different facts apart:
 ///
 /// - `queued`: the Mac made the bubble but has not put it on the wire yet.
+///   The text goes out when the phone is back.
 /// - `sending`: the packet left the Mac, but Android has not reported a
 ///   matching provider status.
 /// - `androidSending`: Android reported that its local SMS provider still has
@@ -25,7 +26,10 @@ import Foundation
 ///   can deliver it twice.
 /// - `draft`: Android still has the text as a draft. It is not a sent copy.
 public enum SmsDelivery: String, Sendable {
-    /// The bubble is waiting for the transport to accept the packet.
+    /// The bubble is waiting for the phone.
+    ///
+    /// The packet has not left the Mac, so the text goes out as soon as the
+    /// phone is back. The phone's rows cannot say anything about it yet.
     case queued = "queued"
 
     /// The packet left the Mac; Android has not reported a matching status.
@@ -71,15 +75,6 @@ public enum SmsDelivery: String, Sendable {
     /// the phone is back, so nothing is lost.
     public static let queuedReason =
         "The phone was away when this was written. The text goes out as soon as the phone is back."
-
-    /// The reason shown while a text waits for the phone after it was on the
-    /// wire.
-    ///
-    /// The text left the Mac, but the phone went away before Android said
-    /// anything about it. The phone's own rows decide whether the text is
-    /// sent once more, so it waits for them.
-    public static let queuedAfterThePhoneWentAwayReason =
-        "The phone went away before Android confirmed this text. It goes out as soon as the phone is back."
 
     /// The reason shown while Android reports that the text is still sending.
     ///
@@ -167,21 +162,13 @@ public enum SmsDelivery: String, Sendable {
 
     /// True when the text left the Mac and the phone never reported a status.
     ///
-    /// These are the texts that may never have reached the phone. When the
-    /// phone goes away, they wait for it again instead of being left in a
-    /// state that says nothing can be done about them.
+    /// These are the texts that may never have reached the phone. The Mac
+    /// never sends them again on its own, because a missing status does not
+    /// prove that the phone never had them.
     public static func wasNotConfirmed(_ state: String) -> Bool {
         state == SmsDelivery.sending.rawValue
             || state == SmsDelivery.unconfirmed.rawValue
     }
-
-    /// How long the phone is given to show a text that was on the wire.
-    ///
-    /// The phone's own rows are the only proof that a text reached it. The
-    /// rows come when the phone is asked for the conversation, and they
-    /// arrive at once on a link that works. A text that has waited longer
-    /// than this goes out again, because a text that waits for good is lost.
-    public static let proofWait: TimeInterval = 10
 
     /// True when the text is still waiting for Android.
     public static func isWaiting(_ state: String) -> Bool {
@@ -194,13 +181,16 @@ public enum SmsDelivery: String, Sendable {
     /// and a text the Mac sent is among them. That answer can confirm a text
     /// that is on its way, and also one that was called unconfirmed or
     /// failed, because the phone may have sent it after all.
+    ///
+    /// A text that is still queued cannot be confirmed. It never left the
+    /// Mac, so the phone cannot have it yet, and a row with the same words
+    /// belongs to something else.
     public static func mayStillBeConfirmed(_ state: String) -> Bool {
         state == SmsDelivery.sending.rawValue
             || state == SmsDelivery.androidSending.rawValue
             || state == SmsDelivery.failed.rawValue
             || state == SmsDelivery.androidFailed.rawValue
             || state == SmsDelivery.unconfirmed.rawValue
-            || state == SmsDelivery.queued.rawValue
     }
 
     /// True when the phone's own copy of the text may still say something new.

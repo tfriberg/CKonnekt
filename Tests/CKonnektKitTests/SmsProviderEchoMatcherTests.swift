@@ -152,4 +152,18 @@ struct SmsProviderEchoMatcherTests {
             ) == .none
         )
     }
+
+    @Test("A text that is still queued cannot be confirmed by the phone")
+    func queuedAttempt() {
+        // The text never left the Mac, so the phone cannot have it yet. A
+        // row with the same words belongs to something else.
+        #expect(
+            SmsProviderEchoMatcher.match(
+                echoBody: "On my way",
+                echoAddress: "+1 202 555 0100",
+                providerId: "50",
+                attempts: [attempt(state: SmsDelivery.queued.rawValue)]
+            ) == .none
+        )
+    }
 }
