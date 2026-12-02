@@ -1107,6 +1107,9 @@ final class AppModel {
         MenuState.shared.useDevice = { [weak self] deviceId in
             self?.selectDevice(deviceId)
         }
+        MenuState.shared.pairDevice = { [weak self] in
+            self?.showFindPhone()
+        }
         loadKnownDevices()
         adoptLegacyOwnershipIfUnambiguous()
         // The store can hold two rows for one number, from before the app
@@ -1402,7 +1405,11 @@ final class AppModel {
                 status: statusWord(for: device.status),
                 batteryPercent: device.batteryPercent,
                 isCharging: device.isCharging == true,
-                isSelected: device.id == selectedDeviceId,
+                // The device the commands act on is the chosen one, and the
+                // first paired device when the user has not chosen yet. The
+                // menu marks that one, and the keyboard shortcuts are
+                // printed on it.
+                isSelected: device.id == selectedDevice?.id,
                 isConnected: device.status == .connected,
                 // A computer has no ringer, so the menu does not offer to
                 // locate it. A phone that is not connected is still
@@ -1564,6 +1571,15 @@ final class AppModel {
     /// The same owner label, for places that need a named target.
     func deviceDisplayName(for deviceId: String) -> String {
         deviceName(for: deviceId)
+    }
+
+    /// The name of a command that acts on one device.
+    ///
+    /// The command says which device it acts on, so a shortcut in the menu
+    /// cannot be mistaken for one that acts on another device.
+    func deviceCommand(_ verb: String) -> String {
+        guard let device = selectedDevice else { return verb }
+        return "\(verb) \(deviceDisplayName(for: device.id))"
     }
 
     // MARK: - Finding and pairing

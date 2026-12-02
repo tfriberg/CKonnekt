@@ -15,9 +15,6 @@ struct CallsView: View {
             VStack(alignment: .leading, spacing: Space.xs) {
                 Text("Live incoming-call history")
                     .font(.headline)
-                Text("CKonnekt saves incoming calls as the phone reports them. Entries can be from earlier app sessions; this is not the phone's full call log.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
                 Label(statusText, systemImage: statusSymbol)
                     .font(.caption)
                     .foregroundStyle(.secondary)

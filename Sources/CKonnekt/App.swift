@@ -44,22 +44,21 @@ struct CKonnektApp: App {
             ToolbarCommands()
             CommandMenu("Device") {
                 Button("Pair Device…") { model.showFindPhone() }
-                    .keyboardShortcut("n")
+                    .keyboardShortcut(KeyEquivalent(CommandShortcut.pair))
                 Divider()
-                Button("Locate") { locateThePhone() }
+                Button(model.deviceCommand("Locate")) { locateThePhone() }
                     .disabled(!menu.canLocate)
-                    .keyboardShortcut("f")
+                    .keyboardShortcut(KeyEquivalent(CommandShortcut.locate))
                     .help("Make the phone ring and show its Found it banner, so you can find it")
-                Button("Ping") { pingTheDevice() }
+                Button(model.deviceCommand("Ping")) { pingTheDevice() }
                     .disabled(!menu.canPing)
-                    .keyboardShortcut("p")
                     .help("Send a ping to the device, so the person holding it knows the Mac is there")
-                Button("Reconnect") { reconnectTheDevice() }
+                Button(model.deviceCommand("Reconnect")) { reconnectTheDevice() }
                     .disabled(!menu.canReconnect)
                     .help("Try the device again now. The Mac does not keep trying a device it cannot reach.")
                 Button("Features…") { showDeviceFeatures() }
                     .disabled(model.selectedDevice == nil)
-                    .keyboardShortcut("i")
+                    .keyboardShortcut(KeyEquivalent(CommandShortcut.features))
                     .help("What the selected device can do")
             }
         }
@@ -130,6 +129,8 @@ struct CKonnektApp: App {
     var snapshot: () -> MenuSnapshot = { MenuSnapshot() }
     /// Brings the main window forward.
     var openWindow: () -> Void = {}
+    /// Opens the sheet that looks for devices to pair with.
+    var pairDevice: () -> Void = {}
     /// Sends files the user dropped on the menu bar icon.
     var sendFiles: ([URL]) -> Void = { _ in }
     /// Sends the Mac clipboard to one device.

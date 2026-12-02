@@ -42,10 +42,11 @@ a column of scraps.
 
 | Action | Where it lives | Shortcut |
 | --- | --- | --- |
-| Pair Device | Device menu, Dashboard empty state | Command-N |
+| Pair Device | Device menu, Dashboard empty state, menu bar item | Command-N |
 | Locate | Device menu, device card, device menu in the menu bar | Command-F |
-| Ping | Device menu, device menu in the menu bar | Command-P |
+| Ping | Device menu, device card, device menu in the menu bar | |
 | Reconnect | Device menu, device card | |
+| Features | Device menu, device card | Command-I |
 | Use This Device | Device menu in the menu bar | |
 | Send Clipboard | Device menu in the menu bar, Clipboard page | |
 | Send Files | Device menu in the menu bar, Files page | |
@@ -56,6 +57,16 @@ a column of scraps.
 Every action on a page also lives in the menu bar. The menus are built
 outside the observation of the model, so the phone state they show is
 mirrored into a small observable object.
+
+**The shortcuts live in the app's own menus, and nowhere else.** The menu
+bar item lists every paired device, so a shortcut there would have no
+single device to act on: Command-P would have to guess which phone to
+ping. The Device menu names the device instead — **Ping Liberty X** — so
+the command says what it does and the shortcut cannot land on the wrong
+phone. Every shortcut is a key macOS leaves free for another meaning:
+Command-N is a new device, Command-F finds the phone, Command-I shows
+what it can do. Ping has no shortcut, because Command-P is Print on
+macOS.
 
 ## Empty states
 

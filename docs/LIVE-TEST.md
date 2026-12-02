@@ -236,7 +236,8 @@ the phone has it once.
 1. On the phone, open KDE Connect and use its **Send ping** action.
 2. The Mac must show a notification with the name of the phone as the title
    and **Ping!** as the text.
-3. On the Mac, choose **Device ▸ Ping** (Command-P).
+3. On the Mac, choose **Device ▸ Ping** — the command names the phone it
+   pings, so it is clear which one was pinged.
 4. The phone must show its own ping notification.
 
 **Pass:** the ping shows on the other side, both ways.

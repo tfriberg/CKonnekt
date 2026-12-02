@@ -164,20 +164,22 @@ private struct RuntimeStatusSection: View {
         DeviceKind(rawType: model.selectedDevice?.type ?? "").symbol
     }
 
+    /// The device line of the runtime status.
+    ///
+    /// One sentence is enough. The card above says which device is the
+    /// selected one, so this line does not say it again.
     private var deviceDetail: String {
         guard let device = model.selectedDevice else {
             return "No device is paired."
         }
-        let count = model.pairedDevices.count
-        let scope = count == 1 ? "" : " \(count) devices are paired; this one is selected."
         let name = model.deviceDisplayName(for: device.id)
         switch device.status {
         case .connected:
-            return "\(name) is connected.\(scope)"
+            return "\(name) is connected."
         case .connecting, .discovered:
-            return "\(name) is connecting.\(scope)"
+            return "\(name) is connecting."
         case .offline:
-            return "\(name) is offline.\(scope)"
+            return "\(name) is offline."
         }
     }
 
@@ -196,19 +198,21 @@ private struct RuntimeStatusSection: View {
         }
     }
 
+    /// The clipboard line of the runtime status.
+    ///
+    /// One sentence is enough. The Clipboard page says the rest.
     private var clipboardDetail: String {
         switch model.clipboardDelivery {
         case .idle:
             guard model.primaryDevice?.status == .connected else {
-                return "The device is not connected. Device-to-Mac can still arrive when the device sends it."
+                return "The device is not connected."
             }
             guard model.canSendClipboard else {
-                return "The Mac clipboard is empty. Device-to-Mac can still arrive when the device sends it."
+                return "The Mac clipboard is empty."
             }
-            let target = model.selectedDevice.map { model.deviceDisplayName(for: $0.id) } ?? "the selected device"
             return model.sharesClipboardAutomatically
-                ? "Manual Send is ready. New copied text is sent automatically while \(target) is connected."
-                : "Manual Send is ready. Automatic sharing is off."
+                ? "New copied text is sent automatically."
+                : "Manual Send is ready."
         case .sending, .sent, .failed(_):
             return model.clipboardDeliveryDescription
         }
@@ -236,31 +240,31 @@ private struct RuntimeStatusSection: View {
         }
     }
 
+    /// The message line of the runtime status.
+    ///
+    /// One sentence is enough. The bubble in the conversation says the rest.
     private var messageDetail: String {
         guard model.selectedDevice?.status == .connected else {
             return "The device is not connected."
         }
         guard let outgoing = selectedOutgoingMessages.first else {
-            return "Ready. No text has been sent from this Mac yet."
+            return "No text has been sent from this Mac yet."
         }
         switch outgoing.deliveryState {
         case "sent":
-            return "Android reported the last text as sent. This is Android's local SMS-provider status, not recipient delivery confirmation."
+            return "Android reported the last text as sent."
         case "sending":
-            return "Sent from Mac. Waiting for Android to report its SMS-provider status."
+            return "Sent from Mac."
         case "androidSending":
-            return "Android is sending the last text. It may still send; sending it again can deliver it twice."
+            return "Android is sending the last text."
         case "queued":
             return "The last text is waiting to go out."
         case "failed":
-            if outgoing.deliveryError.isEmpty {
-                return "Not sent. The request did not leave this Mac. It can be tried again."
-            }
-            return "Not sent: \(outgoing.deliveryError) It can be tried again."
+            return "Not sent."
         case "androidFailed":
-            return "Android reported the last text as failed. It can be tried again."
+            return "Android reported the last text as failed."
         case "unconfirmed":
-            return "Android status unavailable. The request left this Mac; the text may still send."
+            return "Android status unavailable."
         case "draft":
             return "Android still has the last text as a draft."
         default:
@@ -277,6 +281,9 @@ private struct RuntimeStatusSection: View {
         }
     }
 
+    /// The notification line of the runtime status.
+    ///
+    /// One sentence is enough. The Settings page says the rest.
     private var notificationDetail: String {
         if model.usesAdHocCodeSignature {
             return "Alerts are recorded in CKonnekt, but Notification Center delivery needs a signed build."
@@ -287,11 +294,11 @@ private struct RuntimeStatusSection: View {
         case .provisional:
             return "Alerts can be delivered quietly to Notification Center."
         case .denied:
-            return "Alerts are recorded in CKonnekt, but macOS blocks Notification Center delivery."
+            return "macOS blocks Notification Center delivery."
         case .notDetermined:
-            return "Alerts are recorded in CKonnekt. Notification Center permission has not been requested."
+            return "Notification Center permission has not been requested."
         case .unknown:
-            return "Alerts are recorded in CKonnekt. Notification Center permission is being checked."
+            return "Notification Center permission is being checked."
         }
     }
 }
@@ -312,11 +319,6 @@ private struct DeviceSection: View {
                     .help("Pair another device without removing the devices already paired")
             }
             .gridProbe("phone-section", area: "page")
-            if devices.count > 1 {
-                Text("New clipboard sends, messages, and file transfers go to the selected device. A reply in an existing conversation stays with the device that supplied it.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
             ForEach(devices) { device in
                 DeviceCard(device: device) { onRemove(device) }
             }

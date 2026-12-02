@@ -52,6 +52,24 @@ and the project uses [semantic versioning](https://semver.org/).
 - Locate has the keyboard shortcut Command-F, and Pair Device moved to
   Command-N. Command-F is what the action is for, and Command-N reads as
   adding a device.
+- The Device menu says which phone a command acts on: **Locate Liberty X**,
+  **Ping Liberty X**, **Reconnect Liberty X**. A shortcut in that menu cannot
+  land on the wrong phone when two are paired, because the command names the
+  phone.
+- The menu bar item has no keyboard shortcuts at all. It lists every paired
+  phone, so a shortcut there would have no single phone to act on.
+- Ping has no keyboard shortcut. Command-P is Print on macOS, and the Mac
+  should not take a key that every other app uses for something else.
+- The runtime status on the Dashboard says one thing per line. It read like a
+  manual: **Liberty X is connected. 1 device is paired; this one is
+  selected.** is now **Liberty X is connected.**, and the same for the
+  clipboard, the texts and the alerts.
+- The Dashboard no longer explains which device new work goes to. The card
+  above says which phone is selected, and the line under the heading said it
+  again in a whole sentence.
+- The Calls page says **Live incoming-call history** and nothing more. The
+  sentence under it explained how the list is filled in, which is a detail
+  for the manual and not for the page.
 
 ### Fixed
 

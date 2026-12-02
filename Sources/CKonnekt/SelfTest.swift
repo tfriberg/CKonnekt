@@ -129,6 +129,9 @@ enum SelfTest {
         // starts a second model on the way, so the menu is pointed at this
         // one before it is built.
         MenuState.shared.snapshot = { model.menuSnapshot() }
+        // The keyboard shortcuts belong to the selected device, so one device
+        // is chosen before the menu is built.
+        model.selectDevice("menu-phone")
         let menu = NSMenu()
         MenuBarController.shared.menuNeedsUpdate(menu)
         let titles = menu.items.map(\.title)
@@ -174,6 +177,18 @@ enum SelfTest {
               computer.contains("Send Files…"))
         check("a computer can be pinged",
               computer.contains("Ping Device"))
+
+        // The menu bar item has no keyboard shortcut. It lists every paired
+        // device, so a shortcut there would have no single device to act on.
+        let everyItem = menu.items + deviceItems.flatMap { $0.submenu?.items ?? [] }
+        check("the menu bar menu carries no keyboard shortcut",
+              everyItem.allSatisfy { $0.keyEquivalent.isEmpty })
+
+        // The app's own menu carries the shortcuts, and it says which device
+        // they act on.
+        check("the app's menu names the device a command acts on",
+              model.deviceCommand("Ping")
+                == "Ping \(model.deviceDisplayName(for: "menu-phone"))")
     }
 
     /// The build information shown in Settings > Build.

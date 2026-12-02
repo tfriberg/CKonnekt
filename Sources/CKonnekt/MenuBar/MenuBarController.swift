@@ -164,6 +164,15 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         menu.addItem(open)
 
         menu.addItem(.separator())
+
+        // Pairing is a command of the app. It has no shortcut here, because
+        // the menu bar item has none at all.
+        let pair = NSMenuItem(title: "Pair Device…", action: #selector(pairDevice), keyEquivalent: "")
+        pair.target = self
+        pair.toolTip = "Look for another device to pair with this Mac"
+        menu.addItem(pair)
+
+        menu.addItem(.separator())
         if snapshot.devices.isEmpty {
             menu.addItem(disabledItem("No paired device"))
         } else {
@@ -187,6 +196,11 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     /// The commands are the ones the device can carry out. A computer has no
     /// ringer, so it is not rung. A device that is not connected cannot
     /// take the clipboard or files yet, so those commands are greyed.
+    ///
+    /// There are no keyboard shortcuts here. The menu lists every paired
+    /// device, so a shortcut would have no single device to act on. The
+    /// shortcuts live in the app's own Device menu, where the device is
+    /// named.
     private func deviceItem(_ device: MenuDevice) -> NSMenuItem {
         let item = NSMenuItem(title: device.name, action: nil, keyEquivalent: "")
         if device.isSelected { item.state = .on }
@@ -267,6 +281,11 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     /// Brings the window forward.
     @objc private func openWindow() {
         MenuState.shared.openWindow()
+    }
+
+    /// Looks for another device to pair with this Mac.
+    @objc private func pairDevice() {
+        MenuState.shared.pairDevice()
     }
 
     /// Quits the app.

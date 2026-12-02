@@ -11,6 +11,16 @@ import SwiftUI
 /// Add APP_SNAPSHOT_SIZE=760x480 to capture the minimum supported window size.
 /// Add APP_ACCENT=<id> to see the pages in another accent.
 enum Snapshot {
+    /// A menu that a timer in the menu's own run loop mode has to reach.
+    ///
+    /// The timer that draws an open menu must be `@Sendable`, and a menu
+    /// belongs to the main thread. The box says so, and the menu is only
+    /// ever used there.
+    private final class MenuBox: @unchecked Sendable {
+        let menu: NSMenu
+        init(_ menu: NSMenu) { self.menu = menu }
+    }
+
     /// True when the app was started to take screenshots.
     static var isRunning: Bool {
         !(ProcessInfo.processInfo.environment["APP_SNAPSHOT"] ?? "").isEmpty
@@ -55,6 +65,12 @@ enum Snapshot {
             }
             if only == nil || only?.contains("sheets") == true {
                 await captureSheets(model: model, into: dir)
+            }
+            if only == nil || only?.contains("status-menu") == true {
+                captureStatusMenu(into: dir)
+            }
+            if only == nil || only?.contains("device-menu") == true {
+                captureDeviceMenu(into: dir)
             }
             if only == nil || only?.contains("settings") == true {
                 let main = NSApp.windows.first { $0.canBecomeMain && !$0.isSheet }
@@ -243,6 +259,74 @@ enum Snapshot {
         model.endCompose()
         model.sidebar = page
         try? await Task.sleep(for: .seconds(0.5))
+    }
+
+    /// Captures the menu bar menu, the way the user sees it.
+    ///
+    /// The keyboard shortcuts are printed in this menu and nowhere else, so
+    /// the menu is drawn here as well. It is opened off the screen and drawn
+    /// without the screen, so no permission for the screen is needed.
+    private static func captureStatusMenu(into dir: String) {
+        let menu = NSMenu()
+        menu.delegate = MenuBarController.shared
+        // The menu is built by the same code that builds it in the menu bar.
+        MenuBarController.shared.menuNeedsUpdate(menu)
+        let path = "\(dir)/status-menu.png"
+        let box = MenuBox(menu)
+        // The menu takes the run loop while it is open, so the drawing
+        // happens in a timer that runs in the common modes.
+        let timer = Timer(timeInterval: 0.8, repeats: false) { _ in
+            MainActor.assumeIsolated {
+                write(menuWindow: box.menu, to: path)
+                box.menu.cancelTracking()
+            }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        menu.popUp(positioning: nil, at: NSPoint(x: 40, y: 40), in: nil)
+    }
+
+    /// Captures the app's own Device menu.
+    ///
+    /// The keyboard shortcuts are printed in this menu, and the commands name
+    /// the device they act on, so the menu is drawn here as well.
+    private static func captureDeviceMenu(into dir: String) {
+        let deviceMenu = NSApp.mainMenu?.items
+            .first(where: { $0.title == "Device" })?
+            .submenu
+        guard let deviceMenu else {
+            print("SNAPSHOT no device menu")
+            return
+        }
+        let path = "\(dir)/device-menu.png"
+        let box = MenuBox(deviceMenu)
+        // The menu takes the run loop while it is open, so the drawing
+        // happens in a timer that runs in the common modes.
+        let timer = Timer(timeInterval: 0.8, repeats: false) { _ in
+            MainActor.assumeIsolated {
+                write(menuWindow: box.menu, to: path)
+                box.menu.cancelTracking()
+            }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        deviceMenu.popUp(positioning: nil, at: NSPoint(x: 40, y: 40), in: nil)
+    }
+
+    /// Draws the window a menu made and writes it as a PNG.
+    private static func write(menuWindow: NSMenu, to path: String) {
+        let window = NSApp.windows.first {
+            String(describing: type(of: $0)).contains("PopupMenu")
+        }
+        guard let window,
+              let view = window.contentView,
+              let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds)
+        else {
+            print("SNAPSHOT no menu window")
+            return
+        }
+        view.cacheDisplay(in: view.bounds, to: rep)
+        guard let data = rep.representation(using: .png, properties: [:]) else { return }
+        try? data.write(to: URL(fileURLWithPath: path))
+        print("SNAPSHOT \(path)")
     }
 
     /// Captures the real window with screencapture, so glass, sidebars, and

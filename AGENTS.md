@@ -172,7 +172,12 @@ sources and are recorded in `docs/research/protocol.md`.
   Buttons use system styles, like `.borderedProminent`.
 - Colors: `.primary`, `.secondary`, `.tint`, and system colors. Never fixed
   grays or white for text.
-- Every action has a menu bar item and a keyboard shortcut.
+- Every action has a menu bar item and a keyboard shortcut. The shortcut
+  lives in the app's own menus, never in the menu bar item: that menu lists
+  every paired device, so a shortcut there would have no single device to
+  act on. A command in the Device menu names the device it acts on
+  (**Ping Liberty X**), and a shortcut is only given to a key macOS leaves
+  free for another meaning.
 - `Label` for icon and text pairs. SF Symbols for icons.
 - `ContentUnavailableView` for empty states.
 - Liquid Glass belongs to floating controls only, never to content.
