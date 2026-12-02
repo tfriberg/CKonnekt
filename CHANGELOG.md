@@ -70,6 +70,9 @@ and the project uses [semantic versioning](https://semver.org/).
 - The Calls page says **Live incoming-call history** and nothing more. The
   sentence under it explained how the list is filled in, which is a detail
   for the manual and not for the page.
+- The Messages page stands on the 4 pt grid. The window can be any width, so
+  the page is rounded down to the grid and the few points that are left over
+  stay empty. The send button was three points off the grid before.
 
 ### Fixed
 

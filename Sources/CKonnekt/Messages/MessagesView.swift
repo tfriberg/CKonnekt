@@ -40,13 +40,22 @@ enum MessagesLayout {
     /// The width of the thread list.
     ///
     /// The list takes the share the divider leaves it, within the room the
-    /// two columns have. The width sits on the 4 pt grid, so the edge of
-    /// the conversation sits on it too.
+    /// two columns have. The width sits on the 4 pt grid.
     static func listWidth(fraction: CGFloat, room: CGFloat) -> CGFloat {
         let wanted = room * fraction
         let upper = max(listMinWidth, room - conversationMinWidth)
         let clamped = min(max(wanted, listMinWidth), upper)
         return (clamped / 4).rounded(.down) * 4
+    }
+
+    /// The width the page takes.
+    ///
+    /// A window can be any width, and a page that ends between the grid
+    /// points puts the things in it between the grid points too. The page
+    /// is therefore rounded down to the grid, and the few points that are
+    /// left over stay empty.
+    static func pageWidth(_ width: CGFloat) -> CGFloat {
+        (width / 4).rounded(.down) * 4
     }
 }
 
@@ -63,8 +72,10 @@ struct MessagesView: View {
     var body: some View {
         @Bindable var model = model
         return GeometryReader { proxy in
-            if proxy.size.width >= MessagesLayout.twoColumnWidth {
-                wideLayout(width: proxy.size.width)
+            // The page stands on the 4 pt grid, so the things in it do too.
+            let width = MessagesLayout.pageWidth(proxy.size.width)
+            if width >= MessagesLayout.twoColumnWidth {
+                wideLayout(width: width)
             } else {
                 // At the smallest window the two columns do not fit side by
                 // side. The list then sits above the conversation, so the
@@ -76,6 +87,7 @@ struct MessagesView: View {
                     conversation
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
+                .frame(width: width, alignment: .leading)
             }
         }
         .gridArea("page")
@@ -132,9 +144,10 @@ struct MessagesView: View {
             )
             .frame(width: MessagesLayout.dividerWidth)
             conversation
-                .frame(maxWidth: .infinity)
+                .frame(width: room - listWidth)
                 .gridProbe("conversation", area: "messages-columns", edge: nil)
         }
+        .frame(width: width, alignment: .leading)
         .coordinateSpace(name: MessagesLayout.columnsSpace)
         .gridArea("messages-columns", inset: 0)
     }
