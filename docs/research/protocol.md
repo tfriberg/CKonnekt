@@ -245,6 +245,28 @@ texts with the same words be told apart: the newest row belongs to the newest
 attempt, and the older bubble keeps waiting for its own row.
 [V](https://github.com/KDE/kdeconnect-android/blob/master/src/main/java/org/kde/kdeconnect/helpers/SMSHelper.kt)
 
+**A text that arrives over the network is an incoming message on the phone.**
+A text sent to the phone's **own number** is received by the phone like any
+other message, so the phone's provider row for it has type 1 and not type 2.
+The phone's own copy of such a text is therefore not a sent copy, and it can
+never confirm the Mac's bubble. This is what the live session on 2026-12-02
+ran into: the test texts went to the phone's own number, the phone's rows held
+them as incoming rows, and no bubble was ever confirmed.
+[V](https://github.com/KDE/kdeconnect-android/blob/master/src/main/java/org/kde/kdeconnect/helpers/SMSHelper.kt)
+
+**Neither reference client sends a text twice.** The stock desktop client sends
+one `kdeconnect.sms.request` and has no queue and no retry: `Device::sendPacket`
+drops the packet when there is no link, and the SMS plugin sends once. The
+stock Android client receives the request, calls `SmsMmsUtils.sendMessage`, and
+that calls `Transaction.sendNewMessage(message, save = true)` once. It catches
+everything that can go wrong and writes it to its own log; the other side is
+never told. There is no packet that says "I never got your text", so nothing
+on the wire can tell the sender that a resend is safe.
+[V](https://github.com/KDE/kdeconnect-kde/blob/master/core/device.cpp)
+[V](https://github.com/KDE/kdeconnect-kde/blob/master/plugins/sms/smsplugin.cpp)
+[V](https://github.com/KDE/kdeconnect-android/blob/master/src/main/java/org/kde/kdeconnect/plugins/sms/SMSPlugin.kt)
+[V](https://github.com/KDE/kdeconnect-android/blob/master/src/main/java/org/kde/kdeconnect/plugins/sms/SmsMmsUtils.kt)
+
 ### Contacts packets
 
 The phone is asked for its contacts in two steps. [V](https://github.com/KDE/kdeconnect-android/blob/master/src/main/java/org/kde/kdeconnect/plugins/contacts/ContactsPlugin.kt)
@@ -659,6 +681,7 @@ Patterns: users love the native Mac feel and drop-a-file-on-the-menu-bar trick. 
 12. Keep the calls the phone reports in a history of their own. The protocol has no packet for a call log, so the history is what the Mac has seen, and it says so when it is empty. [V]
 13. Read a missing capability as "the phone may not be allowed", and say where to fix it on the phone. The phone advertises the packet types of every plugin it was built with, so the Mac cannot tell a missing permission from a missing plugin. [V]
 14. Keep the name a device announces beside the address it was heard at, and try the name when the address cannot be reached. The desktop client resolves the name to an address at once, and the phone keeps the name and resolves it when it needs the device; a name next to an address is what the reference pair does between them. Without it the Mac can only ever dial the address a phone has left — the live session on 2026-12-01 watched the phone move from 192.168.1.231 to 192.168.1.134 while the Mac kept calling the old address. The answer for a name that did not work is forgotten, so the next try asks the network again. [V]
+15. Never send a text that was on the wire again on the Mac's own. A packet that left the Mac may have reached the phone, and the only proof is the phone's own rows, which do not always hold the text: a text to the phone's own number comes back as an incoming row, and a phone may keep a message outside the database the rows come from. Neither reference client sends a text twice, and there is no packet that says "I never got it". Only a text that never left the Mac waits in the queue and goes out by itself; a text that was on the wire keeps its state, waits for the phone's rows, and is sent again by the user alone. The live session on 2026-12-02 sent seven texts twice because the Mac had put them back in the queue and sent them again when the phone's rows did not hold them. [V]
 
 ## Open questions
 
@@ -669,6 +692,8 @@ Patterns: users love the native Mac feel and drop-a-file-on-the-menu-bar trick. 
 ## Closed questions
 
 - Does the stock desktop client keep an outgoing text that the phone never answered? No. `Device::sendPacket` writes the packet to a link and drops it when there is no link; the SMS plugin has no delivery receipt and no queue, and the desktop draws nothing at all until the phone's own row comes back. CKonnekt draws the bubble at once and keeps a queue of its own, which is a deliberate difference and is written down in S-008. [V](https://github.com/KDE/kdeconnect-kde/blob/master/core/device.cpp) [V](https://github.com/KDE/kdeconnect-kde/blob/master/plugins/sms/smsplugin.cpp)
+
+- Does the phone ever tell the other side that it did not get a text? No. The Android plugin catches everything that can go wrong while it sends a text and writes it to its own log — the code says so in a comment of its own (`// TODO: Notify other end`). A phone that cannot send a text — no permission, no service, a rejected number — looks exactly like a phone that sent it and never answered. There is no packet to ask with, so a sender cannot learn that a resend is safe. [V](https://github.com/KDE/kdeconnect-android/blob/master/src/main/java/org/kde/kdeconnect/plugins/sms/SmsMmsUtils.kt)
 
 - How does the phone answer a locate, and how does it stop? With sound, light and a banner titled **Found it**. On Android the find-my-phone plugin plays the ringtone on the alarm stream at full volume, flashes the torch if the user turned that on, and posts an ongoing notification titled `Found it`. That notification carries a delete intent, so swiping it away stops the sound and the torch. The plugin sends no packets back, so the Mac never hears that the phone was found; the stock desktop client says nothing either, and its DBus method is called `ring`. [V](https://github.com/KDE/kdeconnect-android/blob/master/src/main/java/org/kde/kdeconnect/plugins/findmyphone/FindMyPhonePlugin.kt) [V](https://github.com/KDE/kdeconnect-android/blob/master/src/main/java/org/kde/kdeconnect/plugins/findmyphone/FindMyPhoneReceiver.kt) [V](https://github.com/KDE/kdeconnect-kde/blob/master/plugins/findmyphone/findmyphoneplugin.cpp)
 - Does the phone accept a connection that carries `targetDeviceId` and `targetProtocolVersion` in the plaintext identity? Yes, the phone checks the target and refuses a connection meant for another device. The desktop sends both when it opens a connection. [V]

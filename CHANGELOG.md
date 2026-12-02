@@ -25,11 +25,11 @@ and the project uses [semantic versioning](https://semver.org/).
   proof that it went out. The bubble now turns into "Android reported sent"
   instead of "Android status unavailable".
 - The Mac asks for the conversations that hold a text still waiting when the
-  link comes back, and asks again every ten seconds for as long as the open
-  conversation holds one. An older text only comes back in the answer to a
-  question about its own conversation, so without this a text that was
-  actually sent could stay "Android status unavailable" for good. The stock
-  desktop client does the same with its safety timer.
+  link comes back, and asks again while a text is on its way. An older text
+  only comes back in the answer to a question about its own conversation, so
+  without this a text that was actually sent could stay "Android status
+  unavailable" for good. The stock desktop client does the same with its
+  safety timer.
 - The log says how many texts came in from the phone and how many of them are
   the phone's own copies of a text it sent, and it says when a text from the
   phone has the same text as a bubble that is still waiting. The texts
@@ -55,17 +55,23 @@ and the project uses [semantic versioning](https://semver.org/).
 
 ### Fixed
 
-- A text that was on the wire when the phone went away is not lost. The text
-  left the Mac while the phone's WiFi was off, the link had not noticed yet,
-  and the bubble was left in a state that said nothing could be done about
-  it. Such a text now waits for the phone again, with the reason **The phone
-  went away before Android confirmed this text**. A text that may have
-  reached the phone is not sent again on the Mac's own word: the phone's own
-  rows are the proof, and they are the only proof there is. When the phone
-  comes back the Mac asks for the conversation the text went to, and a text
-  the rows do not hold goes out again, while a text the rows do hold is
-  confirmed and not sent twice. A phone that says nothing gets ten seconds,
-  and then the text goes out again — a text that waits for good is lost.
+- A text is never sent twice by the app. A text that was on the wire may have
+  reached the phone, so the Mac does not send it again on its own word: the
+  phone's own rows are the proof, and they are the only proof there is. When
+  the phone comes back the Mac asks for the conversation the text went to, and
+  a text the rows hold is confirmed and not sent twice. A text the rows do not
+  hold waits for the user, because a missing row is not a proof that the phone
+  never had the text: a text to the phone's own number comes back as an
+  incoming row, and a phone may keep a message outside the database its rows
+  come from. Only the user sends it again, with the warning that it can
+  deliver a duplicate. Neither reference client sends a text twice — the stock
+  desktop client has no queue and no retry, and the stock Android client sends
+  the message once and never says that it did not get it.
+- Seven texts were sent twice when the phone came back. The Mac had put a
+  text that was on the wire back in the queue when the phone went away, and it
+  sent every queued text again when the phone's rows came back without it. The
+  text is never sent twice now; only a text that never left the Mac waits in
+  the queue, and it goes out by itself when the phone is back.
 - The Mac reaches a phone that has moved. A phone announces itself with a
   name, and the Mac kept that name only as a string it could print, so a
   phone whose address had changed was only ever dialled at the address it

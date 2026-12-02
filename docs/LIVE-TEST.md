@@ -115,21 +115,28 @@ somebody else is the case that shows **Android reported sent**.
 
 ### T-08 A text that never leaves (S-008)
 
+**This one reaches the phone. Ask before it is sent.**
+
+**Note:** send the text to another number, not to the phone's own number. A
+text that arrives over the network is an incoming message on the phone, so
+the phone's own copy of it can never confirm the bubble.
+
 1. Turn the phone's WiFi off.
-2. Send a text from the Mac.
-3. The bubble must wait for the phone. It says **Waiting for the phone** at
-   once when the Mac already knows the phone is away. When the link has not
-   noticed yet, the bubble says **Sent from Mac** first, and goes back to
-   **Waiting for the phone** when the phone is gone, with the reason **The
-   phone went away before Android confirmed this text**. **Do not send** must
-   be offered either way.
-4. Turn the WiFi back on.
-5. The Mac must reach the phone. The phone's address has usually changed, so
+2. Wait until the Mac knows the phone is gone — the device card says
+   **Offline**. The link notices a phone that vanishes in about a minute, and
+   a text sent before that goes into a socket that is going nowhere. The
+   stock desktop client has no queue at all and loses such a text too.
+3. Send a text from the Mac.
+4. The bubble must wait for the phone. It says **Waiting for the phone** at
+   once, and **Do not send** is offered.
+5. Turn the WiFi back on.
+6. The Mac must reach the phone. The phone's address has usually changed, so
    this is the step that finds the phone by the name it announces.
-6. The bubble must go out by itself, exactly once, and end as **Android
+7. The bubble must go out by itself, exactly once, and end as **Android
    reported sent** when the phone's provider reports the text.
 
-**Pass:** the text waits, goes out when the phone is back, and is confirmed.
+**Pass:** the text waits, goes out when the phone is back, is confirmed, and
+the phone has it once.
 **Fail:** the text is lost, or it goes out twice.
 
 ### T-09 A file goes to the phone (S-014)

@@ -406,6 +406,9 @@ Acceptance:
   called **Android status unavailable**, because it may still deliver. It can
   be sent again from the same bubble, with a warning that this can deliver a
   duplicate.
+- [self] A text that was on the wire is never sent again by the app. The
+  phone may have it, and only the phone's own rows can say so. The user is
+  the one who sends it again, with the same warning.
 - [self] Command-Return sends, Shift-Command-Return inserts a newline.
 - [unit] An empty message is not sent.
 - [self] The recipient field looks up the phone's contacts as the user
@@ -457,18 +460,30 @@ session on 2026-11-30 found that the flush only happened when the app was
 started again, because the Mac never saw the phone go from connected to
 away; the link now goes down when the phone moves, and the flush happens when
 the link comes up.
-A text that was already on the wire when the phone went away waits for it
-too, and says why: **The phone went away before Android confirmed this
-text**. Such a text may have reached the phone, so it is not sent again on
-the Mac's own word. The phone's own rows are the proof, and they are the only
-proof there is: when the phone comes back the Mac asks for the conversation
-the text went to, and a text the rows do not hold goes out again, while a
-text the rows do hold is confirmed and not sent twice. A phone that says
-nothing gets ten seconds, and then the text goes out again — a text that
-waits for good is lost, and a phone that cannot answer cannot be reached by
-the text either. The live session on 2026-12-01 found the case this rule is
-for: the phone's WiFi was off, the link had not noticed yet, and the text
-went into a socket that was going nowhere.
+A text that was already on the wire when the phone went away keeps its own
+state. The packet left the Mac, so the phone may have it, and the Mac never
+sends such a text again on its own. The phone's own rows are the proof, and
+they are the only proof there is: when the phone comes back the Mac asks for
+the conversation the text went to, and a text the rows hold is confirmed and
+not sent twice. A text the rows do not hold waits for the user, with the
+warning that it may still send and that sending it again can deliver it
+twice.
+The live session on 2026-12-02 found the rule this text follows. Seven texts
+were sent twice: once at 06:18 and once at 06:35. The Mac had put them back
+in the queue when the phone went away, and it sent them again when the
+phone's rows came back without them. That was the Mac's own invention. The
+reference clients do not do it: the stock desktop client sends one
+`kdeconnect.sms.request` and has no queue and no retry at all
+(`plugins/sms/smsplugin.cpp`), and the stock Android client sends the message
+once (`plugins/sms/SMSPlugin.kt` calls `SmsMmsUtils.sendMessage`, which calls
+`Transaction.sendNewMessage(message, save = true)`) and never says that it did
+not get the message.
+The texts in that session were sent to the phone's **own number**, so they
+arrived on the phone as incoming messages. The phone's own copy of such a text
+is not a sent copy, and it can never confirm the bubble. A missing
+confirmation is not a proof that the phone never had the text, so the Mac does
+not send it again. Only the user does, with **Send again** and the warning
+that it can deliver a duplicate.
 The Mac asks the phone for the conversation a text went to, and asks again
 while the text is on its way. A text the phone never answered is not asked for
 again and again: the phone has already said everything it will say about it,
