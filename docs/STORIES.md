@@ -689,13 +689,19 @@ Acceptance:
 - [manual] Dragging a folder sends every file inside it.
 - [self] The drop target is an `NSStatusItem` view, so it accepts drops
   where a `MenuBarExtra` would not.
+- [self] The menu bar icon has a name of its own, so macOS remembers where
+  the user put it and puts it back there after a restart. The app sets no
+  place of its own.
 - [unit] A drag of more than 50 files is refused with a message.
 Status: done, except the test with the real phone. The menu bar item is an
 AppKit status item with a view of its own on top of it, because a SwiftUI
 menu bar extra cannot take a drop. The window takes the same drop as a
 fallback, so a file can always be sent to the phone. On this Mac macOS puts
-a newly made status item off screen, at x = -3793, so the icon cannot be
-seen or used here and the window drop is the way that works.
+a newly made status item off screen, at x = -3888, because the Hidden Bar
+utility leaves a spacer 5016 points wide in the menu bar. The user drags the
+icon out of the hidden part of the menu bar, and macOS remembers the choice
+and keeps the icon there after a restart: measured at x = 1474, on screen.
+The app does not place the icon itself.
 
 ### S-017 Copy on the Mac, paste on the phone
 As the user, I copy text on the Mac and send it to the phone when I want it there.

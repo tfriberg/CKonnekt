@@ -100,6 +100,81 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         statusItem?.button
     }
 
+    /// The name macOS knows the menu bar item by.
+    ///
+    /// macOS keeps the place the user dragged the icon to under this name,
+    /// so the icon comes back in the same place after a restart.
+    var statusItemAutosaveName: String? {
+        statusItem?.autosaveName
+    }
+
+    /// True when the icon has a real size, so it can be seen and clicked.
+    var statusItemHasASize: Bool {
+        guard let frame = statusItem?.button?.window?.frame else { return false }
+        return frame.width > 0 && frame.height > 0
+    }
+
+    /// True when the view that takes a file drop sits on the menu bar icon.
+    ///
+    /// The drop travels with the icon, wherever macOS puts it.
+    var dropTargetSitsOnTheButton: Bool {
+        guard let button = statusItem?.button else { return false }
+        return button.subviews.contains(dropView)
+    }
+
+    /// Where macOS keeps the place of the menu bar item.
+    ///
+    /// The item is given a name of its own. macOS then writes the place the
+    /// user dragged the icon to under that name, and puts the icon back
+    /// there after a restart. Without a name macOS calls the first item
+    /// `Item-0`, which depends on the order the items were made in.
+    private enum RememberedPlace {
+        /// The name of CKonnekt's own item.
+        static let name = "CKonnekt"
+
+        /// The key macOS uses for the place of an item with no name.
+        static let unnamedKey = "NSStatusItem Preferred Position Item-0"
+
+        /// The key macOS uses for the place of CKonnekt's own item.
+        static var namedKey: String { "NSStatusItem Preferred Position \(name)" }
+
+        /// Carries the place macOS remembered over to the named item.
+        ///
+        /// The item used to have no name, so macOS wrote the place the user
+        /// dragged the icon to under `Item-0`. The icon keeps that place.
+        /// Nothing is calculated here: the number is macOS's own, carried
+        /// from one key to another so the icon does not move.
+        static func carryOver(in defaults: UserDefaults = .standard) {
+            guard defaults.object(forKey: namedKey) == nil,
+                  let remembered = defaults.object(forKey: unnamedKey) as? Int,
+                  remembered > 0
+            else { return }
+            defaults.set(remembered, forKey: namedKey)
+        }
+    }
+
+    /// Carries the place macOS remembered for the menu bar icon over to the
+    /// named item.
+    ///
+    /// The item used to have no name, so macOS wrote the place the user
+    /// dragged the icon to under `Item-0`. The icon keeps that place.
+    static func carryOverRememberedPlace(in defaults: UserDefaults = .standard) {
+        RememberedPlace.carryOver(in: defaults)
+    }
+
+    /// True when the icon sits on one of the screens.
+    ///
+    /// macOS decides where the icon goes. This only says whether it landed
+    /// where a person can see it.
+    static func isOnScreen(_ item: NSStatusItem) -> Bool {
+        guard let frame = item.button?.window?.frame, frame.width > 0, frame.height > 0 else {
+            return false
+        }
+        return NSScreen.screens.contains { screen in
+            screen.frame.contains(NSPoint(x: frame.midX, y: frame.midY))
+        }
+    }
+
     /// Puts the icon in the menu bar.
     func install() {
         guard statusItem == nil else { return }
@@ -108,6 +183,12 @@ final class MenuBarController: NSObject, NSMenuDelegate {
             return
         }
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        // macOS decides where the icon sits. The item is given a name of its
+        // own, so macOS can remember the place the user dragged it to, and
+        // the place macOS remembered for the unnamed item is carried over,
+        // so the icon stays where the user put it.
+        MenuBarController.carryOverRememberedPlace()
+        item.autosaveName = RememberedPlace.name
         statusItem = item
 
         // The status item button owns the image. AppKit then treats it as a
@@ -134,7 +215,9 @@ final class MenuBarController: NSObject, NSMenuDelegate {
 
         DebugLog.write(
             "[CKonnekt] the menu bar icon: window \(item.button?.window?.frame ?? .zero) "
-                + "button \(item.button?.frame ?? .zero)"
+                + "button \(item.button?.frame ?? .zero) "
+                + "on screen \(MenuBarController.isOnScreen(item)) "
+                + "name \(item.autosaveName ?? "none")"
         )
 
         let menu = NSMenu()

@@ -22,6 +22,19 @@ account, no server, and nothing leaves the machine.
   buttons, the media keys, and the keyboard from the phone.
 - **Device state.** Battery level, connection state, and the phone's name.
 
+## The menu bar icon
+
+CKonnekt lives in the menu bar. The icon opens the menu with the commands
+that act on each device, and it takes a file drop.
+
+macOS decides where the icon sits, and it remembers the place you put it. If
+the icon is not where you want it, drag it with the Command key held down.
+macOS keeps it there after a restart.
+
+A utility that hides menu bar icons, such as Hidden Bar, puts new icons in
+the hidden part of the menu bar, which can be off the edge of the screen. Drag
+the icon out of it the same way, and macOS keeps it in sight.
+
 ## Against KDE Connect
 
 KDE Connect is a set of plugins, and the phone says in its identity packet

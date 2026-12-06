@@ -97,6 +97,43 @@ enum SelfTest {
     private static func checkMenuBarIcon() {
         check("the bundled menu bar icon is a template image",
               MenuBarController.shared.statusItemUsesBundledTemplateImage)
+        check("the menu bar icon has a name of its own, so macOS remembers where the user puts it",
+              MenuBarController.shared.statusItemAutosaveName == "CKonnekt")
+        check("the menu bar icon has a real size, so it can be seen and clicked",
+              MenuBarController.shared.statusItemHasASize)
+        check("the view that takes a file drop rides on the menu bar icon",
+              MenuBarController.shared.dropTargetSitsOnTheButton)
+        checkMenuBarIconKeepsItsPlace()
+    }
+
+    /// The place macOS remembered for the menu bar icon is carried over to
+    /// the named item, so the icon stays where the user dragged it.
+    private static func checkMenuBarIconKeepsItsPlace() {
+        let suiteName = "CKonnektSelfTestMenuBarPlace"
+        guard let defaults = UserDefaults(suiteName: suiteName) else {
+            check("the place macOS remembered for the menu bar icon is kept", false)
+            return
+        }
+        defaults.removePersistentDomain(forName: suiteName)
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        // A Mac that has never seen the icon has no place to remember.
+        MenuBarController.carryOverRememberedPlace(in: defaults)
+        check("without a remembered place the menu bar icon is left to macOS",
+              defaults.object(forKey: "NSStatusItem Preferred Position CKonnekt") == nil)
+
+        // A Mac where the user dragged the icon has one, under the name the
+        // item had before it had a name of its own.
+        defaults.set(1040, forKey: "NSStatusItem Preferred Position Item-0")
+        MenuBarController.carryOverRememberedPlace(in: defaults)
+        check("the place macOS remembered for the menu bar icon is kept",
+              defaults.integer(forKey: "NSStatusItem Preferred Position CKonnekt") == 1040)
+
+        // A place the user has since moved is not overwritten.
+        defaults.set(900, forKey: "NSStatusItem Preferred Position CKonnekt")
+        MenuBarController.carryOverRememberedPlace(in: defaults)
+        check("a place the user has moved the menu bar icon to is kept",
+              defaults.integer(forKey: "NSStatusItem Preferred Position CKonnekt") == 900)
     }
 
     /// The Dock icon belongs to the window, not to the app.

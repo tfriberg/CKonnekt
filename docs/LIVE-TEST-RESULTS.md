@@ -763,3 +763,42 @@ No alert with buttons was tried during the session. The phone has to send an
 alert with a **Reply** action, the buttons have to show up in Notification
 Center, and pressing one has to do what it says on the phone.
 
+### The menu bar icon — macOS places it, and keeps it where the user put it
+
+This one was measured on 2026-12-06, on this Mac, without the phone.
+
+**The complaint.** The icon was not in the menu bar. A status item made the
+ordinary way landed off the left edge of the screen, at x = -3888, while the
+screen runs from 0 to 2560. The icon could not be seen or clicked.
+
+**It is not the app's doing.** A probe with nothing in it but
+`NSStatusBar.system.statusItem(withLength:)` landed in exactly the same place,
+and so did the same probe inside a proper app bundle, launched through
+LaunchServices. Every third-party status item on this Mac is treated the same
+way.
+
+**The cause is the Hidden Bar utility.** It leaves a spacer in the menu bar
+that is 5016 points wide, and macOS puts a new item to the left of that
+spacer, which is off the left edge of the screen. The system's own items sit
+between x = 1404 and x = 2560.
+
+**macOS owns the place.** The user dragged the icon out of the hidden part of
+the menu bar, and macOS wrote the choice into the app's own preferences:
+
+    NSStatusItem Preferred Position Item-0 = 1040
+
+**It survives a restart.** The app was quit and started again, and the icon
+came back in the same place: x = 1436 before the restart, x = 1436 after it.
+
+**What is changed.** The item is given a name of its own, `CKonnekt`, because
+the name is the key macOS remembers the place under. Without a name macOS
+calls the first item `Item-0`, which depends on the order the items were made
+in. The place macOS remembered for the unnamed item is carried over to the
+named one, so the icon does not move when the app is updated. With the name in
+place the item was measured at x = 1474, on screen, after a restart.
+
+The app never sets a place of its own. It gives the item a name and lets
+macOS do the rest, so a Mac with Hidden Bar and a Mac without it are the same
+to the app. The drop view rides on the button, so the icon takes a file drop
+wherever macOS puts it.
+

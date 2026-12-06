@@ -17,7 +17,7 @@ Research for CKonnekt. Done 2026-11-18.
 | Remove a mirrored notification | `removeDeliveredNotifications(withIdentifiers:)` | none | Matches the phone's dismiss |
 | Clipboard read | `NSPasteboard.general` with `changeCount` polling | none | macOS 26 adds an async `pasteboardItems` sequence |
 | Clipboard write | `NSPasteboard.general.clearContents()` then `writeObjects` | none | Write text and images |
-| Menu bar | `NSStatusItem` | none | Required, because `MenuBarExtra` cannot accept drag and drop |
+| Menu bar | `NSStatusItem` | none | Required, because `MenuBarExtra` cannot accept drag and drop. `autosaveName` lets macOS remember the place the user puts the icon |
 | Drag and drop onto the menu bar | custom `NSView` in the status item with `registerForDraggedTypes([.fileURL])` | none | This is Bounce's signature trick |
 | Launch at login | `SMAppService.mainApp.register()` | none | User can toggle it in System Settings |
 | URL scheme | `CFBundleURLTypes` in Info.plist | none | For sending links from Safari |
@@ -70,6 +70,7 @@ Patterns: a menu bar presence is expected from this category. A real window is t
 7. Talk to mDNSResponder through the raw `dns_sd` API, not through Network.framework. Network.framework evaluates the Local Network privacy policy and refuses to send, while mDNSResponder keeps working. [V]
 8. Keep the credentials in the app's own folder, not in the login Keychain. An ad-hoc signature changes with every build, and the Keychain then asks for permission on every launch. [V]
 9. Resolve the address of a phone before connecting, and try the addresses in the order that works: IPv4 first, then a global IPv6 address, then a link-local IPv6 address with its interface. [V]
+10. Let macOS place the menu bar icon. The status item gets an autosave name, `CKonnekt`, so macOS remembers where the user dragged it and puts it back there after a restart. The app never sets a position itself, so Hidden Bar, or any other menu bar utility, is macOS's business and not the app's. [V]
 
 ## What we learned the hard way
 
@@ -170,6 +171,43 @@ so it waited twice, and the three tries of a burst waited six times. The
 name is now looked up once, the answer is kept for a moment, and the socket
 is given the addresses instead of the name. A phone that is gone now costs
 one lookup instead of six. [V]
+
+### macOS decides where the menu bar icon sits
+
+On this Mac a newly made status item lands off screen, at x = -3888, while the
+screen runs from 0 to 2560. The icon cannot be seen or used there. [V]
+
+It is not the app's doing. A probe with nothing in it but
+`NSStatusBar.system.statusItem(withLength:)` lands in exactly the same place,
+and so does the same probe inside a proper app bundle, launched through
+LaunchServices. Every third-party status item on this Mac is treated the same
+way. [V]
+
+The cause is the Hidden Bar utility. It puts a spacer in the menu bar that is
+5016 points wide, and macOS puts a new item to the left of that spacer, which
+is off the left edge of the screen. The system's own items sit between x = 1404
+and x = 2560. [V]
+
+macOS owns the place, and the app does not take it. The user can drag the icon
+out of the hidden part of the menu bar, and macOS remembers the choice:
+
+    NSStatusItem Preferred Position Item-0 = 1040
+
+That number is macOS's own, written into the app's own preferences. On the
+next start macOS puts the icon back in the same place. Measured: the item was
+at x = 1436 before the restart, and at x = 1436 after it. [V]
+
+The item is given a name of its own, `CKonnekt`, because the name is the key
+macOS remembers the place under. Without a name macOS calls the first item
+`Item-0`, which depends on the order the items were made in. The place macOS
+remembered for the unnamed item is carried over to the named one, so the icon
+does not move when the app is updated. With the name in place the item was
+measured at x = 1474, on screen, after a restart. [V]
+
+So the app never sets a place of its own. It gives the item a name and lets
+macOS do the rest. A Mac with Hidden Bar and a Mac without it are then the
+same to the app: macOS puts the icon where macOS wants it, and the user's
+choice survives a restart either way.
 
 ### A link-local address needs its interface
 
