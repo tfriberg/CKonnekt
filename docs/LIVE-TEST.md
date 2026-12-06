@@ -23,6 +23,14 @@ put the result in the story it belongs to in `STORIES.md`.
 The Mac's own address is 192.168.0.0/16 on the home network; the phone and
 the Mac have to be on the same subnet for discovery to work.
 
+During the session, start the app with `--session-check`. It runs the way it
+always does and writes down what the app can see about itself and the phone:
+the kind of signature the build carries, what macOS allows the app to show,
+where the menu bar icon sits, and for every text the Mac sent, how many times
+it went on the wire and how many copies the phone holds. The report is at
+`~/Library/Application Support/CKonnekt/Session/session-check.json`, and it
+holds no message text.
+
 ## The tests
 
 ### T-01 The link comes back on its own (S-004)
@@ -87,12 +95,22 @@ its content to test the Mac's own masking.
 2. Dismiss it on the Mac.
 3. The alert must be gone from the phone's shade.
 
+**Pass:** the alert is gone from the phone's shade, and the Mac's copy is
+gone from Notification Center too.
+**Fail:** the alert is still in the phone's shade, or the Mac's copy stays in
+Notification Center.
+
 ### T-06 The alert's own buttons (S-012)
 
 1. An alert arrives from an app that has buttons, such as a chat app with a
    "Reply" action.
 2. The buttons must show in Notification Center.
 3. Pressing one must do what it says on the phone.
+
+**Pass:** the buttons show in Notification Center, and pressing one does what
+it says on the phone.
+**Fail:** the buttons do not show, pressing one does nothing, or the phone
+does not show the result of the press.
 
 ### T-07 A text goes out and comes back (S-008)
 
@@ -147,17 +165,32 @@ the phone has it once.
 2. The transfer must show progress and then finish.
 3. The phone must have the file, in the place the app says it went.
 
+**Pass:** the transfer shows progress and finishes, and the file is on the
+phone in the place the app says.
+**Fail:** the transfer stops short, or the file is not there.
+
 ### T-10 A file comes from the phone (S-015)
 
 1. Send a file to the Mac from the phone's KDE Connect share menu.
 2. The Mac must show it on the Files page, and it must open.
 
+**Pass:** the file shows on the Files page with its name and its size, and it
+opens with the contents it had on the phone.
+**Fail:** nothing shows, or the file opens empty, or as another file.
+
 ### T-11 The clipboard goes both ways (S-017, S-018, S-019)
 
 1. Copy a piece of text on the Mac, ask for it on the phone with KDE
    Connect's **Send clipboard** action, and paste it there.
-2. Copy an image on the Mac and send it the same way. The Android clipboard
+2. Copy a piece of text on the phone, and paste it on the Mac.
+3. Copy an image on the Mac and send it the same way. The Android clipboard
    plugin reads text only, so the image must arrive as a shared file.
+
+**Pass:** the text pasted on the phone is the text copied on the Mac, the
+text pasted on the Mac is the text copied on the phone, and the image
+arrives on the phone as a file.
+**Fail:** either side pastes something else, nothing arrives, or the image
+arrives as text.
 
 ### T-12 The phone is located (S-020)
 
@@ -167,6 +200,12 @@ the phone has it once.
 4. The phone must show a banner titled **Found it**. Swiping that banner away
    must stop the sound.
 
+**Pass:** the phone rings, the button says **Locating** while it does, the
+banner titled **Found it** shows, and swiping the banner away stops the
+sound.
+**Fail:** the phone does not ring, the button does not say **Locating**, the
+banner does not show, or the sound cannot be stopped.
+
 ### T-13 The ringer is muted (R-002)
 
 **This one reaches the phone. Ask before it is sent.**
@@ -174,11 +213,19 @@ the phone has it once.
 1. On the Calls page, press **Mute Ringer**.
 2. The phone's ringer must go quiet, and the button must say it is muted.
 
+**Pass:** the phone's ringer goes quiet and the button says it is muted.
+**Fail:** the phone keeps ringing, or the button does not say it is muted.
+
 ### T-14 The phone's files (S-021)
 
 1. Open **Phone Files**.
 2. The places must list the phone's storage.
 3. A folder must open, and a file must be pulled to the Mac.
+
+**Pass:** the places list the phone's storage, a folder opens, and a file is
+pulled to the Mac with the contents it had on the phone.
+**Fail:** the list is empty, a folder does not open, or the file arrives
+empty, or as another file.
 
 ### T-15 The phone's contacts (S-022)
 
@@ -188,11 +235,21 @@ the phone has it once.
 3. A search for a surname must find the Mac user's own contact first, when
    the phone has two people with that surname.
 
+**Pass:** the contacts are there, a search for a surname finds them, and the
+Mac user's own contact comes first when the phone has two people with that
+surname.
+**Fail:** the list is empty, a search finds nothing, or the wrong contact
+comes first.
+
 ### T-16 The calls that came in (S-023, S-027)
 
 1. Call the phone from another phone, and let it ring twice.
 2. The Mac must show a ringing call, and then a missed call.
 3. The Calls page must list it, with the name or the number.
+
+**Pass:** the Mac shows the ringing call and then the missed call, and the
+Calls page lists it with the name or the number.
+**Fail:** nothing shows on the Mac, or the call is missing from the page.
 
 ### T-17 The pointer and the keyboard (R-001)
 
@@ -204,6 +261,11 @@ the phone has it once.
 4. Type on the phone's keyboard. The text must appear in the focused Mac
    application, with the modifiers right.
 
+**Pass:** the pointer moves both ways, every action works, and the typed text
+lands in the focused Mac application with the modifiers right.
+**Fail:** the pointer does not move, one of the actions does nothing, or the
+text lands in the wrong place, or with the wrong modifiers.
+
 ### T-18 Presenter and media keys (R-001)
 
 1. The presentation pointer must follow the phone, stay above other windows
@@ -212,6 +274,12 @@ the phone has it once.
    must work.
 3. Play, pause, play/pause, next and previous must control whatever is
    playing on the Mac.
+
+**Pass:** the pointer follows the phone, stays above other windows without
+taking the focus, and goes away when the phone stops it, and every button and
+key does what it says.
+**Fail:** the pointer does not follow, takes the focus, or stays after the
+phone stops it, or a button or a key does nothing.
 
 ### T-19 The app starts at login (S-024)
 
@@ -228,6 +296,12 @@ the phone has it once.
    the focus.
 2. Close the window. The app must stay in the menu bar, with no Dock icon.
 3. Open it again from the menu bar. The Dock icon must come back.
+
+**Pass:** the window comes forward and takes the focus, closing it leaves the
+app in the menu bar with no Dock icon, and opening it again brings the Dock
+icon back.
+**Fail:** the window does not come forward, the app leaves the menu bar or
+keeps its Dock icon, or the Dock icon does not come back.
 
 ### T-21 A ping reaches the other side (S-030)
 
