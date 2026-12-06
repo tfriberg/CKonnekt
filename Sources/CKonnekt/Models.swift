@@ -2509,7 +2509,7 @@ final class AppModel {
         context.insert(message)
         try? context.save()
 
-        putOnTheWire(message, to: thread)
+        putOnTheWire(message, to: thread, reason: .written)
         return true
     }
 
@@ -2556,7 +2556,7 @@ final class AppModel {
         // `date` stays where it was. The bubble keeps its uid, row, and
         // place in the conversation when it is sent again.
         try? container.mainContext.save()
-        putOnTheWire(message, to: thread)
+        putOnTheWire(message, to: thread, reason: .sentAgain)
         return true
     }
 
@@ -2564,7 +2564,11 @@ final class AppModel {
     ///
     /// A text the phone is not ready for waits in the app instead of being
     /// lost. It goes out as soon as the link comes back.
-    private func putOnTheWire(_ message: Message, to thread: MessageThread) {
+    private func putOnTheWire(
+        _ message: Message,
+        to thread: MessageThread,
+        reason: SessionLedger.Reason
+    ) {
         guard let device = device(for: thread) else {
             let reason = thread.deviceId.isEmpty
                 ? "This conversation does not belong to a paired phone yet."
@@ -2585,6 +2589,14 @@ final class AppModel {
             // its own rows are what say so.
             message.wentToTheWire = true
             try? container.mainContext.save()
+            // The ledger keeps the fact that this text went on the wire, and
+            // why. It is what tells a send from the Mac apart from a send
+            // from the phone.
+            SessionLedger.shared.recordSend(
+                messageUid: message.uid,
+                threadUid: thread.uid,
+                reason: reason
+            )
             watch(message, after: SmsDelivery.timeout)
             // The phone says nothing about a text it was asked to send. The
             // only proof that it went out is the text in the phone's own
@@ -2683,7 +2695,7 @@ final class AppModel {
         for message in waiting {
             guard let thread = message.thread else { continue }
             DebugLog.write("[CKonnekt] sending a text that waited for the phone")
-            putOnTheWire(message, to: thread)
+            putOnTheWire(message, to: thread, reason: .waitedForPhone)
         }
     }
 
@@ -2967,6 +2979,14 @@ final class AppModel {
             line += ", \(different) of them different ones"
         }
         DebugLog.write(line)
+        // The ledger keeps what the phone said it holds, so the report can
+        // say whether the Mac holds every one of those rows.
+        SessionLedger.shared.recordPhoneCount(
+            conversation: conversation,
+            deviceId: deviceId,
+            texts: messages.count,
+            sentCopies: copies
+        )
         bufferedPhoneMessages.append(
             PhoneMessageBatch(messages: messages, threadId: threadId)
         )

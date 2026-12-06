@@ -1063,6 +1063,14 @@ enum SelfTest {
               SelfTestPacketTransport.shared.attempts.last?.deviceId == "alex")
         check("the conversation shows the sent text", alex.snippet == "See you at seven")
 
+        // The app writes down every text it puts on the wire, and says who
+        // asked for it. That is what tells a send from the Mac apart from a
+        // send from the phone.
+        check("the app writes down every text it puts on the wire",
+              pending.map { SessionLedger.shared.sendCount(for: $0.uid) == 1 } == true)
+        check("a text the user wrote is marked as the user's own doing",
+              SessionLedger.shared.sends.last?.reason == .written)
+
         // The phone says nothing about a text it was asked to send. The only
         // proof that it went out is the text in the phone's own message
         // database, and the phone sends that only when it is asked. So the
@@ -1085,12 +1093,18 @@ enum SelfTest {
               waiting?.deliveryError == SmsDelivery.queuedReason)
         check("the waiting text is labelled as waiting",
               waiting.map { SmsDelivery.title(for: $0.deliveryState) } == "Waiting for the phone")
+        // A text that waits for the phone never left the Mac. That is the
+        // rule that keeps a text from going out twice.
+        check("a text that waits for the phone never left the Mac",
+              waiting?.wentToTheWire == false)
 
         // The phone comes back, and the text goes out.
         SelfTestPacketTransport.shared.reset(outcome: .sent)
         model.sendTextsThatWaited(deviceId: "alex")
         check("the waiting text goes out when the phone is back",
               waiting?.deliveryState == SmsDelivery.sending.rawValue)
+        check("a text that waited for the phone says so in the ledger",
+              SessionLedger.shared.sends.last?.reason == .waitedForPhone)
 
         // The same thing without the user doing anything: the phone's link
         // comes up, and the text that waited for it goes out by itself.
@@ -1140,6 +1154,14 @@ enum SelfTest {
                   pending.deliveryState == SmsDelivery.sending.rawValue)
             check("the retry still used the same bubble",
                   alex.messages.filter { $0.body == "See you at seven" }.count == 1)
+            check("a text the user sends again is marked as the user's own doing",
+                  SessionLedger.shared.sends.last?.reason == .sentAgain)
+            check("the app wrote down the retry as well",
+                  SessionLedger.shared.sendCount(for: pending.uid) == 2)
+            // The retry is the user's own doing, so it does not count as the
+            // app sending the text again on its own.
+            check("the app did not send the text twice on its own",
+                  SessionLedger.shared.sendsWithoutTheUser(for: pending.uid) == 1)
         } else {
             check("a failed text can be sent again", false)
             check("the retry kept the same bubble", false)
@@ -1735,9 +1757,44 @@ enum SelfTest {
         model.applySmsAttachment(uniqueIdentifier: "photo.png", data: Data([1, 2, 3, 4]))
         check("the full picture can be put in the message", attachment?.data?.count == 4)
 
+        // The session report is built while the conversation is still there,
+        // so it sees the texts that went on the wire.
+        checkSessionReport(model: model)
+
         // The test leaves the store as it found it.
         context.delete(alex)
         try? context.save()
+    }
+
+    /// The session check writes down what the app can see about itself and
+    /// the phone. The report must hold facts and rules, and never a message.
+    private static func checkSessionReport(model: AppModel) {
+        let report = SessionCheck.shared.makeReport(model: model)
+        let sent = report.texts.first { $0.macSends > 0 }
+        check("the session report holds the texts the app sent", sent != nil)
+        check("the session report says how many times a text went on the wire",
+              sent.map { $0.macSends == $0.userSends + 1 } == true)
+        check("the session report keeps a text that was on the wire out of the queue",
+              report.queue.allSatisfy { $0.wentToTheWire == false })
+        check("the session report's rule against sending a text twice holds",
+              report.checks.first {
+                  $0.id == "the-mac-never-sent-a-text-twice-on-its-own"
+              }?.ok == true)
+        check("the session report's rule against queueing a sent text holds",
+              report.checks.first {
+                  $0.id == "a-text-that-was-on-the-wire-is-never-queued"
+              }?.ok == true)
+        check("the session report names a text by its words and not by its id alone",
+              sent?.fingerprint.isEmpty == false)
+
+        // The report is read by a person and may be pasted into a bug
+        // report, so it may not carry a message body.
+        let encoder = JSONEncoder()
+        let body = (try? encoder.encode(report)).flatMap { String(data: $0, encoding: .utf8) }
+        check("the session report never carries a message body",
+              body?.contains("See you at seven") == false)
+        check("the session report says what it is and when",
+              body?.contains("generatedAt") == true && body?.contains("checks") == true)
     }
 
     /// Locating the phone, and the clipboard in both directions.

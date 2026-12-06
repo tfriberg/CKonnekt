@@ -191,6 +191,29 @@ The self-test, the snapshots and the seed data all refuse to run against the
 real database. Point `APP_STORE` at a file in a temporary folder when you
 want to try them.
 
+### The session check
+
+```sh
+~/Applications/CKonnekt.app/Contents/MacOS/CKonnekt --session-check
+```
+
+The app runs the way it always does, and every two seconds it writes down
+what it can see about itself and the phone: the kind of signature the build
+carries, what macOS allows the app to show, where the menu bar icon sits,
+which phones are connected, and for every text the Mac sent, how many times
+it went on the wire and how many copies the phone holds.
+
+The report is at
+`~/Library/Application Support/CKonnekt/Session/session-check.json`, in the
+app's own private folder. It is a machine-readable summary of facts and
+rules, and it holds no message text: a text is named by a fingerprint of its
+words, so the report can be pasted into a bug report without carrying the
+words with it.
+
+The rules are the ones that matter most: a text that was on the wire is never
+queued, the app never puts a text on the wire twice without the user asking,
+and the phone never holds more copies of a text than the Mac sent.
+
 ## Privacy
 
 - The database, the credentials, the notification icons and the debug log

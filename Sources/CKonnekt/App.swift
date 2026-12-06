@@ -9,6 +9,8 @@ import SwiftUI
 //   APP_SNAPSHOT=<dir> CKonnekt   save a PNG of every sidebar page and Settings tab in light and dark mode, then quit
 //   APP_SEED=1 CKonnekt           fill an empty /tmp store with sample items (tools/snap.sh)
 //   CKonnekt --selftest           run the self-test on a /tmp store and quit with 0 or 1 (tools/selftest.sh)
+//   CKonnekt --session-check      run as usual, and write what the app can see about itself and the phone
+//                                 to ~/Library/Application Support/CKonnekt/Session/session-check.json
 //   APP_ACCENT=<id> CKonnekt      run with another accent from Theme.all (UI/Theme.swift)
 //   APP_GRID=1 CKonnekt           draw the 8 pt grid and the layout probes over the window
 
@@ -200,6 +202,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// The self-test's result becomes the exit code, after a normal quit.
     func applicationWillTerminate(_ notification: Notification) {
+        // The session check writes its last report before the app takes its
+        // parts away, so the report still says where the menu bar icon was.
+        SessionCheck.shared.writeNow()
         DockPresence.shared.remove()
         MenuBarController.shared.remove()
         if SelfTest.requested { exit(SelfTest.exitCode) }

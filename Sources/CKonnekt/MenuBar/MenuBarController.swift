@@ -166,8 +166,8 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     ///
     /// macOS decides where the icon goes. This only says whether it landed
     /// where a person can see it.
-    static func isOnScreen(_ item: NSStatusItem) -> Bool {
-        guard let frame = item.button?.window?.frame, frame.width > 0, frame.height > 0 else {
+    static func isOnScreen(_ button: NSStatusBarButton?) -> Bool {
+        guard let frame = button?.window?.frame, frame.width > 0, frame.height > 0 else {
             return false
         }
         return NSScreen.screens.contains { screen in
@@ -216,7 +216,7 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         DebugLog.write(
             "[CKonnekt] the menu bar icon: window \(item.button?.window?.frame ?? .zero) "
                 + "button \(item.button?.frame ?? .zero) "
-                + "on screen \(MenuBarController.isOnScreen(item)) "
+                + "on screen \(MenuBarController.isOnScreen(item.button)) "
                 + "name \(item.autosaveName ?? "none")"
         )
 

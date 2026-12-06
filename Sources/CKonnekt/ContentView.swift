@@ -56,6 +56,7 @@ struct ContentView: View {
             SeedData.insertIfRequested(into: model)
             SelfTest.runIfRequested(model: model)
             Snapshot.runIfRequested(model: model, openSettings: openSettings)
+            SessionCheck.shared.start(model: model)
         }
     }
 
