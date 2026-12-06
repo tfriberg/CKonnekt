@@ -85,8 +85,8 @@ switch that hides codes and passwords as well.
 ```
 
 `build.sh` compiles the package, builds the icon, signs the app with your
-Developer ID or Apple Development certificate when one is available (and ad
-hoc otherwise), and installs it.
+Developer ID, CKonnekt or Apple Development certificate when one is
+available (and ad hoc otherwise), and installs it.
 
 ### Signing
 
@@ -115,11 +115,42 @@ tells you what is left to do:
 tools/setup-signing.sh
 ```
 
-`build.sh` then picks the identity for you: Developer ID Application first,
-then Apple Development, then ad hoc. To name one yourself:
+#### A certificate of your own
+
+If the Mac has no certificate at all, CKonnekt can make one for you:
+
+```sh
+tools/make-self-signed-cert.sh
+```
+
+That writes a ten-year self-signed code signing identity named `CKonnekt`
+into your login keychain and trusts it for code signing on this Mac. The
+private key never leaves the keychain, and the certificate is not published
+and not part of this repository: a certificate trusted on one Mac says
+nothing about another, so everyone who wants to sign CKonnekt runs the
+script on their own Mac.
+
+It takes a few seconds, and it is enough for the alerts to reach
+Notification Center on your own Mac. It is not enough for a build you hand
+to somebody else: a self-signed certificate is unknown to their Mac, so
+Gatekeeper asks them to approve the app by hand.
+
+To see what the Mac has, or to take the identity away again:
+
+```sh
+tools/make-self-signed-cert.sh --check
+tools/make-self-signed-cert.sh --remove
+```
+
+#### Which identity is used
+
+`build.sh` picks the identity for you: Developer ID Application first, then
+the self-signed `CKonnekt` certificate, then Apple Development, then ad hoc.
+To name one yourself:
 
 ```sh
 ./build.sh --sign "Developer ID Application: Your Name (TEAMID)"
+./build.sh --sign "CKonnekt"
 CKONNEKT_SIGN_IDENTITY="Your Name (TEAMID)" ./build.sh
 ```
 
@@ -128,6 +159,8 @@ To see what a Mac has:
 ```sh
 security find-identity -v -p codesigning
 ```
+
+Settings → Build says which kind of signature the running app carries.
 
 A build you share with other people needs a Developer ID signature **and**
 notarisation, or Gatekeeper will ask the person to approve it by hand.
