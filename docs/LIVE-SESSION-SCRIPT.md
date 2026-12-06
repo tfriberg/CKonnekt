@@ -33,6 +33,12 @@ The agent does this, not the user:
    - Notification Center, so every banner that arrives is written down with
      the time.
 
+   Both are one program: `swift tools/session-watch.swift`. It reads the
+   app's own report for the link state, and the debug log for what came in
+   and went out. It writes to
+   `~/Library/Application Support/CKonnekt/Session/watchers.log`, and it
+   holds no message text.
+
 The user does this:
 
 4. The phone is on the same network as the Mac, KDE Connect is on, and the
@@ -379,7 +385,9 @@ The agent does this:
    `~/Library/Application Support/CKonnekt/Logs/ckonnekt-debug.log`
    Count the sends of texts, and look for a text that went on the wire
    twice.
-3. Read the watchers: the link state and the banners, with their times.
+3. Read the watchers:
+   `~/Library/Application Support/CKonnekt/Session/watchers.log`
+   The link state and the banners, with their times.
 4. Read the store, for the texts the session wrote, and for the phone's own
    copies of them.
 5. Write the results into `docs/LIVE-TEST-RESULTS.md`, with the bodies left
