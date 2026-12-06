@@ -80,6 +80,10 @@ struct BuildSettings: View {
                     Text(build.version)
                         .textSelection(.enabled)
                 }
+                SettingsRow("Signature") {
+                    Text(build.signingDescription)
+                        .textSelection(.enabled)
+                }
             }
             if build.showsBuildDetails {
                 SettingsSection(

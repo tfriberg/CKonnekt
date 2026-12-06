@@ -22,6 +22,13 @@ struct BuildInfo: Equatable {
     let configuration: String
     /// When the build was made, in UTC.
     let builtAt: String
+    /// The kind of code signature the build carries.
+    ///
+    /// The build writes it into the app's Info.plist: `developer-id`,
+    /// `apple-development`, `self-signed`, `signed` or `adhoc`. It is what
+    /// decides whether macOS delivers the phone's alerts to Notification
+    /// Center, so the settings screen says which one it is.
+    let signing: String
 
     /// The build metadata of the running app.
     static var current: BuildInfo {
@@ -32,7 +39,8 @@ struct BuildInfo: Equatable {
             commit: info["CKonnektBuildCommit"] as? String ?? "unknown",
             hasUncommittedChanges: info["CKonnektBuildDirty"] as? String == "true",
             configuration: info["CKonnektBuildConfiguration"] as? String ?? "development",
-            builtAt: info["CKonnektBuildDate"] as? String ?? "unknown"
+            builtAt: info["CKonnektBuildDate"] as? String ?? "unknown",
+            signing: info["CKonnektSigning"] as? String ?? "unknown"
         )
     }
 
@@ -62,5 +70,20 @@ struct BuildInfo: Equatable {
         formatter.timeZone = TimeZone(secondsFromGMT: 0)
         formatter.dateFormat = "MMM d, yyyy 'at' HH:mm:ss 'UTC'"
         return formatter.string(from: date)
+    }
+
+    /// The signature in the words the settings screen uses.
+    ///
+    /// The kind matters to the person using the app, because it decides
+    /// whether macOS delivers the phone's alerts to Notification Center.
+    var signingDescription: String {
+        switch signing {
+        case "developer-id": "Developer ID (trusted on every Mac)"
+        case "apple-development": "Apple Development (trusted on this Mac)"
+        case "self-signed": "Self-signed (trusted on this Mac)"
+        case "signed": "Signed"
+        case "adhoc": "Ad hoc (Notification Center is blocked)"
+        default: "Unknown"
+        }
     }
 }

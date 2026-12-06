@@ -39,9 +39,12 @@ commit=$(git -C "$here" rev-parse --short=12 HEAD 2>/dev/null || echo unknown)
 #
 # A Developer ID certificate is the one to use for a build that is shared: it
 # is trusted on other Macs, and it is what makes macOS deliver the phone's
-# alerts to Notification Center. An Apple Development certificate does the
-# same on this Mac. Without either, the app is signed ad hoc, and macOS
-# keeps its alerts out of Notification Center.
+# alerts to Notification Center. A certificate named CKonnekt, made by
+# tools/make-self-signed-cert.sh, does the same on this Mac: macOS accepts
+# the signature, so the alerts arrive, and no paid Apple Developer Program
+# membership is needed. An Apple Development certificate does the same on
+# this Mac. Without any of them, the app is signed ad hoc, and macOS keeps
+# its alerts out of Notification Center.
 #
 # The identity can be picked for you, or named. A name is what
 # `security find-identity -v -p codesigning` prints; the SHA-1 hash of a
@@ -70,8 +73,17 @@ while (( index <= ${#args} )); do
 done
 identity="$requested"
 [[ -n "$identity" ]] || identity="${CKONNEKT_SIGN_IDENTITY:-${SIGN_IDENTITY:-}}"
+# The order the identities are looked for in. A Developer ID certificate
+# comes first, because it is the one that is trusted on other Macs. The
+# self-signed CKonnekt certificate comes next, so a Mac without a Developer
+# ID still gets a build whose alerts reach Notification Center. Apple
+# Development is the fallback: it works here too, and it is the certificate
+# most Macs have already.
 if [[ -z "$identity" ]]; then
   identity=$(security find-identity -v -p codesigning 2>/dev/null | grep -m1 -o '"Developer ID Application: [^"]*"' | tr -d '"' || true)
+fi
+if [[ -z "$identity" ]]; then
+  identity=$(security find-identity -v -p codesigning 2>/dev/null | grep -m1 -o '"CKonnekt"' | tr -d '"' || true)
 fi
 if [[ -z "$identity" ]]; then
   identity=$(security find-identity -v -p codesigning 2>/dev/null | grep -m1 -o '"Apple Development: [^"]*"' | tr -d '"' || true)
@@ -165,6 +177,10 @@ signing=adhoc
 case "$identity_name" in
   "Developer ID Application:"*) signing=developer-id ;;
   "Apple Development:"*) signing=apple-development ;;
+  # The self-signed certificate made by tools/make-self-signed-cert.sh. It
+  # is a real code signing identity, so macOS delivers the phone's alerts
+  # to Notification Center, but it is trusted on this Mac only.
+  "CKonnekt") signing=self-signed ;;
   -) ;;
   *) signing=signed ;;
 esac
@@ -215,8 +231,14 @@ fi
 team=$(codesign -dv --verbose=4 "$app" 2>&1 | sed -n 's/^TeamIdentifier=//p')
 echo "installed $app (signed: ${identity_name}${team:+, team: $team})"
 if [[ "$identity" == "-" ]]; then
-  echo "warning: no Developer ID or Apple Development certificate was found; the app is signed ad hoc and Notification Center is blocked for it"
+  echo "warning: no Developer ID, CKonnekt or Apple Development certificate was found; the app is signed ad hoc and Notification Center is blocked for it"
   echo "         run tools/setup-signing.sh to make this Mac ready to sign"
+  echo "         or tools/make-self-signed-cert.sh to make a certificate of your own"
+fi
+if [[ "$signing" == "self-signed" ]]; then
+  echo "note: the self-signed certificate is trusted on this Mac only. A build you"
+  echo "      share with other people needs a Developer ID certificate and"
+  echo "      notarisation; see the README."
 fi
 
 if [[ " $* " == *" --open "* ]]; then

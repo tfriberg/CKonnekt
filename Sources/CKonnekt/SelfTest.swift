@@ -220,6 +220,10 @@ enum SelfTest {
                 ? build.sourceDescription.contains("uncommitted changes")
                 : (build.sourceDescription.contains("clean build inputs")
                     || build.sourceDescription == "Unknown source"))
+        check("the build names its signature", build.signing.isEmpty == false)
+        check("the signature is in words people can read",
+              build.signingDescription != build.signing
+                && build.signingDescription != "Unknown")
         // A release build shows the version only. The commit and the build
         // time are for the person building CKonnekt.
         check("a release build shows the version only",
@@ -229,7 +233,8 @@ enum SelfTest {
                 commit: "abcdef123456",
                 hasUncommittedChanges: false,
                 configuration: "release",
-                builtAt: "2026-11-27T19:33:37Z"
+                builtAt: "2026-11-27T19:33:37Z",
+                signing: "self-signed"
               ).showsBuildDetails)
         check("a development build shows where it came from",
               BuildInfo(
@@ -238,8 +243,42 @@ enum SelfTest {
                 commit: "abcdef123456",
                 hasUncommittedChanges: false,
                 configuration: "debug",
-                builtAt: "2026-11-27T19:33:37Z"
+                builtAt: "2026-11-27T19:33:37Z",
+                signing: "self-signed"
               ).showsBuildDetails)
+        // The kind of signature decides whether macOS delivers the phone's
+        // alerts to Notification Center, so the words have to say which one
+        // it is, and an ad-hoc build has to say that it is blocked.
+        check("an ad-hoc build says that Notification Center is blocked",
+              BuildInfo(
+                version: "1.0.0",
+                number: "17958079954854819775",
+                commit: "abcdef123456",
+                hasUncommittedChanges: false,
+                configuration: "release",
+                builtAt: "2026-11-27T19:33:37Z",
+                signing: "adhoc"
+              ).signingDescription.contains("blocked"))
+        check("a self-signed build says that it is trusted on this Mac",
+              BuildInfo(
+                version: "1.0.0",
+                number: "17958079954854819775",
+                commit: "abcdef123456",
+                hasUncommittedChanges: false,
+                configuration: "release",
+                builtAt: "2026-11-27T19:33:37Z",
+                signing: "self-signed"
+              ).signingDescription.contains("this Mac"))
+        check("a Developer ID build says that it is trusted everywhere",
+              BuildInfo(
+                version: "1.0.0",
+                number: "17958079954854819775",
+                commit: "abcdef123456",
+                hasUncommittedChanges: false,
+                configuration: "release",
+                builtAt: "2026-11-27T19:33:37Z",
+                signing: "developer-id"
+              ).signingDescription.contains("every Mac"))
     }
 
     /// The phone list the dashboard shows.

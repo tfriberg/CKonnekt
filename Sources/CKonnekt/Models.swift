@@ -1198,11 +1198,12 @@ final class AppModel {
     /// True when this build is signed only with an ad-hoc signature.
     ///
     /// macOS does not deliver the alerts of an ad-hoc app to Notification
-    /// Center. Any certificate that carries a team does: an Apple
-    /// Development one for this Mac, a Developer ID one for an app that is
-    /// shared. The build writes this into the app's Info.plist so the
-    /// settings screen can explain the block instead of sending the user to
-    /// a setting that is not there.
+    /// Center. Any certificate does: an Apple Development one for this Mac,
+    /// a Developer ID one for an app that is shared, and the self-signed
+    /// one made by `tools/make-self-signed-cert.sh`, which is trusted on
+    /// this Mac only. The build writes the kind of signature into the app's
+    /// Info.plist so the settings screen can explain the block instead of
+    /// sending the user to a setting that is not there.
     var usesAdHocCodeSignature: Bool {
         Bundle.main.object(forInfoDictionaryKey: "CKonnektSigning") as? String == "adhoc"
     }
