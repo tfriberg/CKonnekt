@@ -802,3 +802,76 @@ macOS do the rest, so a Mac with Hidden Bar and a Mac without it are the same
 to the app. The drop view rides on the button, so the icon takes a file drop
 wherever macOS puts it.
 
+### T-07 A text goes out, and the phone never reports a status for it — 2026-12-07
+
+The session ran on 2026-12-07 with the self-signed build and the app in
+`--session-check` mode. The text went to the user's own number,
+**+46 70 265 57 11**, so that it could be read on the phone.
+
+**The Mac sent it once.** The whole log file holds one
+`sending kdeconnect.sms.request` line, and it is this one:
+
+    [14:51:43.038] [CKonnekt] sending kdeconnect.sms.request
+    [14:51:43.040] [CKonnekt] sending kdeconnect.sms.request_conversation
+
+The bubble in the store is the matching one: an outgoing row with a UUID
+message id, `wentToTheWire = 1`, and the state **Sent from Mac**.
+
+**The phone answered, and the answer held no sent copy.** The phone pushed its
+rows back in a burst between 14:51:43.737 and 14:51:45.139. The Tomas thread
+(phone thread 2) came back with 7 rows, 3 of them the phone's own sent copies
+— all of them rows the Mac already had. Phone thread 7 (Lars Björnson) came
+back with 1 row, the 😎 sent copy, also already known. The flush says what
+was actually new:
+
+    [14:51:45.919] [CKonnekt] 6 of the phone's texts are new to the Mac, 0 of them its own sent copies
+
+Provider id 552 never reached the Mac at all. The only row that carries the
+test text is provider id **553**, and it is an **inbox** row: `isOutgoing = 0`,
+no delivery state. The Mac stored it as an incoming message of its own, next
+to the bubble. Android filed the text that the Mac asked the phone to send in
+the inbox, not in the sent box, so Android's provider never wrote the type-2
+row that would have meant "sent".
+
+**Nothing went wrong on the way.** None of the matcher's problem counters
+were printed — not one ambiguous echo, no retired id, no unattributed
+attempt, no sent text left without a bubble, and no "a sent text from the
+phone does not match the bubble with the same text". The silence is the honest
+outcome: there was no sent row to match, so there was nothing to report.
+
+**The bubble therefore reads "Android status unavailable".** After the 30
+seconds it waits, the state changed from **Sent from Mac** to **Android status
+unavailable**, with the reason "Android status is unavailable for this text.
+It may still send; sending again can deliver it twice." No provider id was
+written on the bubble, because there was none.
+
+**The phone had it anyway.** In the same burst the phone sent its own
+notification for the text: `com.android.messaging:sms::2|10154`, delivered as
+"**[Tomas Friberg]**". The phone received the text and raised a notification
+for it. The protocol has no place to put that fact: the notification channel
+and the SMS-status channel do not meet.
+
+**What this proves about the reference.** The stock desktop client has no
+delivery-status model at all — it reads the Android `type` field for one thing
+only, to decide which side of the conversation to draw the message on
+(`isOutgoing()` in `models/conversationmessage.cpp`, `sentByMe: model.fromMe`
+in `smsapp/qml/ConversationDisplay.qml`). It draws no bubble of its own for a
+text it sent, and it never asks for a status. For this text the phone's row
+is an inbox row, so the stock client would show the text as a message that
+came *in*, with no word about it having been sent. CKonnekt's ladder is ours
+and is deliberately richer; the evidence under every state above **Sent from
+Mac** is the reference's evidence — the phone's own provider row — and nothing
+else.
+
+**The rule that held.** The Mac never sent the text again. The text stayed
+where it was, with **Send again** offered to the user and never pressed, and
+the app's own report says the same: *the app did not send the text twice on
+its own*.
+
+**The scale of it, in the whole store.** Exactly **one** bubble the Mac ever
+drew has been confirmed by a phone row: row 320, on 2026-11-29. Every other
+Mac bubble is either **Not sent** (6 rows) or **Android status unavailable**
+(14 rows). The 177 outgoing rows that carry a provider id are the phone's own
+sent texts, echoed back — not confirmations of the Mac's bubbles.
+
+

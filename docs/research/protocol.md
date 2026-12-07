@@ -240,6 +240,34 @@ messages and re-fetches the pending items when the phone reconnects.
 [V](https://github.com/KDE/kdeconnect-kde/blob/master/plugins/sms/conversationsdbusinterface.cpp)
 [V](https://github.com/KDE/kdeconnect-kde/blob/master/smsapp/conversationmodel.cpp)
 
+**The stock desktop client has no delivery-status model.** It reads the
+Android `type` field and uses it for one thing only: which side of the
+conversation a message is drawn on. `ConversationMessage::isOutgoing()` in
+`models/conversationmessage.cpp` returns true for sent, outbox, draft, failed
+and queued, `smsapp/conversationmodel.cpp` puts that into one role,
+`FromMeRole`, and `smsapp/qml/ConversationDisplay.qml` uses it as
+`sentByMe: model.fromMe`. There is no bubble of the desktop's own for a text
+typed into its composer, no spinner, no "sent" or "failed" label, no "Send
+again" button, and no status of its own to poll. The desktop's only repeated
+request is `requestConversation` / `updateConversation`, which fetch **new
+messages**, not a status. A text the desktop sent therefore shows up only when
+the phone's own row comes back — and if the phone filed that row as an inbox
+row, the desktop shows the text as a message that came *in*, with no word
+about it having been sent.
+[V](https://github.com/KDE/kdeconnect-kde/blob/master/models/conversationmessage.cpp)
+[V](https://github.com/KDE/kdeconnect-kde/blob/master/smsapp/conversationmodel.cpp)
+[V](https://github.com/KDE/kdeconnect-kde/blob/master/smsapp/qml/ConversationDisplay.qml)
+
+CKonnekt's ladder — **Waiting for the phone**, **Sent from Mac**, **Android
+is sending**, **Android reported sent**, **Android reported failure**,
+**Not sent**, **Android status unavailable** — is therefore CKonnekt's own and
+is deliberately richer than the reference. What is *not* CKonnekt's own is the
+evidence under every state above **Sent from Mac**: it is the phone's own
+provider row, exactly as in the reference. CKonnekt adds the local bubble, the
+30-second wait, the wording and the one rule the reference does not need
+because it has no local bubble to protect: a text the phone never confirmed is
+never sent again on the Mac's own.
+
 The phone's rows come **newest first** (`DATE DESC`). That is what lets two
 texts with the same words be told apart: the newest row belongs to the newest
 attempt, and the older bubble keeps waiting for its own row.
