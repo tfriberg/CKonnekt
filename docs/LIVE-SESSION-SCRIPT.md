@@ -47,12 +47,13 @@ The user does this:
    permissions.
 6. The phone's Contacts permission is on, and the phone has been told, per
    device, that it may send its contacts to this Mac.
-7. The second number is ready: **+46 76 025 78 22**. The texts go there and
-   not to the phone's own number. A text to the phone's own number arrives
-   as an incoming message on the phone, so the phone's own copy of it can
-   never confirm the bubble, and the test cannot tell a send from a
-   re-send.
-8. The second phone is ready, for the call test.
+7. The number for the texts is ready: **+46 70 265 57 11**. That is the
+   user's own number, and it is not the number of the phone that runs KDE
+   Connect. A text to the phone's own number comes back as an incoming
+   message on the phone, so the phone's own copy of it can never confirm
+   the bubble, and the test cannot tell a send from a re-send.
+8. The second phone is **not** here today, so the call test (T-16) is
+   skipped and the story stays open.
 
 ## Group A — the texts
 
@@ -60,14 +61,14 @@ The user does this:
 
 **This reaches the phone, and it reaches another person.**
 
-1. Open **Messages** on the Mac, pick the conversation with **+46 76 025 78
-   22**, and write a text with a word in it that is easy to recognise, such
-   as `T-07 1015`. Send it.
+1. Open **Messages** on the Mac, pick the conversation with **+46 70 265 57
+   11**, and write a text with a word in it that is easy to recognise, such
+   as `T-07 1045`. Send it.
 2. The bubble must say **Sent from Mac** at once.
 3. The phone must receive it within a few seconds.
 4. When the phone's provider reports the text, the bubble must say
    **Android reported sent**.
-5. The person at the other number says the text arrived, once.
+5. The text must arrive once at +46 70 265 57 11.
 
 **Pass:** the bubble changes to **Android reported sent**, and the text
 arrived once.
@@ -82,7 +83,7 @@ the text arrives twice.
 2. Wait until the Mac knows the phone is gone: the device card says
    **Offline**. The link notices a phone that vanishes in about a minute.
 3. Write a text in the same conversation, with a word in it that is easy to
-   recognise, such as `T-08 1020`, and send it.
+   recognise, such as `T-08 1050`, and send it.
 4. The bubble must wait for the phone. It says **Waiting for the phone** at
    once, and **Do not send** is offered.
 5. Turn the phone's WiFi back on.
@@ -90,7 +91,7 @@ the text arrives twice.
    this is the step that finds the phone by the name it announces.
 7. The bubble must go out by itself, exactly once, and end as **Android
    reported sent**.
-8. The person at the other number says the text arrived, once.
+8. The text must arrive once at +46 70 265 57 11.
 
 **Pass:** the text waits, goes out when the phone is back, is confirmed, and
 arrived once.
@@ -290,15 +291,8 @@ comes first.
 
 ### E3. The calls that came in (T-16)
 
-**The second phone calls.**
-
-1. Call the phone from the second phone, and let it ring twice.
-2. The Mac must show a ringing call, and then a missed call.
-3. The Calls page must list it, with the name or the number.
-
-**Pass:** the Mac shows the ringing call and then the missed call, and the
-page lists it.
-**Fail:** nothing shows on the Mac, or the call is missing from the page.
+**Skipped today: the second phone is not here.** The Calls page stays
+unverified and the story stays open.
 
 ## Group F — the Mac's own parts
 
