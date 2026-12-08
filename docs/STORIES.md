@@ -406,6 +406,13 @@ Acceptance:
   called **Android status unavailable**, because it may still deliver. It can
   be sent again from the same bubble, with a warning that this can deliver a
   duplicate.
+- [snap] The line under a bubble carries the time and one word: **sent**,
+  **sending**, **unknown**, **waiting**, **not sent**, or **draft**. The
+  explanation lives in the tooltip, so a conversation can be read at a glance
+  and the detail is there when it is wanted.
+- [self] **Send again**, **Try again**, and **Do not send** live in the
+  bubble's menu, so a conversation is not filled with buttons. Sending again
+  asks first, and the question says that the phone may get the text twice.
 - [self] A text that was on the wire is never sent again by the app. The
   phone may have it, and only the phone's own rows can say so. The user is
   the one who sends it again, with the same warning.
@@ -449,6 +456,11 @@ thirty seconds. The live test text reached the correct number, but the phone
 did not relay a matching provider row to the Mac, which demonstrates why a
 missing Android status cannot be called failure. The wording says the text
 may still deliver, and **Send again** reuses the same bubble.
+The bubble was made quiet on 2026-12-08, after the user saw a conversation
+filled with warning triangles, paragraphs, and buttons. The line under a
+bubble now carries the time and one word, the explanation sits in the
+tooltip, and the actions live in the bubble's menu. Sending again asks
+first, and the question says that the phone may get the text twice.
 The recipient field looks up the contacts of the phone by name and by number,
 needs two letters or three digits before it looks, and offers the best fits
 first, so the book of a thousand contacts is never shown at once. The contact
@@ -1219,6 +1231,10 @@ Acceptance:
   known failures use **Try again**. A retry reuses the same bubble, and a
   provider record that cannot be assigned to either attempt is left
   unconfirmed instead of being guessed as sent.
+- [snap] The bubble shows the delivery state in one word under the text, next
+  to the time: **sent**, **sending**, **unknown**, **waiting**, **not sent**,
+  or **draft**. The full wording is in the tooltip, and the actions are in the
+  bubble's menu.
 - [self] A text written while the phone is away waits for it. The bubble
   says **Waiting for the phone**, it survives a restart of the app, it goes
   out by itself when the link comes back, and **Do not send** takes it out

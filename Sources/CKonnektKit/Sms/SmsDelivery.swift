@@ -135,6 +135,71 @@ public enum SmsDelivery: String, Sendable {
         }
     }
 
+    /// The short status a bubble shows.
+    ///
+    /// The bubble carries one word, so a conversation can be read at a
+    /// glance. The full explanation lives in the tooltip and in the
+    /// confirmation before a text is sent again.
+    ///
+    /// The words are deliberately few. **sent** means the phone has the text
+    /// (Android's provider said so, or the phone's own copy came back),
+    /// **unknown** means nobody said, and **not sent** means the text never
+    /// left the Mac.
+    public static func shortStatus(for state: String) -> String {
+        switch SmsDelivery(rawValue: state) {
+        case .queued: return "waiting"
+        case .sending, .androidSending: return "sending"
+        case .sent, .phoneHasIt: return "sent"
+        case .unconfirmed: return "unknown"
+        case .failed, .androidFailed: return "not sent"
+        case .draft: return "draft"
+        case nil: return state
+        }
+    }
+
+    /// The full explanation of a state.
+    ///
+    /// This is what the tooltip says and what VoiceOver reads. It is not
+    /// drawn under the bubble: a paragraph under every bubble makes a
+    /// conversation hard to read.
+    public static func explanation(for state: String, error: String = "") -> String {
+        switch SmsDelivery(rawValue: state) {
+        case .queued:
+            return error.isEmpty ? queuedReason : error
+        case .sending:
+            return "The text is on its way to the phone."
+        case .androidSending:
+            return error.isEmpty ? androidSendingReason : error
+        case .sent:
+            return "Android reported its local SMS record as sent. This is not recipient delivery confirmation."
+        case .phoneHasIt:
+            return error.isEmpty ? phoneHasItReason : error
+        case .draft:
+            return "The phone still has this text as a draft. It is not a sent copy."
+        case .failed:
+            return error.isEmpty ? "The text never left the Mac." : error
+        case .androidFailed:
+            return error.isEmpty ? "Android reported that its local SMS provider failed the text." : error
+        case .unconfirmed:
+            return error.isEmpty ? unconfirmedReason : error
+        case nil:
+            return error
+        }
+    }
+
+    /// The warning shown before a text is sent again.
+    ///
+    /// A text that is only unknown may still be on its way, so it can arrive
+    /// twice. A text that failed cannot arrive twice.
+    public static func resendWarning(for state: String) -> String {
+        switch SmsDelivery(rawValue: state) {
+        case .failed, .androidFailed:
+            return "This text did not reach the phone, so sending it again cannot deliver it twice."
+        default:
+            return "The phone may still get the first copy, so this text can arrive twice."
+        }
+    }
+
     /// The action shown when a text can be put on the wire again.
     ///
     /// **Send again** is reserved for states where the first copy may still

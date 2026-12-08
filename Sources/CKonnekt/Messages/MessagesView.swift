@@ -386,8 +386,39 @@ private struct MessageBubble: View {
     let showsTime: Bool
     let showsInitials: Bool
     @State private var imagePreview: MessageImagePreview?
+    @State private var isAskingToSendAgain = false
 
     var body: some View {
+        content
+            .sheet(item: $imagePreview) { preview in
+                MessageImageSheet(preview: preview)
+            }
+            .confirmationDialog(
+                "Send this text again?",
+                isPresented: $isAskingToSendAgain,
+                titleVisibility: .visible
+            ) {
+                Button(SmsDelivery.resendTitle(for: message.deliveryState)) {
+                    model.retry(message)
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text(SmsDelivery.resendWarning(for: message.deliveryState))
+            }
+    }
+
+    /// The bubble, with its menu when it has something to offer.
+    @ViewBuilder
+    private var content: some View {
+        if hasBubbleActions {
+            bubble
+                .contextMenu { bubbleMenu }
+        } else {
+            bubble
+        }
+    }
+
+    private var bubble: some View {
         HStack(alignment: .bottom, spacing: Space.sm) {
             if message.isOutgoing {
                 Spacer(minLength: Space.xxl)
@@ -434,9 +465,6 @@ private struct MessageBubble: View {
                 Spacer(minLength: Space.xxl)
             }
         }
-        .sheet(item: $imagePreview) { preview in
-            MessageImageSheet(preview: preview)
-        }
     }
 
     /// What VoiceOver reads for the whole message.
@@ -454,104 +482,56 @@ private struct MessageBubble: View {
         return parts.isEmpty ? "Message" : parts.joined(separator: ", ")
     }
 
-    /// The line under a bubble: what the Mac knows, and what can be done.
+    /// The line under a bubble: the time, and a short status.
+    ///
+    /// The status is one word. A paragraph under every bubble makes a
+    /// conversation hard to read, so the full explanation lives in the
+    /// tooltip, and VoiceOver reads it out.
     @ViewBuilder
     private var caption: some View {
         if let status = SmsDelivery.status(
             for: message.deliveryState,
             isOutgoing: message.isOutgoing
         ) {
-            switch status {
-            case .queued:
-                VStack(alignment: .trailing, spacing: Space.xs) {
-                    Label(SmsDelivery.title(for: status.rawValue), systemImage: "clock.badge.exclamationmark")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                    Text(message.deliveryError.isEmpty
-                        ? SmsDelivery.queuedReason
-                        : message.deliveryError)
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.trailing)
-                    Button("Do not send") { model.cancelWaitingText(message) }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                        .help("Take this text out of the queue. It is not sent.")
-                }
-            case .sending:
-                Label(SmsDelivery.title(for: status.rawValue), systemImage: "clock")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-            case .androidSending:
-                VStack(alignment: .trailing, spacing: Space.xs) {
-                    Label(SmsDelivery.title(for: status.rawValue), systemImage: "arrow.triangle.2.circlepath")
-                        .font(.caption2)
-                        .foregroundStyle(.orange)
-                    Text(SmsDelivery.androidSendingReason)
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.trailing)
-                    Button(SmsDelivery.resendTitle(for: status.rawValue)) { model.retry(message) }
-                        .buttonStyle(.borderedProminent)
-                        .controlSize(.small)
-                        .help("Send this text again. Android is still sending it, so the phone can receive it twice.")
-                }
-            case .sent:
-                Label(SmsDelivery.title(for: status.rawValue), systemImage: "checkmark.circle")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .help("Android reported its local SMS record as sent. This is not recipient delivery confirmation.")
-            case .phoneHasIt:
-                VStack(alignment: .trailing, spacing: Space.xs) {
-                    Label(SmsDelivery.title(for: status.rawValue), systemImage: "checkmark.circle")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                    Text(SmsDelivery.phoneHasItReason)
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.trailing)
-                }
-                .help("The phone's own message database holds a row with these words, so the phone has the text.")
-            case .draft:
-                Label(SmsDelivery.title(for: status.rawValue), systemImage: "doc.text")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-            case .failed, .androidFailed:
-                VStack(alignment: .trailing, spacing: Space.xs) {
-                    Label(SmsDelivery.title(for: status.rawValue), systemImage: "exclamationmark.triangle.fill")
-                        .font(.caption2)
-                        .foregroundStyle(.red)
-                    if message.deliveryError.isEmpty == false {
-                        Text(message.deliveryError)
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                            .multilineTextAlignment(.trailing)
-                    }
-                    Button(SmsDelivery.resendTitle(for: status.rawValue)) { model.retry(message) }
-                        .buttonStyle(.borderedProminent)
-                        .controlSize(.small)
-                        .help("Send this text again from this bubble")
-                }
-            case .unconfirmed:
-                VStack(alignment: .trailing, spacing: Space.xs) {
-                    Label(SmsDelivery.title(for: status.rawValue), systemImage: "exclamationmark.triangle.fill")
-                        .font(.caption2)
-                        .foregroundStyle(.orange)
-                    Text(SmsDelivery.unconfirmedReason)
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.trailing)
-                    Button(SmsDelivery.resendTitle(for: status.rawValue)) { model.retry(message) }
-                        .buttonStyle(.borderedProminent)
-                        .controlSize(.small)
-                        .help("Send this text again. It may still send, so the phone can receive it twice.")
-                }
-            }
+            let time = message.date.formatted(date: .omitted, time: .shortened)
+            let short = SmsDelivery.shortStatus(for: status.rawValue)
+            let explanation = SmsDelivery.explanation(
+                for: status.rawValue,
+                error: message.deliveryError
+            )
+            Text("\(time) · \(short)")
+                .font(.caption2)
+                .foregroundStyle(status == .failed || status == .androidFailed ? .red : .secondary)
+                .help(explanation)
+                .accessibilityLabel("\(time), \(short). \(explanation)")
         } else if showsTime {
             Text(message.date.formatted(date: .omitted, time: .shortened))
                 .font(.caption2)
                 .foregroundStyle(.tertiary)
         }
+    }
+
+    /// The actions a bubble offers.
+    ///
+    /// They live in the menu, so a conversation stays quiet. A text that may
+    /// need attention says so in one word, and the action waits until the
+    /// user asks for it.
+    @ViewBuilder
+    private var bubbleMenu: some View {
+        if SmsDelivery.isQueued(message.deliveryState) {
+            Button("Do not send") { model.cancelWaitingText(message) }
+        }
+        if SmsDelivery.isRetryable(message.deliveryState) {
+            Button(SmsDelivery.resendTitle(for: message.deliveryState)) {
+                isAskingToSendAgain = true
+            }
+        }
+    }
+
+    /// True when the bubble has something to offer in its menu.
+    private var hasBubbleActions: Bool {
+        SmsDelivery.isQueued(message.deliveryState)
+            || SmsDelivery.isRetryable(message.deliveryState)
     }
 
     /// The initials of the sender, on the first message of a run.

@@ -335,6 +335,54 @@ struct SmsDeliveryTests {
         #expect(SmsDelivery.unconfirmedReason.contains("It may still send"))
         #expect(SmsDelivery.unconfirmedReason.contains("Android status is unavailable"))
     }
+
+    @Test("A bubble shows one short status word")
+    func shortStatuses() {
+        #expect(SmsDelivery.shortStatus(for: "sent") == "sent")
+        #expect(SmsDelivery.shortStatus(for: "phoneHasIt") == "sent")
+        #expect(SmsDelivery.shortStatus(for: "sending") == "sending")
+        #expect(SmsDelivery.shortStatus(for: "androidSending") == "sending")
+        #expect(SmsDelivery.shortStatus(for: "unconfirmed") == "unknown")
+        #expect(SmsDelivery.shortStatus(for: "queued") == "waiting")
+        #expect(SmsDelivery.shortStatus(for: "failed") == "not sent")
+        #expect(SmsDelivery.shortStatus(for: "androidFailed") == "not sent")
+        #expect(SmsDelivery.shortStatus(for: "draft") == "draft")
+        // A state the app does not know is shown as it is, so nothing is
+        // hidden from the user.
+        #expect(SmsDelivery.shortStatus(for: "somethingNew") == "somethingNew")
+    }
+
+    @Test("The short status never claims more than the Mac knows")
+    func shortStatusIsTruthful() {
+        // "sent" means the phone has the text: Android said so, or the
+        // phone's own copy came back.
+        #expect(SmsDelivery.shortStatus(for: "sent") == "sent")
+        #expect(SmsDelivery.shortStatus(for: "phoneHasIt") == "sent")
+        // A text that nobody said anything about is unknown, not sent.
+        #expect(SmsDelivery.shortStatus(for: "unconfirmed") != "sent")
+        #expect(SmsDelivery.shortStatus(for: "sending") != "sent")
+        #expect(SmsDelivery.shortStatus(for: "queued") != "sent")
+        #expect(SmsDelivery.shortStatus(for: "failed") != "sent")
+    }
+
+    @Test("The explanation says what the short status leaves out")
+    func explanations() {
+        #expect(SmsDelivery.explanation(for: "unconfirmed").contains("It may still send"))
+        #expect(SmsDelivery.explanation(for: "phoneHasIt").contains("own copy"))
+        #expect(SmsDelivery.explanation(for: "queued").contains("phone is back"))
+        #expect(SmsDelivery.explanation(for: "failed").contains("never left the Mac"))
+        // The error the app stored wins, so the tooltip says what happened.
+        #expect(SmsDelivery.explanation(for: "failed", error: "No phone was paired.") == "No phone was paired.")
+    }
+
+    @Test("The warning before a second send says when a duplicate is possible")
+    func resendWarnings() {
+        #expect(SmsDelivery.resendWarning(for: "unconfirmed").contains("twice"))
+        #expect(SmsDelivery.resendWarning(for: "androidSending").contains("twice"))
+        // A text that failed cannot arrive twice.
+        #expect(SmsDelivery.resendWarning(for: "failed").contains("cannot deliver it twice"))
+        #expect(SmsDelivery.resendWarning(for: "androidFailed").contains("cannot deliver it twice"))
+    }
 }
 
 @Suite("Sending packets")

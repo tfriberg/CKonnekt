@@ -1383,6 +1383,8 @@ enum SelfTest {
         check("Android reports the text sent", sent.first?.deliveryState == "sent")
         check("the Android status is labelled Android reported sent",
               sent.first.map { SmsDelivery.title(for: $0.deliveryState) } == "Android reported sent")
+        check("the bubble shows one short status word",
+              sent.first.map { SmsDelivery.shortStatus(for: $0.deliveryState) } == "sent")
         check("the echo does not double the bubble", sent.count == 1)
 
         // Android can report that its provider is still working on the
@@ -1652,6 +1654,8 @@ enum SelfTest {
               SmsDelivery.isRetryable(copyBubble?.deliveryState ?? "") == false)
         check("the bubble says the phone has the text",
               SmsDelivery.title(for: copyBubble?.deliveryState ?? "") == "The phone has this text")
+        check("the bubble shows the short status sent",
+              SmsDelivery.shortStatus(for: copyBubble?.deliveryState ?? "") == "sent")
         check("the phone's copy does not make the conversation unread",
               alex.unreadCount == unreadBeforeTheCopy)
 
@@ -1702,6 +1706,10 @@ enum SelfTest {
               stale.deliveryState == SmsDelivery.unconfirmed.rawValue)
         check("the missing Android status is labelled Android status unavailable",
               SmsDelivery.title(for: stale.deliveryState) == "Android status unavailable")
+        check("the bubble says the status is unknown",
+              SmsDelivery.shortStatus(for: stale.deliveryState) == "unknown")
+        check("the explanation says the text may still send",
+              SmsDelivery.explanation(for: stale.deliveryState).contains("It may still send"))
         check("an unconfirmed text can be sent again",
               SmsDelivery.isRetryable(stale.deliveryState))
         check("the resend action says Send again",
