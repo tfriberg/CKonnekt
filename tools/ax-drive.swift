@@ -202,15 +202,16 @@ func frame(of element: AXUIElement) -> CGRect? {
 }
 
 /// Clicks the middle of an element, in screen points.
-func clickAt(_ point: CGPoint) {
+func clickAt(_ point: CGPoint, button: CGEventType = .leftMouseDown) {
     let source = CGEventSource(stateID: .hidSystemState)
     let move = CGEvent(mouseEventSource: source, mouseType: .mouseMoved, mouseCursorPosition: point, mouseButton: .left)
     move?.post(tap: .cghidEventTap)
     usleep(120_000)
-    let down = CGEvent(mouseEventSource: source, mouseType: .leftMouseDown, mouseCursorPosition: point, mouseButton: .left)
+    let down = CGEvent(mouseEventSource: source, mouseType: button, mouseCursorPosition: point, mouseButton: .left)
     down?.post(tap: .cghidEventTap)
     usleep(80_000)
-    let up = CGEvent(mouseEventSource: source, mouseType: .leftMouseUp, mouseCursorPosition: point, mouseButton: .left)
+    let upType: CGEventType = button == .rightMouseDown ? .rightMouseUp : .leftMouseUp
+    let up = CGEvent(mouseEventSource: source, mouseType: upType, mouseCursorPosition: point, mouseButton: .left)
     up?.post(tap: .cghidEventTap)
 }
 
@@ -557,6 +558,62 @@ case "click":
     clickAt(CGPoint(x: rect.midX, y: rect.midY))
     print("clicked", label, "at", Int(rect.midX), Int(rect.midY))
 
+case "frame":
+    guard arguments.count >= 2 else { fail("frame needs a label") }
+    let label = arguments[1]
+    guard let window = appWindow() else { fail("the app has no window") }
+    var found: [Found] = []
+    collect(window, path: "0", depth: 0, maxDepth: 10, into: &found)
+    guard let target = find(found, label) else {
+        let names = found.map(\.name).joined(separator: " | ")
+        fail("no control named \(label). The window holds: \(names)")
+    }
+    guard let rect = frame(of: target.element) else { fail("\(label) has no frame") }
+    print(label, "->", Int(rect.minX), Int(rect.minY), Int(rect.width), Int(rect.height),
+          "| middle", Int(rect.midX), Int(rect.midY))
+
+case "scroll":
+    guard arguments.count >= 2 else { fail("scroll needs a direction and an amount") }
+    let direction = arguments[1]
+    let amount = Int(arguments.count > 2 ? arguments[2] : "5") ?? 5
+    guard let window = appWindow() else { fail("the app has no window") }
+    guard let rect = frame(of: window) else { fail("the window has no frame") }
+    // The wheel goes to whatever is under the pointer, so the pointer is put
+    // over the window first. A point may be given, so the wheel lands in the
+    // right column and not in the list beside it.
+    var point = CGPoint(x: rect.midX, y: rect.midY)
+    if arguments.count > 4, let x = Double(arguments[3]), let y = Double(arguments[4]) {
+        point = CGPoint(x: x, y: y)
+    }
+    let source = CGEventSource(stateID: .hidSystemState)
+    let move = CGEvent(mouseEventSource: source, mouseType: .mouseMoved, mouseCursorPosition: point, mouseButton: .left)
+    move?.post(tap: .cghidEventTap)
+    usleep(120_000)
+    let up = direction.lowercased().hasPrefix("u")
+    for _ in 0..<abs(amount) {
+        let wheel = CGEvent(scrollWheelEvent2Source: source, units: .line, wheelCount: 1, wheel1: up ? 3 : -3, wheel2: 0, wheel3: 0)
+        wheel?.post(tap: .cghidEventTap)
+        usleep(40_000)
+    }
+    print("scrolled", up ? "up" : "down", abs(amount))
+
+case "rightclick":
+    guard arguments.count >= 2 else { fail("rightclick needs a label") }
+    let label = arguments[1]
+    guard let window = appWindow() else { fail("the app has no window") }
+    var found: [Found] = []
+    collect(window, path: "0", depth: 0, maxDepth: 10, into: &found)
+    guard let target = find(found, label) else {
+        let names = found.map(\.name).joined(separator: " | ")
+        fail("no control named \(label). The window holds: \(names)")
+    }
+    guardAllowed(target.name, "the control \(target.name)")
+    guard let rect = frame(of: target.element) else { fail("\(label) has no frame") }
+    focusApp()
+    usleep(150_000)
+    clickAt(CGPoint(x: rect.midX, y: rect.midY), button: .rightMouseDown)
+    print("right-clicked", label, "at", Int(rect.midX), Int(rect.midY))
+
 case "set":
     guard arguments.count >= 3 else { fail("set needs a field and a text") }
     let label = arguments[1]
@@ -637,6 +694,32 @@ case "type":
     typeText(arguments[1])
     usleep(300_000)
     print("typed")
+
+case "showmenu":
+    guard arguments.count >= 2 else { fail("showmenu needs a label") }
+    let label = arguments[1]
+    guard let window = appWindow() else { fail("the app has no window") }
+    var found: [Found] = []
+    collect(window, path: "0", depth: 0, maxDepth: 10, into: &found)
+    guard let target = find(found, label) else {
+        let names = found.map(\.name).joined(separator: " | ")
+        fail("no control named \(label). The window holds: \(names)")
+    }
+    guardAllowed(target.name, "the control \(target.name)")
+    guard perform(target.element, "AXShowMenu") else {
+        fail("\(label) has no menu to show")
+    }
+    usleep(500_000)
+    print("showed the menu of", label)
+
+case "popup":
+    // The items of a menu that is open now, such as the bubble's own menu.
+    var items: [Found] = []
+    collect(root, path: "app", depth: 0, maxDepth: 8, into: &items)
+    for item in items where item.role == "AXMenuItem" {
+        let enabled = stringValue(item.element, "AXEnabled")
+        print("\(item.name)\tenabled=\(enabled)")
+    }
 
 case "menu":
     guard arguments.count >= 2 else { fail("menu needs a name") }
