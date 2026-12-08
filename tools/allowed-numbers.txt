@@ -1,0 +1,15 @@
+# The numbers this live session may touch.
+#
+# The rule came from the user on 2026-12-08: only the user's own number and
+# the wife's number may be messaged. No other conversation may be opened,
+# typed into, or even selected, and the conversation list holds the whole
+# family and the whole business.
+#
+# The driver (tools/ax-drive.swift) reads this file and refuses any press or
+# any typed text that names another number, or a contact whose number is not
+# on this list. One number per line. A note may follow it after a #.
+#
+# The user's own number. The test texts go here, because a text to the
+# phone's own number comes back to the phone over the network and can be
+# read there.
++46702655711

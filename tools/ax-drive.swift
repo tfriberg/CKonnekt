@@ -10,6 +10,11 @@
 // The tool never reaches the phone. Every action here is a click, a key, a
 // paste or a read inside the app's own window.
 //
+// The tool only touches numbers on the allowlist in tools/allowed-numbers.txt.
+// A press on a conversation that belongs to another number, a name typed into
+// the recipient picker, or a send from a conversation that is not on the list
+// is refused before anything happens.
+//
 // Usage:
 //   swift tools/ax-drive.swift tree [--depth N]      print the window's tree
 //   swift tools/ax-drive.swift list                    print the app's windows
@@ -214,9 +219,166 @@ func fail(_ message: String) -> Never {
     exit(1)
 }
 
+// MARK: - The allowlist
+
+/// The numbers this session may touch.
+///
+/// The user gave this rule on 2026-12-08: only the user's own number and the
+/// wife's number may be messaged. The conversation list holds the whole
+/// family and the whole business, so the driver refuses to press, type into
+/// or even select anything that belongs to another number. The rule lives in
+/// the tool, not in the agent's memory.
+struct Allowlist {
+    /// The numbers, as digits only.
+    let numbers: Set<String>
+
+    /// Where the list came from.
+    let source: String
+
+    /// The store the app is using, so a contact name can be mapped to its
+    /// number.
+    static var storePath: String {
+        if let given = ProcessInfo.processInfo.environment["APP_STORE"], given.isEmpty == false {
+            return given
+        }
+        return NSHomeDirectory() + "/Library/Application Support/CKonnekt/CKonnekt.store"
+    }
+
+    /// Reads the list. A missing file is an empty list, and everything that
+    /// names a number is then refused.
+    static func load() -> Allowlist {
+        var path = ProcessInfo.processInfo.environment["AX_ALLOWLIST"] ?? ""
+        if path.isEmpty {
+            // The list sits next to this script.
+            let here = URL(fileURLWithPath: CommandLine.arguments[0]).resolvingSymlinksInPath()
+            path = here.deletingLastPathComponent().appendingPathComponent("allowed-numbers.txt").path
+        }
+        guard let text = try? String(contentsOfFile: path, encoding: .utf8) else {
+            return Allowlist(numbers: [], source: path)
+        }
+        var numbers = Set<String>()
+        for line in text.split(separator: "\n") {
+            let body = line.split(separator: "#").first.map(String.init) ?? ""
+            let digits = body.filter(\.isNumber)
+            if digits.isEmpty == false { numbers.insert(digits) }
+        }
+        return Allowlist(numbers: numbers, source: path)
+    }
+
+    /// The contact names the store knows, and the number each one is.
+    static func knownContacts() -> [String: String] {
+        let store = storePath
+        guard FileManager.default.fileExists(atPath: store) else { return [:] }
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/sqlite3")
+        process.arguments = ["-readonly", store, ".mode list", "SELECT ZCONTACTNAME, ZADDRESS FROM ZMESSAGETHREAD;"]
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        process.standardError = FileHandle.nullDevice
+        do {
+            try process.run()
+            let data = pipe.fileHandleForReading.readDataToEndOfFile()
+            process.waitUntilExit()
+            guard let text = String(data: data, encoding: .utf8) else { return [:] }
+            var contacts: [String: String] = [:]
+            for line in text.split(separator: "\n") {
+                // The list mode of sqlite3 separates the columns with a bar.
+                let parts = line.split(separator: "|", maxSplits: 1).map(String.init)
+                guard parts.count == 2 else { continue }
+                let name = parts[0].trimmingCharacters(in: .whitespaces)
+                guard name.isEmpty == false else { continue }
+                contacts[name] = parts[1].trimmingCharacters(in: .whitespaces)
+            }
+            return contacts
+        } catch {
+            return [:]
+        }
+    }
+}
+
+/// The digits of a string.
+func digitsOnly(_ text: String) -> String {
+    text.filter(\.isNumber)
+}
+
+/// The phone numbers a piece of text mentions.
+func phoneNumbers(in text: String) -> [String] {
+    guard let expression = try? NSRegularExpression(pattern: "\\+?\\d[\\d \\-().]{6,}\\d") else { return [] }
+    let range = NSRange(text.startIndex..<text.endIndex, in: text)
+    return expression.matches(in: text, range: range).compactMap { match in
+        guard let swiftRange = Range(match.range, in: text) else { return nil }
+        return String(text[swiftRange])
+    }
+}
+
+/// Why a piece of text may not be touched, or nil when it may.
+///
+/// A number in the text must be on the allowlist, and a contact the store
+/// knows must belong to a number on the allowlist.
+func allowanceVerdict(_ text: String) -> String? {
+    let list = Allowlist.load()
+    for number in phoneNumbers(in: text) {
+        guard list.numbers.contains(digitsOnly(number)) else {
+            return "the number \(number.trimmingCharacters(in: .whitespaces)) is not on the allowlist"
+        }
+    }
+    for (name, address) in Allowlist.knownContacts() {
+        guard text.localizedCaseInsensitiveContains(name) else { continue }
+        guard list.numbers.contains(digitsOnly(address)) else {
+            return "\(name), whose number is \(address), is not on the allowlist"
+        }
+    }
+    return nil
+}
+
+/// Refuses anything that names a number this session may not use.
+///
+/// The check runs on every press and every piece of typed text: a number in
+/// the label, or a contact name whose number the store knows, must be on the
+/// allowlist.
+func guardAllowed(_ text: String, _ what: String) {
+    guard let reason = allowanceVerdict(text) else { return }
+    fail("refused: \(what): \(reason) (\(Allowlist.load().source))")
+}
+
+/// The label of the field the keyboard is in, kept between two runs.
+///
+/// The tool is called once per action, so the focused field has to be
+/// remembered: a name typed into the recipient picker is a different thing
+/// from a text typed into a conversation.
+func focusedFieldPath() -> String {
+    (ProcessInfo.processInfo.environment["TMPDIR"] ?? NSTemporaryDirectory())
+        + "ckonnekt-ax-focus.txt"
+}
+
+/// Refuses a send to a conversation that is not on the allowlist.
+///
+/// The header of the open conversation names the contact by itself, while a
+/// row in the conversation list carries the snippet after the name. So a
+/// label that is exactly a contact name is the header, and it has to be
+/// allowed before a text may go out.
+func guardSendTarget() {
+    guard let window = appWindow() else { fail("the app has no window") }
+    var found: [Found] = []
+    collect(window, path: "0", depth: 0, maxDepth: 10, into: &found)
+    let list = Allowlist.load()
+    let contacts = Allowlist.knownContacts()
+    for item in found {
+        let matchesName = contacts.keys.contains {
+            $0.caseInsensitiveCompare(item.name) == .orderedSame
+        }
+        guard matchesName else { continue }
+        guard let address = contacts[item.name] else { continue }
+        guard list.numbers.contains(digitsOnly(address)) else {
+            fail("refused: the open conversation is \(item.name), whose number \(address) is not on the allowlist (\(list.source))")
+        }
+    }
+}
+
 // MARK: - The commands
 
 let arguments = Array(CommandLine.arguments.dropFirst())
+let command = arguments.first ?? ""
 guard arguments.isEmpty == false else {
     print("""
     ax-drive: the commands are
@@ -224,11 +386,30 @@ guard arguments.isEmpty == false else {
       list                             print the app's windows
       click "Label"                    press a button or a cell
       set "Field" "text"               type into a field
+      focus "Field"                    put the keyboard in a field
+      type "text"                      type with the keyboard
+      guard "Label"                    say if the label may be touched
       read                             print the visible text
       menu "Device"                    print a menu's items
       press "Return"                   press a key
       hotkey "cmd+n"                   press a shortcut
+
+    Only the numbers in tools/allowed-numbers.txt may be touched. Every other
+    press is refused.
     """)
+    exit(0)
+}
+
+// The guard command is about the allowlist alone, so it works when the app
+// is not running.
+if command == "guard" {
+    guard arguments.count >= 2 else { fail("guard needs a label") }
+    let label = arguments[1]
+    if let reason = allowanceVerdict(label) {
+        print("refused:", reason)
+        exit(1)
+    }
+    print("allowed")
     exit(0)
 }
 
@@ -290,8 +471,6 @@ func collect(_ element: AXUIElement, path: String, depth: Int, maxDepth: Int, in
     }
 }
 
-let command = arguments[0]
-
 /// Finds a control by name.
 ///
 /// An exact name wins over a partial one. "Send" must never land on
@@ -340,6 +519,13 @@ case "click":
         let names = found.map(\.name).joined(separator: " | ")
         fail("no control named \(label). The window holds: \(names)")
     }
+    // The allowlist is checked before anything is pressed, so a conversation
+    // that is not on the list is never opened, and a text can never be sent
+    // from one.
+    guardAllowed(target.name, "the control \(target.name)")
+    if target.name == "Send" || target.name == "Send again" {
+        guardSendTarget()
+    }
     if performOrAncestor(target.element, "AXPress") {
         // SwiftUI buttons sometimes accept the press without doing anything.
         // The click at the control's own point is what the user does, so it
@@ -375,6 +561,18 @@ case "set":
         let names = found.map(\.name).joined(separator: " | ")
         fail("no field named \(label). The window holds: \(names)")
     }
+    guardAllowed(target.name, "the field \(target.name)")
+    guardAllowed(text, "the text typed into \(target.name)")
+    // A number typed into the recipient picker must be one of the allowed
+    // numbers. A name is refused here: a name is ambiguous, and the store
+    // holds the whole family.
+    if target.name.localizedCaseInsensitiveContains("name or number") {
+        let list = Allowlist.load()
+        let digits = digitsOnly(text)
+        guard digits.isEmpty == false, list.numbers.contains(digits) else {
+            fail("refused: the recipient picker only takes a number from the allowlist, and \(text) is not one")
+        }
+    }
     guard setValue(target.element, text) else { fail("could not set \(label)") }
     print("set", label)
 
@@ -393,6 +591,10 @@ case "focus":
         fail("no field named \(label). The window holds: \(names)")
     }
     guard let rect = frame(of: target.element) else { fail("\(label) has no frame") }
+    guardAllowed(target.name, "the field \(target.name)")
+    // The field is remembered, so the typing that follows knows what it is
+    // typing into.
+    try? target.name.write(toFile: focusedFieldPath(), atomically: true, encoding: .utf8)
     focusApp()
     usleep(400_000)
     clickAt(CGPoint(x: rect.midX, y: rect.midY))
@@ -410,6 +612,19 @@ case "focus":
 
 case "type":
     guard arguments.count >= 2 else { fail("type needs a text") }
+    let text = arguments[1]
+    // The field the keyboard is in decides what may be typed. A name in the
+    // recipient picker is refused: the picker is where the wrong person
+    // gets picked.
+    let field = (try? String(contentsOfFile: focusedFieldPath(), encoding: .utf8)) ?? ""
+    guardAllowed(text, "the text typed into \(field.isEmpty ? "the focused field" : field)")
+    if field.localizedCaseInsensitiveContains("name or number") {
+        let list = Allowlist.load()
+        let digits = digitsOnly(text)
+        guard digits.isEmpty == false, list.numbers.contains(digits) else {
+            fail("refused: the recipient picker only takes a number from the allowlist, and \(text) is not one")
+        }
+    }
     focusApp()
     usleep(300_000)
     typeText(arguments[1])
