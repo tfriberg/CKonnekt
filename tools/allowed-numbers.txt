@@ -9,6 +9,14 @@
 # any typed text that names another number, or a contact whose number is not
 # on this list. One number per line. A note may follow it after a #.
 #
+# The driver finds the file next to its own binary, or in tools/ of the
+# working directory, or at the path in AX_ALLOWLIST. When it finds none of
+# them, it refuses every number, so a missing list cannot open a door. Build
+# the driver with:
+#
+#   swiftc -O tools/ax-drive.swift -o /tmp/ax-drive
+#   cp tools/allowed-numbers.txt /tmp/allowed-numbers.txt
+#
 # The user's own number. The test texts go here, because a text to the
 # phone's own number comes back to the phone over the network and can be
 # read there.

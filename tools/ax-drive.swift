@@ -247,22 +247,29 @@ struct Allowlist {
     /// Reads the list. A missing file is an empty list, and everything that
     /// names a number is then refused.
     static func load() -> Allowlist {
-        var path = ProcessInfo.processInfo.environment["AX_ALLOWLIST"] ?? ""
-        if path.isEmpty {
-            // The list sits next to this script.
-            let here = URL(fileURLWithPath: CommandLine.arguments[0]).resolvingSymlinksInPath()
-            path = here.deletingLastPathComponent().appendingPathComponent("allowed-numbers.txt").path
+        var paths: [String] = []
+        if let given = ProcessInfo.processInfo.environment["AX_ALLOWLIST"], given.isEmpty == false {
+            paths.append(given)
         }
-        guard let text = try? String(contentsOfFile: path, encoding: .utf8) else {
-            return Allowlist(numbers: [], source: path)
+        // The list sits next to the script, and next to the tool when it is
+        // built on its own. The working directory is tried too, because the
+        // tool is often run from the repository.
+        let binary = URL(fileURLWithPath: CommandLine.arguments[0]).resolvingSymlinksInPath()
+        paths.append(binary.deletingLastPathComponent().appendingPathComponent("allowed-numbers.txt").path)
+        let here = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
+        paths.append(here.appendingPathComponent("tools/allowed-numbers.txt").path)
+        paths.append(here.appendingPathComponent("allowed-numbers.txt").path)
+        for path in paths {
+            guard let text = try? String(contentsOfFile: path, encoding: .utf8) else { continue }
+            var numbers = Set<String>()
+            for line in text.split(separator: "\n") {
+                let body = line.split(separator: "#").first.map(String.init) ?? ""
+                let digits = body.filter(\.isNumber)
+                if digits.isEmpty == false { numbers.insert(digits) }
+            }
+            if numbers.isEmpty == false { return Allowlist(numbers: numbers, source: path) }
         }
-        var numbers = Set<String>()
-        for line in text.split(separator: "\n") {
-            let body = line.split(separator: "#").first.map(String.init) ?? ""
-            let digits = body.filter(\.isNumber)
-            if digits.isEmpty == false { numbers.insert(digits) }
-        }
-        return Allowlist(numbers: numbers, source: path)
+        return Allowlist(numbers: [], source: paths.first ?? "the allowlist")
     }
 
     /// The contact names the store knows, and the number each one is.
