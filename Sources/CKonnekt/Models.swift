@@ -201,6 +201,13 @@ final class Message {
     /// which are the only proof that it arrived. A text that never left the
     /// Mac has no such doubt and goes out as soon as the phone is back.
     var wentToTheWire: Bool = false
+    /// When the Mac put this text on the wire, on the Mac's own clock.
+    ///
+    /// This is the moment the phone's answer about the text is measured
+    /// from. The phone's copy of a text comes back while the phone is still
+    /// answering for that text, so a copy that arrives much later belongs to
+    /// something else.
+    var wentOnTheWireAt: Date? = nil
     /// The files attached to the message.
     @Relationship(deleteRule: .cascade, inverse: \MessageAttachment.message)
     var attachments: [MessageAttachment] = []
@@ -2553,6 +2560,7 @@ final class AppModel {
         // may have reached the phone, but this one has not, so the text may
         // wait for the phone like any text that never left the Mac.
         message.wentToTheWire = false
+        message.wentOnTheWireAt = nil
         // `date` stays where it was. The bubble keeps its uid, row, and
         // place in the conversation when it is sent again.
         try? container.mainContext.save()
@@ -2588,6 +2596,7 @@ final class AppModel {
             // The packet left the Mac. The phone may or may not have it, and
             // its own rows are what say so.
             message.wentToTheWire = true
+            message.wentOnTheWireAt = Date.now
             try? container.mainContext.save()
             // The ledger keeps the fact that this text went on the wire, and
             // why. It is what tells a send from the Mac apart from a send
@@ -3065,6 +3074,9 @@ final class AppModel {
         var copiesUnattributed = 0
         var copiesWithoutABubble = 0
         var copiesWithTheSameText = 0
+        // The phone's own copies of texts the Mac sent, which joined the
+        // bubble the Mac drew for them.
+        var copiesJoined = 0
         // The rows the phone has that the Mac has never seen.
         var rowsNewToTheMac = 0
         var sentCopiesNewToTheMac = 0
@@ -3076,6 +3088,50 @@ final class AppModel {
                 rowsNewToTheMac += 1
                 if incoming.isOutgoing, incoming.deliveryState == SmsDelivery.sent.rawValue {
                     sentCopiesNewToTheMac += 1
+                }
+            }
+
+            // The phone's own copy of a text the Mac sent.
+            //
+            // Android's provider writes such a row as an incoming message
+            // when the network delivers the text back to the phone, which is
+            // what happens in a conversation with the phone's own number. The
+            // copy belongs to the bubble the Mac drew for that text, so the
+            // conversation shows the text once, the way the stock desktop
+            // client shows it.
+            if incoming.isOutgoing == false {
+                // A row the Mac already has was received when it was stored.
+                // A row it has never seen was received now.
+                let storedRow = stored
+                    .flatMap(\.messages)
+                    .first { $0.phoneId == incoming.id || $0.messageId == incoming.id }
+                switch phoneCopy(
+                    body: incoming.body,
+                    address: incoming.address,
+                    providerId: incoming.id,
+                    arrivedAt: storedRow?.attemptedAt ?? Date.now,
+                    deviceId: deviceId,
+                    in: stored
+                ) {
+                case .none:
+                    break
+                case .ambiguous:
+                    // Two identical texts from this phone are in their way at
+                    // once, and nothing says which one the copy belongs to.
+                    copiesAmbiguous += 1
+                    DebugLog.write(
+                        "[CKonnekt] ignored an ambiguous copy of a text from \(deviceId)"
+                    )
+                    continue
+                case .current(let bubble):
+                    copiesJoined += 1
+                    joinPhoneCopy(
+                        incoming,
+                        remoteId: remoteId,
+                        into: bubble,
+                        context: context
+                    )
+                    continue
                 }
             }
 
@@ -3291,6 +3347,14 @@ final class AppModel {
                 "[CKonnekt] of the phone's own copies, \(copiesMatched) matched a bubble, \(copiesAmbiguous) could not be told apart, \(copiesRetired) belonged to an older attempt, \(copiesUnattributed) to an attempt before it, \(copiesWithTheSameText) had the same text as a bubble that is still waiting, \(copiesWithoutABubble) matched no bubble"
             )
         }
+        if copiesJoined > 0 {
+            // The phone's own copies of the texts the Mac sent, which joined
+            // the bubble the Mac drew for them. The texts are never written
+            // to the log.
+            DebugLog.write(
+                "[CKonnekt] \(copiesJoined) of the phone's copies of the Mac's texts joined their bubbles"
+            )
+        }
         // One number is one row in the list, even when the phone knows it
         // by two ids.
         mergeDuplicateThreads()
@@ -3491,6 +3555,119 @@ final class AppModel {
             }
         }
         return nil
+    }
+
+    /// The bubble the Mac drew for a text the phone copied back.
+    ///
+    /// The pure matching rule lives in CKonnektKit, where it is covered by
+    /// unit tests. This adapter keeps the app's message rows and maps the
+    /// matched row back to the bubble the user sees.
+    private enum PhoneCopyMatch {
+        /// No local bubble owns this copy.
+        case none
+        /// The copy is the phone's own copy of this bubble's text.
+        case current(Message)
+        /// More than one identical bubble could own the copy.
+        case ambiguous
+    }
+
+    /// Finds the bubble that owns the phone's own copy of a text.
+    private func phoneCopy(
+        body: String,
+        address: String,
+        providerId: String,
+        arrivedAt: Date,
+        deviceId: String,
+        in threads: [MessageThread]
+    ) -> PhoneCopyMatch {
+        let candidates = threads.flatMap { thread -> [SmsPhoneCopyCandidate] in
+            guard threadBelongsTo(thread, deviceId: deviceId) else { return [] }
+            return thread.messages.compactMap { message -> SmsPhoneCopyCandidate? in
+                guard message.isOutgoing else { return nil }
+                return SmsPhoneCopyCandidate(
+                    id: message.uid,
+                    body: message.body,
+                    address: thread.address,
+                    deliveryState: message.deliveryState,
+                    providerId: message.phoneId,
+                    retiredProviderIds: message.retiredPhoneIds,
+                    wentOnTheWireAt: wireTime(of: message)
+                )
+            }
+        }
+
+        let match = SmsPhoneCopyMatcher.match(
+            copyBody: body,
+            copyAddress: address,
+            providerId: providerId,
+            arrivedAt: arrivedAt,
+            candidates: candidates
+        )
+        switch match {
+        case .none:
+            return .none
+        case .ambiguous:
+            return .ambiguous
+        case .current(let id):
+            guard let message = message(with: id, in: threads) else { return .none }
+            return .current(message)
+        }
+    }
+
+    /// When the Mac put a text on the wire.
+    ///
+    /// The time is the Mac's own clock. Rows from an older store do not have
+    /// it, and the wait that started when the text went out is the same
+    /// moment.
+    private func wireTime(of message: Message) -> Date? {
+        message.wentOnTheWireAt ?? message.deliveryStartedAt
+    }
+
+    /// Puts the phone's own copy of a text into the bubble the Mac drew.
+    ///
+    /// The bubble now stands for the phone's row, so the conversation shows
+    /// the text once. A row that was stored as a message of its own is taken
+    /// out of the store, because the bubble holds it now.
+    private func joinPhoneCopy(
+        _ incoming: SmsMessage,
+        remoteId: String,
+        into bubble: Message,
+        context: ModelContext
+    ) {
+        // A row that was stored as its own message before is taken out: the
+        // bubble holds the phone's row now.
+        if let duplicate = bubble.thread?.messages.first(where: { row in
+            row.uid != bubble.uid
+                && (row.phoneId == incoming.id || row.messageId == incoming.id)
+        }) {
+            if duplicate.isRead == false {
+                bubble.thread?.unreadCount = max(0, (bubble.thread?.unreadCount ?? 0) - 1)
+            }
+            context.delete(duplicate)
+        }
+
+        if bubble.phoneId.isEmpty {
+            // The bubble now stands for the phone's row.
+            bubble.phoneId = incoming.id
+        } else if bubble.phoneId != incoming.id {
+            // The bubble already stands for another row of the phone. This
+            // one is known, so it never becomes a message of its own.
+            bubble.retirePhoneID(incoming.id)
+        }
+        bubble.providerDate = incoming.date ?? bubble.providerDate
+        if bubble.deliveryState != SmsDelivery.sent.rawValue {
+            // Android's provider wrote this row as an incoming message, so it
+            // is not a sent record. The phone holds the text, and that is
+            // what the bubble says.
+            bubble.deliveryState = SmsDelivery.phoneHasIt.rawValue
+            bubble.deliveryError = ""
+        }
+        if let thread = bubble.thread {
+            thread.remember(phoneThreadId: remoteId)
+            if incoming.address.isEmpty == false {
+                thread.address = PhoneNumber.preferred(thread.address, incoming.address)
+            }
+        }
     }
 
     /// The name of the contact with this number, when the phone's contacts

@@ -264,6 +264,16 @@ enum SeedData {
         lost.deliveryState = "failed"
         lost.thread = alex
         context.insert(lost)
+        // A text the phone holds, so that state is there to see too.
+        let held = Message(
+            messageId: "m7",
+            body: "The keys are on the table",
+            date: Date(timeIntervalSinceNow: -90),
+            isOutgoing: true
+        )
+        held.deliveryState = SmsDelivery.phoneHasIt.rawValue
+        held.thread = alex
+        context.insert(held)
         alex.unreadCount = 1
         alex.snippet = "On my way home"
         alex.lastMessageDate = Date(timeIntervalSinceNow: -60)

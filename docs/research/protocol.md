@@ -282,6 +282,25 @@ ran into: the test texts went to the phone's own number, the phone's rows held
 them as incoming rows, and no bubble was ever confirmed.
 [V](https://github.com/KDE/kdeconnect-android/blob/master/src/main/java/org/kde/kdeconnect/helpers/SMSHelper.kt)
 
+**The phone's own copy of a text the Mac sent is the same text.** In a
+conversation with the phone's own number the network delivers the text back to
+the phone, and the phone's provider writes an **inbox** row for it. That row is
+the phone's own copy of the text the Mac sent. The stock desktop client shows
+that row and nothing else: it has no bubble of its own, so the text appears
+once, as a message that came in. CKonnekt draws its own bubble, so it has to
+say what to do with the row. The row joins the bubble it belongs to: the same
+words, the same conversation, and the row comes back while the phone is still
+answering for that text. The bubble then says **The phone has this text**, and
+the conversation shows the text once.
+
+The rule is narrow on purpose. Nothing in the protocol says that a row is the
+phone's copy of a text the Mac sent: there is no request id in the SMS request
+and none in the echo. Android's provider writes the row as an incoming
+message, and a reply with the same words looks exactly the same. The row is
+therefore joined to a bubble only when it comes back within two minutes of the
+send, while the phone is still answering for it, and only when one bubble can
+own it. A row that arrives later stays a message of its own.
+
 **Neither reference client sends a text twice.** The stock desktop client sends
 one `kdeconnect.sms.request` and has no queue and no retry: `Device::sendPacket`
 drops the packet when there is no link, and the SMS plugin sends once. The

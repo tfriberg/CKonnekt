@@ -501,6 +501,17 @@ private struct MessageBubble: View {
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                     .help("Android reported its local SMS record as sent. This is not recipient delivery confirmation.")
+            case .phoneHasIt:
+                VStack(alignment: .trailing, spacing: Space.xs) {
+                    Label(SmsDelivery.title(for: status.rawValue), systemImage: "checkmark.circle")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                    Text(SmsDelivery.phoneHasItReason)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.trailing)
+                }
+                .help("The phone's own message database holds a row with these words, so the phone has the text.")
             case .draft:
                 Label(SmsDelivery.title(for: status.rawValue), systemImage: "doc.text")
                     .font(.caption2)

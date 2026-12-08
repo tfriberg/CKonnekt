@@ -409,6 +409,12 @@ Acceptance:
 - [self] A text that was on the wire is never sent again by the app. The
   phone may have it, and only the phone's own rows can say so. The user is
   the one who sends it again, with the same warning.
+- [self] The phone's own copy of a text the Mac sent joins the bubble the Mac
+  drew for it, so the conversation shows the text once. The bubble says **The
+  phone has this text**, and it is not offered for sending again, because the
+  phone's message database holds a row with these words. A row that arrives
+  long after the send, or for another conversation, stays a message of its
+  own.
 - [self] Command-Return sends, Shift-Command-Return inserts a newline.
 - [unit] An empty message is not sent.
 - [self] The recipient field looks up the phone's contacts as the user
@@ -484,6 +490,18 @@ is not a sent copy, and it can never confirm the bubble. A missing
 confirmation is not a proof that the phone never had the text, so the Mac does
 not send it again. Only the user does, with **Send again** and the warning
 that it can deliver a duplicate.
+The phone's own copy of such a text used to be shown as a second message, next
+to the bubble: the text read **T-07 1417** twice, once as the Mac's own bubble
+and once as a message that came in. The stock desktop client shows the text
+once, because it has no bubble of its own and shows the phone's rows only.
+CKonnekt keeps its bubble and now joins the phone's copy to it: the same
+words, the same conversation, and the row comes back while the phone is still
+answering for that text. The bubble then says **The phone has this text**, and
+it is not offered for sending again, because the phone's message database
+holds a row with these words. The rule is narrow on purpose: the protocol
+cannot say that a row is the phone's copy of a text the Mac sent, so a row
+that arrives long after the send, or for another conversation, stays a message
+of its own.
 The Mac asks the phone for the conversation a text went to, and asks again
 while the text is on its way. A text the phone never answered is not asked for
 again and again: the phone has already said everything it will say about it,

@@ -24,6 +24,9 @@ import Foundation
 /// - `unconfirmed`: the packet left the Mac, but Android did not report a
 ///   matching status in time. The text may still send, so sending it again
 ///   can deliver it twice.
+/// - `phoneHasIt`: the phone's own copy of the text came back to the Mac. The
+///   phone's message database holds a row with these words, so the phone has
+///   the text. This is the only proof there is; the protocol has no receipt.
 /// - `draft`: Android still has the text as a draft. It is not a sent copy.
 public enum SmsDelivery: String, Sendable {
     /// The bubble is waiting for the phone.
@@ -54,6 +57,13 @@ public enum SmsDelivery: String, Sendable {
     /// provider status in time.
     case unconfirmed = "unconfirmed"
 
+    /// The phone's own copy of the text came back to the Mac.
+    ///
+    /// The phone's message database holds a row with these words. In a
+    /// conversation with the phone's own number that row is the network's
+    /// delivery of the text back to the phone, so the phone has the text.
+    case phoneHasIt = "phoneHasIt"
+
     /// How long a text may wait for Android before it is called unconfirmed.
     ///
     /// The timeout does not prove that the text failed. It only means there is
@@ -68,6 +78,13 @@ public enum SmsDelivery: String, Sendable {
     /// it twice.
     public static let unconfirmedReason =
         "Android status is unavailable for this text. It may still send; sending again can deliver it twice."
+
+    /// The reason shown when the phone's own copy of the text came back.
+    ///
+    /// The phone's message database holds a row with these words, so the text
+    /// is on the phone. There is nothing to send again.
+    public static let phoneHasItReason =
+        "The phone's own copy of this text came back."
 
     /// The reason shown while the text waits for the phone.
     ///
@@ -114,6 +131,7 @@ public enum SmsDelivery: String, Sendable {
         case .failed: return "Not sent"
         case .androidFailed: return "Android reported failure"
         case .unconfirmed: return "Android status unavailable"
+        case .phoneHasIt: return "The phone has this text"
         }
     }
 
@@ -142,7 +160,7 @@ public enum SmsDelivery: String, Sendable {
     public static func state(now: String, waited: TimeInterval) -> String {
         guard let current = SmsDelivery(rawValue: now) else { return now }
         switch current {
-        case .sent, .failed, .androidFailed, .unconfirmed, .draft, .androidSending:
+        case .sent, .failed, .androidFailed, .unconfirmed, .draft, .androidSending, .phoneHasIt:
             // A state that is settled stays settled.
             return current.rawValue
         case .queued:
@@ -202,6 +220,25 @@ public enum SmsDelivery: String, Sendable {
         state == SmsDelivery.sending.rawValue
             || state == SmsDelivery.androidSending.rawValue
             || state == SmsDelivery.unconfirmed.rawValue
+    }
+
+    /// True when the phone's own copy of a text may still belong to a text in
+    /// this state.
+    ///
+    /// A text that never left the Mac cannot have a copy on the phone, and a
+    /// draft is not a sent copy. Every other state can have one: the phone
+    /// may still be working on the text, may have reported it sent, may have
+    /// said nothing at all, or may already hold the copy the Mac is now
+    /// looking at.
+    public static func mayCarryAPhoneCopy(_ state: String) -> Bool {
+        switch SmsDelivery(rawValue: state) {
+        case .sending, .androidSending, .sent, .androidFailed, .unconfirmed, .phoneHasIt:
+            return true
+        case .queued, .failed, .draft:
+            return false
+        case nil:
+            return false
+        }
     }
 
     /// True while the text can still get a status from the phone.

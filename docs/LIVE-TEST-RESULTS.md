@@ -874,4 +874,18 @@ Mac bubble is either **Not sent** (6 rows) or **Android status unavailable**
 (14 rows). The 177 outgoing rows that carry a provider id are the phone's own
 sent texts, echoed back — not confirmations of the Mac's bubbles.
 
+**What the user saw, and what changed.** The phone's inbox row for the text
+was stored as a message of its own, next to the bubble, so the conversation
+read **T-07 1417** twice: once as the Mac's own bubble, and once as a message
+that came in. The stock desktop client shows the text once, because it draws
+no bubble of its own and shows the phone's rows only. CKonnekt keeps its
+bubble, so the phone's own copy now joins the bubble it belongs to: the same
+words, the same conversation, and the row comes back while the phone is still
+answering for that text. The bubble then says **The phone has this text**, and
+it is no longer offered for sending again, because the phone's message
+database holds a row with these words. The rule is narrow on purpose: the
+protocol cannot say that a row is the phone's copy of a text the Mac sent, so
+a row that arrives long after the send, or for another conversation, stays a
+message of its own.
+
 

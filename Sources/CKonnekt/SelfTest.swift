@@ -1609,6 +1609,85 @@ enum SelfTest {
               wrongThread?.deviceId == "alex"
                 && wrongThread?.messages.contains(where: { $0.body == "Wrong number" }) == true)
 
+        // The phone's own copy of a text the Mac sent.
+        //
+        // Android's provider writes such a row as an incoming message when
+        // the network delivers the text back to the phone, which is what
+        // happens in a conversation with the phone's own number. The copy
+        // belongs to the bubble the Mac drew for that text, so the
+        // conversation shows the text once, the way the stock desktop client
+        // shows it.
+        SelfTestPacketTransport.shared.reset(outcome: .sent)
+        _ = model.sendText("Copy of my own text", to: alex)
+        let copyBubble = alex.messages.first { $0.body == "Copy of my own text" }
+        func phoneCopy(
+            id: Double,
+            body: String = "Copy of my own text",
+            address: String = "+1 202 555 0100"
+        ) -> NetworkPacket {
+            NetworkPacket(type: .smsMessages, body: [
+                "version": .number(2),
+                "messages": .array([
+                    .object([
+                        "_id": .number(id),
+                        "thread_id": .number(42),
+                        "addresses": .array([.object(["address": .string(address)])]),
+                        "body": .string(body),
+                        "date": .number(Date.now.timeIntervalSince1970 * 1000),
+                        "type": .number(1),
+                        "read": .number(0),
+                    ]),
+                ]),
+            ])
+        }
+        let unreadBeforeTheCopy = alex.unreadCount
+        model.merge(SmsMessage.parse(phoneCopy(id: 70)), deviceId: "alex")
+        check("the phone's copy of a text joins the bubble the Mac drew",
+              copyBubble?.deliveryState == SmsDelivery.phoneHasIt.rawValue)
+        check("the conversation shows the text once",
+              alex.messages.filter { $0.body == "Copy of my own text" }.count == 1)
+        check("the bubble stands for the phone's row",
+              copyBubble?.phoneId == "70")
+        check("a text the phone holds is not sent again",
+              SmsDelivery.isRetryable(copyBubble?.deliveryState ?? "") == false)
+        check("the bubble says the phone has the text",
+              SmsDelivery.title(for: copyBubble?.deliveryState ?? "") == "The phone has this text")
+        check("the phone's copy does not make the conversation unread",
+              alex.unreadCount == unreadBeforeTheCopy)
+
+        // The phone sends the same row again every time the conversation is
+        // asked for. It stays the bubble's own row.
+        model.merge(SmsMessage.parse(phoneCopy(id: 70)), deviceId: "alex")
+        check("the phone's row does not come back as a second message",
+              alex.messages.filter { $0.body == "Copy of my own text" }.count == 1)
+
+        // A copy that comes back long after the send is something else, such
+        // as a reply with the same words. It stays a message of its own.
+        SelfTestPacketTransport.shared.reset(outcome: .sent)
+        _ = model.sendText("Late copy", to: alex)
+        let lateBubble = alex.messages.first { $0.body == "Late copy" }
+        lateBubble?.wentOnTheWireAt = Date.now
+            .addingTimeInterval(-SmsPhoneCopyMatcher.window - 60)
+        model.merge(SmsMessage.parse(phoneCopy(id: 71, body: "Late copy")), deviceId: "alex")
+        check("a copy that comes back too late is a message of its own",
+              alex.messages.filter { $0.body == "Late copy" }.count == 2)
+        check("the late copy does not change the bubble",
+              lateBubble?.deliveryState == SmsDelivery.sending.rawValue)
+
+        // A copy for another number belongs to that conversation.
+        SelfTestPacketTransport.shared.reset(outcome: .sent)
+        _ = model.sendText("Copy for another number", to: alex)
+        model.merge(
+            SmsMessage.parse(phoneCopy(
+                id: 72,
+                body: "Copy for another number",
+                address: "+1 202 555 0199"
+            )),
+            deviceId: "alex"
+        )
+        check("a copy for another number is not this text",
+              alex.messages.filter { $0.body == "Copy for another number" }.count == 1)
+
         // A text that was on its way when the app was closed becomes
         // unconfirmed when Android gives no confirmation. It may still send.
         let stale = Message(messageId: UUID().uuidString, body: "Sent yesterday", isOutgoing: true)
