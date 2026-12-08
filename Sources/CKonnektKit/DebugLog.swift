@@ -16,15 +16,29 @@ public enum DebugLog {
     ///
     /// It is inside the app's own folder, so it is covered by the same
     /// permissions as the rest of the app's data.
+    ///
+    /// A run with its own store keeps its own log. A test run must never mix
+    /// its lines into the log of the app the user is running.
     public static var path: URL {
-        URL.applicationSupportDirectory
+        let folder = URL.applicationSupportDirectory
             .appending(path: "CKonnekt", directoryHint: .isDirectory)
             .appending(path: "Logs", directoryHint: .isDirectory)
-            .appending(path: "ckonnekt-debug.log")
+        let name = hasItsOwnStore ? "ckonnekt-test.log" : "ckonnekt-debug.log"
+        return folder.appending(path: name)
+    }
+
+    /// True when the run was given a store of its own.
+    private static var hasItsOwnStore: Bool {
+        !(ProcessInfo.processInfo.environment["APP_STORE"] ?? "").isEmpty
     }
 
     /// The oldest file kept when the log is rotated.
-    private static let previousName = "ckonnekt-debug.log.1"
+    ///
+    /// The name follows the log it belongs to, so a run with its own log
+    /// never moves the log of another run.
+    private static func previousName(for url: URL) -> String {
+        url.lastPathComponent + ".1"
+    }
 
     /// How large the log may grow before it is rotated.
     ///
@@ -73,7 +87,7 @@ public enum DebugLog {
         let size = (attributes?[.size] as? NSNumber)?.intValue ?? 0
         guard size > maximumSize else { return }
 
-        let previous = folder.appending(path: previousName)
+        let previous = folder.appending(path: previousName(for: url))
         try? manager.removeItem(at: previous)
         try? manager.moveItem(at: url, to: previous)
         FilePrivacy.makePrivateFile(at: previous)
