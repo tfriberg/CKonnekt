@@ -14,6 +14,13 @@ log out and back in comes last, because it ends the sitting.
 for this room or this phone, and say what to change. Nothing runs until it
 is agreed.
 
+**The only numbers this session may use are the user's own number, +46 70 265
+57 11, and the wife's number.** No other conversation may be opened, typed
+into, or messaged — not even to look. The conversation list holds the whole
+family and the whole business, and a text is a text to a person. This rule
+was given on 2026-12-08, after a conversation was opened by mistake while
+checking a screen.
+
 ## Before the first step
 
 The agent does this, not the user:
@@ -52,7 +59,11 @@ The user does this:
    Connect. A text to the phone's own number comes back as an incoming
    message on the phone, so the phone's own copy of it can never confirm
    the bubble, and the test cannot tell a send from a re-send.
-8. The second phone is **not** here today, so the call test (T-16) is
+8. **Only two numbers may be used in this session: the user's own number,
+   +46 70 265 57 11, and the wife's number.** No other conversation is
+   opened, typed into, or messaged, and no other conversation is even
+   selected while a step is running.
+9. The second phone is **not** here today, so the call test (T-16) is
    skipped and the story stays open.
 
 ## Group A — the texts
