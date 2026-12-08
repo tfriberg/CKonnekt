@@ -889,3 +889,74 @@ a row that arrives long after the send, or for another conversation, stays a
 message of its own.
 
 
+### The session on 2026-12-08 — the double row is gone, and the bubble is quiet
+
+The session continued with the self-signed build and the app in
+`--session-check` mode. The phone held the user's own number, and only the
+user's own number and the wife's number were touched.
+
+**The fold works on the real phone.** The two bubbles from 2026-12-07, **T-07
+1417** and **T-08 2021**, had their own rows in the store beside them: the
+phone's inbox rows 553 and 555, stored as messages of their own. When the app
+asked the phone for those conversations again, the phone sent the rows back
+and the rows joined the bubbles:
+
+    [13:14:25.052] [CKonnekt] 1 of the phone's copies of the Mac's texts joined their bubbles
+    [13:15:20.473] [CKonnekt] 2 of the phone's copies of the Mac's texts joined their bubbles
+
+The store now holds no row 462 and no row 464. The two bubbles carry the
+phone's own provider ids, 553 and 555, and their state is the new
+**phoneHasIt**. The conversation reads **T-07 1417** once, and **T-08 2021**
+once.
+
+**The bubble was made quiet.** The user saw the status line of a bubble
+holding a warning triangle, a paragraph of help text, and a button, and said
+that this was noisy rather than helpful. The line under a bubble now holds
+the time and one word:
+
+    16:39 · sent
+    16:39 · not sent
+
+The explanation lives in the tooltip, and **Send again**, **Try again** and
+**Do not send** live in the bubble's menu. Right-clicking the line under a
+bubble opens that menu, and the text itself keeps the system's own **Copy**
+menu. Sending again asks first, and the question says that the phone may get
+the text twice.
+
+**Alerts from the phone reached the Mac all day.** With the self-signed
+build, Notification Center took them:
+
+    [13:35:59.099] [CKonnekt] delivered notifications: … [Apps are up-to-date]
+    [14:56:08.125] [CKonnekt] delivered notifications: … [Vehicle Status]
+
+The App Store's alert and the Kia app's alert were delivered once each. The
+Relai alert was not shown, because the user has blocked that app in
+CKonnekt's settings:
+
+    [16:34:55.375] [CKonnekt] the alert from Relai is blocked
+
+The Waze alert at 17:14:51 is in the Mac's own list of the phone's alerts,
+read from the running app's window.
+
+**An alert the phone replays is recorded, not shown.** The Messaging app's
+alert came back with the phone's answer to the Mac's question about the
+alerts it already had, and the phone marked it as one the user has already
+seen:
+
+    [13:13:16.449] [CKonnekt] the alert from Messaging was recorded quietly
+
+That is the reference's rule: the phone sends the alerts it already had with
+`silent: true`, and the stock desktop client keeps those in its list and
+shows no popup for them.
+
+**What the reference says about the buttons (T-06).** The phone's own KDE
+Connect notification is never sent to the Mac: the Android plugin returns
+early for its own package, so the notification in the phone's shade carries
+no buttons either. What arrives is the title of an action the alert of
+another app carries, such as **Mark as read** or **Archive**. An action that
+opens a screen, such as **Answer** on Android 12 and later, never arrives,
+and a direct reply comes on its own as `requestReplyId`, which the Mac
+answers with `kdeconnect.notification.reply`. A private alert reaches the
+Mac without its content, so there is nothing to show and nothing to press.
+T-06 therefore needs an alert from another app that has buttons, and the
+script says so now.

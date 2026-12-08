@@ -137,6 +137,25 @@ Sources:
   `isCancel: true` when the user dismisses an alert there. The Mac asks the
   phone to take an alert away with `kdeconnect.notification.request` and the
   `cancel` field. [V]
+- **The phone never sends its own alerts.** The Android plugin returns early
+  for its own package, so the KDE Connect notification in the phone's shade
+  never reaches the Mac and carries no buttons. The buttons on the Mac come
+  from the alert of another app.
+  [V](https://github.com/KDE/kdeconnect-android/blob/master/src/main/java/org/kde/kdeconnect/plugins/notifications/NotificationsPlugin.kt)
+- **A button is the title of an action the alert itself carries.** The phone
+  sends the titles of the alert's actions in `actions`, and the Mac sends the
+  title back in `kdeconnect.notification.action`. Two kinds of action never
+  arrive: an action that opens an activity (such as **Answer** on Android 12
+  and later), and an action that is a direct reply. A direct reply comes on
+  its own, as `requestReplyId`, and the Mac answers it with
+  `kdeconnect.notification.reply` and the `message`.
+  [V](https://github.com/KDE/kdeconnect-android/blob/master/src/main/java/org/kde/kdeconnect/plugins/notifications/NotificationsPlugin.kt)
+- **A private alert reaches the Mac without its content.** Android hides the
+  title, the text and the actions of an alert that is marked private, so
+  there is nothing for the Mac to show. The phone can also be told to leave
+  the content of one app out, and then the Mac gets the app's name and its
+  actions but no title and no text.
+  [V](https://github.com/KDE/kdeconnect-android/blob/master/src/main/java/org/kde/kdeconnect/plugins/notifications/NotificationsPlugin.kt)
 
 | Plugin | Packet type | Key body fields | Source |
 | --- | --- | --- | --- |

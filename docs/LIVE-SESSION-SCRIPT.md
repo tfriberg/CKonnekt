@@ -151,13 +151,19 @@ than the Mac sent.
 
 ### B3. The alert's own buttons (T-06)
 
-The phone's own KDE Connect notification carries a **Reply** button, and it
-is the one to use. The phone's messaging app would hide its own buttons
-from the Mac, because Android keeps a sensitive alert's actions away from
-listeners that are not trusted.
+The buttons come from the alert of **another app** on the phone. The phone's
+own KDE Connect notification is never sent to the Mac — the Android plugin
+skips its own package — so it carries no buttons either.
 
-1. On the phone, open KDE Connect and use an action that sends an alert
-   with a button, such as **Send ping** or a reply.
+What arrives is the title of an action the alert itself carries, such as
+**Mark as read**, **Archive** or **Snooze**. An action that opens a screen
+(such as **Answer** on Android 12 and later) never arrives, and a direct
+reply comes on its own as a reply field, which the Mac answers with
+`kdeconnect.notification.reply`.
+
+1. On the phone, let an alert arrive from an app that has buttons, or share
+   one with KDE Connect. A chat app with a quick reply is the one that gives
+   a reply field.
 2. The buttons must show in Notification Center.
 3. Pressing one must do what it says on the phone.
 
@@ -170,6 +176,11 @@ The phone's own messaging app marks its alerts as sensitive, and Android
 hides the text of such an alert from every app that listens, the stock
 desktop client included. So the test needs an alert from an app that does
 not hide its content.
+
+The phone can also be told, in its own KDE Connect settings, to leave the
+content of one app out. Then the Mac gets the app's name and its buttons,
+but no title and no text. That is the phone's choice and it is not CKonnekt's
+to undo.
 
 1. Turn **Hide codes and passwords** on in Settings > Notifications.
 2. Let an alert arrive that carries a one-time code, from an app that does
