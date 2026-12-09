@@ -562,7 +562,8 @@ Acceptance:
   them with that flag.
 - [snap] Settings has a switch that turns the hiding of codes and passwords
   on and off. It is off by default, the way the stock clients behave.
-Status: in progress. The packet is read, the notification is shown, and an
+Status: done, and tested with the real phone. The packet is read, the
+notification is shown, and an
 alert the phone takes away is taken off the desktop. The list in the app
 keeps the same alerts, newest first. A reconnect now asks for the phone's
 current shade again and retires rows the phone no longer has; the old live
@@ -644,7 +645,10 @@ Acceptance:
   notification id and the action title.
 - [unit] An action list longer than three is truncated to three, with the
   rest in the notification body.
-Status: done, except the test with the real phone.
+Status: done, and tested with the real phone on 2026-12-09: an alert from an
+app that carries a button showed that button on the Mac, and pressing it did
+what it said on the phone. The phone's own KDE Connect alert cannot be the
+one, because the Android plugin never sends its own package.
 
 ### S-013 Filter noisy apps
 As the user, I stop one app from reaching my Mac.
@@ -704,8 +708,10 @@ Acceptance:
   the way the stock desktop client does, and an address the network turns
   down is tried again. The phone keeps its payload socket open for ten
   seconds, so a second try still has time to arrive.
-Status: done, except the test with the real phone. The file is written to a
-temporary name and renamed when the last byte arrives, so a partial file
+Status: done, and tested with the real phone on 2026-12-09: two files came
+over from the phone and both finished with every byte counted. The file is
+written to a temporary name and renamed when the last byte arrives, so a
+partial file
 never looks finished. The name is made safe first, so a phone cannot write
 outside the folder.
 
@@ -778,7 +784,8 @@ Acceptance:
 - [unit] A clipboard entry with no text and no image is not sent.
 - [snap] The Clipboard screen shows the image with the picture on it.
 - [manual] An image copied on the Mac can be pasted into a chat on the phone.
-Status: done, except the test with the real phone. The picture is read as a
+Status: done, and tested with the real phone on 2026-12-09: a picture went
+both ways and arrived whole. The picture is read as a
 PNG, sent over the payload socket, and kept in the Clipboard page with the
 bytes, so it can be put back on the clipboard. Like text, it goes to the
 phone when the user sends it.
@@ -794,7 +801,8 @@ Acceptance:
   or when the device is not connected.
 - [snap] The menu bar dropdown has an item per paired device, and each of
   them has a menu of its own with the Send Clipboard action.
-Status: done, except the test with the real phone. The dropdown has one
+Status: done, and tested with the real phone on 2026-12-09: the clipboard
+went both ways, text and picture. The dropdown has one
 item per paired device, and each device's menu shows its battery, its
 state, and the commands that act on it. A menu cannot hold a pill, so the
 battery is a line of text. The dropdown itself has no snapshot:
@@ -811,7 +819,9 @@ Acceptance:
 - [unit] A second Locate within five seconds is ignored.
 - [self] A device without a ringer is not located at all: a computer has no
   Locate action, and a request aimed at one is not sent.
-Status: done, except the test with the real phone. The button reads Locating
+Status: done, and tested with the real phone on 2026-12-01: the phone rang, the
+button said **Locating** while it did, and the phone's own **Found it** banner
+stopped the sound when it was swiped away. The button reads Locating
 for three seconds after a tap, and the policy is a value with unit tests. A
 paired computer has no Locate action, because it has nothing to ring. The
 phone's own banner says Found it, and dismissing it stops the sound.
@@ -836,7 +846,8 @@ Acceptance:
 - [snap] Both columns take the whole height of the page, so a folder with
   nothing in it does not cut the places off or leave a hole under them.
 - [manual] A photo in DCIM/Camera can be pulled to the Mac.
-Status: done, except the test with the real phone. The Mac asks the phone
+Status: done, and tested with the real phone on 2026-12-09: the Mac read
+the phone's file list and opened a file from it. The Mac asks the phone
 for its file server with `kdeconnect.sftp.request`, not `kdeconnect.sftp`,
 which is the packet the phone answers with. The listing and the download
 were tested against a local SSH server: the password is handed over through
@@ -960,9 +971,10 @@ Acceptance:
 - [self] `SMAppService.mainApp.register()` is called from a settings toggle
   and the state is reflected in the toggle.
 - [manual] After a restart the app is running and the phone reconnects.
-Status: done, except the restart test. Settings > General has the switch,
-and it shows the state the system reports rather than the state that was
-asked for.
+Status: done, and tested on 2026-12-09: the app came up by itself after a
+logout and a login, and the login item is registered with the system.
+Settings > General has the switch, and it shows the state the system reports
+rather than the state that was asked for.
 
 ### S-025 Set up the app
 As the user, I control what the app does and what it looks like.
@@ -999,13 +1011,16 @@ Acceptance:
   only KDE Connect build.
 - [self] The app shows no Dock icon in the background, and shows one when
   the window is open.
-Status: in progress. The menu bar item and Open CKonnekt work, and the app
+Status: done, and tested with the real phone on 2026-12-09. The menu bar item
+and Open CKonnekt work, and the app
 keeps its Dock icon while its window is open. The app no longer quits when
 the last window closes: it stays in the menu bar, where the phone is still
 one click away, and the Dock icon goes away with the window. The app asks
 macOS for the policy rather than being an accessory app from the start, so
-the Dock icon comes back the moment a window is there again. The test that
-opens the app from the menu bar and closes it again is still to be run.
+the Dock icon comes back the moment a window is there again. The test was
+run on 2026-12-09: opening from the menu bar brings the window forward,
+closing it leaves the app in the menu bar with no Dock icon, and opening it
+again brings the Dock icon back.
 
 ### S-027 See the calls the phone has reported
 As the user, I see the calls that came in while the app was running.
@@ -1189,9 +1204,10 @@ Acceptance:
   fresh store.
 - [manual] The pointer, keyboard, presenter, and media controls are tested
   against the real phone.
-Status: in progress. The protocol models, macOS event bridges, paired-device
-  guard, Accessibility setting, unit tests, and self-test are in place and
-  pass. The live phone test remains.
+Status: done, and tested with the real phone on 2026-12-09. The protocol
+  models, macOS event bridges, paired-device guard, Accessibility setting,
+  unit tests, and self-test are in place and pass, and the pointer, the
+  keyboard, the presenter and the media keys were all driven from the Mac.
 
 ### R-002 Make phone features reliable with several paired phones
 As the user, I can share the clipboard, send texts, mirror notifications, and
@@ -1266,7 +1282,8 @@ Acceptance:
 - [self] The in-app self-test exercises automatic and explicit code copying,
   quiet-mode recording, notification actions, icon attachment, delivery
   retries, and multi-phone routing on a fresh store.
-Status: in progress. The protocol models, payload transfer, persistent icon
+Status: done, and tested with one phone. The protocol models, payload
+transfer, persistent icon
 cache, macOS notification actions, app controls, exact multi-phone ownership,
 delivery states, retries, diagnostics, unit tests, self-test, and snapshots are
 in place and pass. On the available stock Android phone, Mac-to-phone and
@@ -1274,7 +1291,9 @@ phone-to-Mac clipboard transfer and one text delivery have been checked
 successfully; no further text is sent without explicit approval. Notification
 Center delivery is proven on the signed build. Live muting and icon delivery
 were checked on 2026-11-30: the phone went quiet when the Mac asked, and the
-app icons of the alerts now arrive.
+app icons of the alerts now arrive. Only one stock Android phone has been
+available, so the several-phone side of this story is proven by the unit
+tests and the self-test rather than by two phones at once.
 
 The phone says nothing about a text it was asked to send, and the text in the
 phone's own message list is the only proof that it went out. The Mac never

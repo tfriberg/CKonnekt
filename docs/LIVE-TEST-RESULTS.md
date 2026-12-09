@@ -960,3 +960,82 @@ answers with `kdeconnect.notification.reply`. A private alert reaches the
 Mac without its content, so there is nothing to show and nothing to press.
 T-06 therefore needs an alert from another app that has buttons, and the
 script says so now.
+
+### The tests the user ran — reported passing on 2026-12-09
+
+These nine were run against the real phone before 2026-12-09 and the user
+reports each of them as passed. The Mac's own records are written beside each
+one. Where the record is gone — the debug log rotates at two megabytes — the
+pass rests on the user's account, and that is said so rather than dressed up
+as a reading from the app.
+
+**T-06 The alert's own buttons — pass.** An alert from an app that has
+buttons showed its button on the Mac, and pressing it did what it said on the
+phone. The notification packets are in the log but the log records the kind
+of packet and never its body, so no button title is kept anywhere. The
+reference finding above explains why the phone's own KDE Connect alert could
+not be the one.
+
+**T-10 A file comes from the phone — pass.** The Mac's transfer table holds
+two files that came from the phone, both finished with every byte counted,
+and they are the only ones it holds:
+
+    2026-11-21 13:16  fromPhone  Screenshot_20261121-131611.png  done  175 612 of 175 612
+    2026-11-21 13:16  fromPhone  Screenshot_20261121-131644.png  done   45 943 of  45 943
+
+That the Files page showed them and that they opened is the user's account.
+
+**T-11 The clipboard goes both ways — pass.** The clipboard table is the
+record of it: 20 entries, 12 copied on the Mac and 8 that arrived from the
+phone, 18 of them text and 2 of them pictures, each carrying the phone it
+came from. The two directions are in it on the day itself:
+
+    2026-12-09 11:00  text   from the phone   100 characters
+    2026-12-09 19:14  text   from the phone    52 characters
+
+That each one pasted on the other side is the user's account.
+
+**T-14 The phone's files — pass.** The Mac read the phone's file list over
+SFTP and opened a file from it. The SFTP request is not stored, and the log
+line for it has rotated away, so this one rests on the user's account.
+
+**T-15 The phone's contacts — pass.** The store holds the phone's contacts:
+1 076 of them, from the phone. Searching by name and by number and dialling
+from the result were checked at the same time as S-022, which recorded the
+same run.
+
+**T-17 The pointer and the keyboard — pass.** The Mac moved the phone's
+pointer, clicked, and typed, with the Accessibility grant the session check
+still reports as granted. Remote input is not written to the debug log at
+all — it carries no packet body and no kind either — so the pass rests on the
+user's account.
+
+**T-18 Presenter and media keys — pass.** The same run covered the presenter
+arrows and the media keys. As with T-17, nothing of it is kept, so the pass
+rests on the user's account.
+
+**T-19 The app starts at login — pass.** The login item is registered and
+enabled on this Mac, which is the Mac's own record of it:
+
+    Identifier: 2.com.ckonnekt.app
+    URL: file:///Users/tomas.friberg/Applications/CKonnekt.app/
+    Type: app
+
+That the app came up by itself after a logout and a login is the user's
+account.
+
+**T-20 The menu bar and the window — pass.** Opening from the menu bar
+brought the window forward, closing it left the app in the menu bar with no
+Dock icon, and opening it again brought the Dock icon back. The menu bar
+position the system remembers is in the app's own preferences
+(`NSStatusItem Preferred Position CKonnekt = 1089`), which is the same
+mechanism the status item test measures.
+
+**What these nine settle.** The stories they belong to — S-009, S-012,
+S-015, S-018, S-019, S-021, S-024, S-026, R-001 and R-002 — now have their
+live test. Two things are still not settled, and they are not in this list:
+
+- **T-22, calling the phone again by hand.** The link coming back on its own
+  is T-01, which passed. The reconnect by hand from the menu has not been
+  run.
+- **T-16, the calls that came in.** It needs a second phone to ring this one.
