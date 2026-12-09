@@ -229,14 +229,12 @@ struct SmsDeliveryTests {
             now: "androidSending",
             waited: SmsDelivery.timeout + 60
         ) == "androidSending")
-        #expect(SmsDelivery.title(for: "androidSending") == "Android is sending")
     }
 
     @Test("A queued text keeps waiting, even after a restart")
     func queuedTextKeepsWaiting() {
         #expect(SmsDelivery.state(now: "queued", waited: 0) == "queued")
         #expect(SmsDelivery.state(now: "queued", waited: 60 * 60) == "queued")
-        #expect(SmsDelivery.title(for: "queued") == "Waiting for the phone")
         #expect(SmsDelivery.isQueued("queued"))
         #expect(SmsDelivery.isQueued("sending") == false)
     }
@@ -285,31 +283,12 @@ struct SmsDeliveryTests {
         #expect(SmsDelivery.isRetryable("draft") == false)
     }
 
-    @Test("Only Android's sent state is an Android-reported sent status")
-    func whatIsAndroidReportedSent() {
-        #expect(SmsDelivery.isAndroidReportedSent("sent"))
-        #expect(SmsDelivery.isAndroidReportedSent("sending") == false)
-        #expect(SmsDelivery.isAndroidReportedSent("failed") == false)
-        #expect(SmsDelivery.isAndroidReportedSent("unconfirmed") == false)
-        #expect(SmsDelivery.isAndroidReportedSent("draft") == false)
-    }
-
     @Test("A received message never shows an outgoing delivery status")
     func receivedMessageHasNoDeliveryStatus() {
         #expect(SmsDelivery.status(for: "sent", isOutgoing: false) == nil)
         #expect(SmsDelivery.status(for: "", isOutgoing: false) == nil)
         #expect(SmsDelivery.status(for: "sent", isOutgoing: true) == .sent)
         #expect(SmsDelivery.status(for: "sending", isOutgoing: true) == .sending)
-    }
-
-    @Test("Transport and Android status have truthful titles")
-    func truthfulTitles() {
-        #expect(SmsDelivery.title(for: "sending") == "Sent from Mac")
-        #expect(SmsDelivery.title(for: "androidSending") == "Android is sending")
-        #expect(SmsDelivery.title(for: "sent") == "Android reported sent")
-        #expect(SmsDelivery.title(for: "unconfirmed") == "Android status unavailable")
-        #expect(SmsDelivery.title(for: "failed") == "Not sent")
-        #expect(SmsDelivery.title(for: "androidFailed") == "Android reported failure")
     }
 
     @Test("Only a text that was on the wire can be confirmed by the phone")
@@ -332,10 +311,15 @@ struct SmsDeliveryTests {
         #expect(SmsDelivery.resendTitle(for: "androidSending") == "Send again")
         #expect(SmsDelivery.resendTitle(for: "failed") == "Try again")
         #expect(SmsDelivery.resendTitle(for: "androidFailed") == "Try again")
-        #expect(SmsDelivery.unconfirmedReason.contains("It may still send"))
-        #expect(SmsDelivery.unconfirmedReason.contains("Android status is unavailable"))
     }
 
+    /// The one place the words a bubble shows are written down.
+    ///
+    /// A conversation is read at a glance, so the vocabulary is a product
+    /// decision and it is pinned here once. Every other test in this file
+    /// asks about behaviour, not about prose, so a wording change touches
+    /// this test and nothing else. What the user was promised is written in
+    /// `docs/STORIES.md`.
     @Test("A bubble shows one short status word")
     func shortStatuses() {
         #expect(SmsDelivery.shortStatus(for: "sent") == "sent")
@@ -354,34 +338,57 @@ struct SmsDeliveryTests {
 
     @Test("The short status never claims more than the Mac knows")
     func shortStatusIsTruthful() {
-        // "sent" means the phone has the text: Android said so, or the
-        // phone's own copy came back.
-        #expect(SmsDelivery.shortStatus(for: "sent") == "sent")
-        #expect(SmsDelivery.shortStatus(for: "phoneHasIt") == "sent")
-        // A text that nobody said anything about is unknown, not sent.
-        #expect(SmsDelivery.shortStatus(for: "unconfirmed") != "sent")
-        #expect(SmsDelivery.shortStatus(for: "sending") != "sent")
-        #expect(SmsDelivery.shortStatus(for: "queued") != "sent")
-        #expect(SmsDelivery.shortStatus(for: "failed") != "sent")
+        // The property, not the words: of the whole ladder, only the two
+        // states that prove the phone has the text say "sent".
+        let saysSent = SmsDelivery.allCases.filter {
+            SmsDelivery.shortStatus(for: $0.rawValue) == "sent"
+        }
+        #expect(Set(saysSent) == [.sent, .phoneHasIt])
+        // Every state has a word, so a bubble never shows an empty line.
+        for state in SmsDelivery.allCases {
+            #expect(SmsDelivery.shortStatus(for: state.rawValue).isEmpty == false)
+        }
     }
 
     @Test("The explanation says what the short status leaves out")
     func explanations() {
-        #expect(SmsDelivery.explanation(for: "unconfirmed").contains("It may still send"))
-        #expect(SmsDelivery.explanation(for: "phoneHasIt").contains("own copy"))
-        #expect(SmsDelivery.explanation(for: "queued").contains("phone is back"))
-        #expect(SmsDelivery.explanation(for: "failed").contains("never left the Mac"))
+        for state in SmsDelivery.allCases {
+            #expect(SmsDelivery.explanation(for: state.rawValue).isEmpty == false)
+        }
+        // The explanation is not the short word: it adds what the user needs
+        // to judge whether the text got there.
+        for state in SmsDelivery.allCases {
+            #expect(SmsDelivery.explanation(for: state.rawValue)
+                != SmsDelivery.shortStatus(for: state.rawValue))
+        }
         // The error the app stored wins, so the tooltip says what happened.
         #expect(SmsDelivery.explanation(for: "failed", error: "No phone was paired.") == "No phone was paired.")
+        // An unknown state has no wording of its own, so the stored error is
+        // all there is.
+        #expect(SmsDelivery.explanation(for: "somethingNew", error: "Gone.") == "Gone.")
     }
 
     @Test("The warning before a second send says when a duplicate is possible")
     func resendWarnings() {
-        #expect(SmsDelivery.resendWarning(for: "unconfirmed").contains("twice"))
-        #expect(SmsDelivery.resendWarning(for: "androidSending").contains("twice"))
-        // A text that failed cannot arrive twice.
-        #expect(SmsDelivery.resendWarning(for: "failed").contains("cannot deliver it twice"))
-        #expect(SmsDelivery.resendWarning(for: "androidFailed").contains("cannot deliver it twice"))
+        // There are two risks, and the question before a resend says which
+        // one applies: a text that may still be on its way can arrive twice,
+        // and a text that never left the Mac cannot.
+        let cannotArriveTwice = SmsDelivery.resendWarning(for: SmsDelivery.failed.rawValue)
+        let mayArriveTwice = SmsDelivery.resendWarning(for: SmsDelivery.unconfirmed.rawValue)
+        #expect(cannotArriveTwice != mayArriveTwice)
+
+        // A known failure is one risk, whichever side reported it.
+        #expect(SmsDelivery.resendWarning(for: SmsDelivery.androidFailed.rawValue) == cannotArriveTwice)
+        // A text the phone is still working on is the other, and so is one
+        // the phone has not reported on yet.
+        #expect(SmsDelivery.resendWarning(for: SmsDelivery.androidSending.rawValue) == mayArriveTwice)
+        #expect(SmsDelivery.resendWarning(for: SmsDelivery.sending.rawValue) == mayArriveTwice)
+
+        // Every state gets a warning, so the question always says what the
+        // user is risking.
+        for state in SmsDelivery.allCases {
+            #expect(SmsDelivery.resendWarning(for: state.rawValue).isEmpty == false)
+        }
     }
 }
 

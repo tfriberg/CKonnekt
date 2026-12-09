@@ -10,7 +10,7 @@ struct HostResolverTests {
     /// it came from, so it goes last.
     @Test("IPv4 comes before link-local IPv6")
     func ipv4ComesFirst() {
-        let candidates = HostResolver.candidates(for: "localhost")
+        let candidates = HostResolver.resolve("localhost").addresses
         #expect(candidates.isEmpty == false)
 
         let ipv4 = candidates.firstIndex { $0.isIPv4 }
@@ -23,8 +23,8 @@ struct HostResolverTests {
     /// A name that cannot be resolved gives nothing to try.
     @Test("A name that does not resolve gives no addresses")
     func unknownNameGivesNothing() {
-        #expect(HostResolver.candidates(for: "no-such-host.invalid").isEmpty)
-        #expect(HostResolver.candidates(for: "").isEmpty)
+        #expect(HostResolver.resolve("no-such-host.invalid").addresses.isEmpty)
+        #expect(HostResolver.resolve("").addresses.isEmpty)
     }
 
     /// The network is asked about a name once, and the answer is kept.
@@ -71,7 +71,7 @@ struct HostResolverTests {
     /// An address that is already written out resolves to itself.
     @Test("A literal address resolves to itself")
     func literalAddressResolvesToItself() {
-        let candidates = HostResolver.candidates(for: "192.0.2.7")
+        let candidates = HostResolver.resolve("192.0.2.7").addresses
         #expect(candidates.count == 1)
         #expect(candidates.first?.address == "192.0.2.7")
         #expect(candidates.first?.isIPv4 == true)
@@ -83,7 +83,7 @@ struct HostResolverTests {
     func linkLocalCarriesTheInterface() {
         // The loopback interface has a link-local address on every Mac.
         guard let interface = linkLocalInterface() else { return }
-        let candidates = HostResolver.candidates(for: interface.address)
+        let candidates = HostResolver.resolve(interface.address).addresses
         guard let candidate = candidates.first(where: { $0.isLinkLocal }) else { return }
         #expect(candidate.address.contains("%" + interface.name))
     }

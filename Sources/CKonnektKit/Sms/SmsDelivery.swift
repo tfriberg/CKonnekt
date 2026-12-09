@@ -28,7 +28,7 @@ import Foundation
 ///   phone's message database holds a row with these words, so the phone has
 ///   the text. This is the only proof there is; the protocol has no receipt.
 /// - `draft`: Android still has the text as a draft. It is not a sent copy.
-public enum SmsDelivery: String, Sendable {
+public enum SmsDelivery: String, Sendable, CaseIterable {
     /// The bubble is waiting for the phone.
     ///
     /// The packet has not left the Mac, so the text goes out as soon as the
@@ -114,26 +114,6 @@ public enum SmsDelivery: String, Sendable {
     /// The text waits for the phone, so a restart does not lose it. The
     /// reason is the same one a text that is still waiting carries.
     public static let queuedInterruptedReason = queuedReason
-
-    /// The title shown for a delivery state.
-    ///
-    /// The titles keep the transport fact and Android's provider status
-    /// separate. In particular, `sent` means Android reported its local SMS
-    /// record as sent; it is not a carrier-level recipient receipt.
-    public static func title(for state: String) -> String {
-        guard let current = SmsDelivery(rawValue: state) else { return state }
-        switch current {
-        case .queued: return "Waiting for the phone"
-        case .sending: return "Sent from Mac"
-        case .androidSending: return "Android is sending"
-        case .sent: return "Android reported sent"
-        case .draft: return "Draft on the phone"
-        case .failed: return "Not sent"
-        case .androidFailed: return "Android reported failure"
-        case .unconfirmed: return "Android status unavailable"
-        case .phoneHasIt: return "The phone has this text"
-        }
-    }
 
     /// The short status a bubble shows.
     ///
@@ -327,11 +307,6 @@ public enum SmsDelivery: String, Sendable {
             || state == SmsDelivery.androidFailed.rawValue
             || state == SmsDelivery.androidSending.rawValue
             || state == SmsDelivery.unconfirmed.rawValue
-    }
-
-    /// True only when Android reported its local provider record as sent.
-    public static func isAndroidReportedSent(_ state: String) -> Bool {
-        state == SmsDelivery.sent.rawValue
     }
 
     /// The delivery status the user may see for a message.

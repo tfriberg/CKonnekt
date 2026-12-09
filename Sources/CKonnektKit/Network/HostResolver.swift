@@ -32,14 +32,6 @@ public enum HostResolver {
         public let isIPv4: Bool
     }
 
-    /// The addresses of a host, in the order they should be tried.
-    ///
-    /// The list is empty when the host cannot be resolved. A host that is
-    /// already an address resolves to itself.
-    public static func candidates(for host: String) -> [Candidate] {
-        resolve(host).addresses
-    }
-
     /// What a name lookup found.
     public enum Answer: Sendable, Equatable {
         /// The addresses the name stands for, in the order they should be tried.

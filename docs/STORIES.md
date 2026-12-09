@@ -397,19 +397,20 @@ Depends: S-007
 Acceptance:
 - [self] Sending posts a `kdeconnect.sms.request` with `version: 2`,
   `messageBody` and `addresses` holding one `address`.
-- [self] The sent bubble appears immediately as **Sent from Mac**. Only when
-  Android reports the echoed message with type 2 in `kdeconnect.sms.messages`
-  does it become **Android reported sent**. That is Android's local
-  SMS-provider status, not a carrier-level recipient-delivery receipt.
-- [self] A text whose packet never reaches the phone is called **Not sent**
-  at once. A text that leaves the Mac but has no matching Android status is
-  called **Android status unavailable**, because it may still deliver. It can
-  be sent again from the same bubble, with a warning that this can deliver a
-  duplicate.
+- [self] The sent bubble appears at once, with the line under it reading
+  **sending**. Only when Android reports the echoed message with type 2 in
+  `kdeconnect.sms.messages` does it read **sent**. That is Android's local
+  SMS-provider status, not a carrier-level recipient-delivery receipt, and
+  the tooltip says so.
+- [self] A text whose packet never reaches the phone reads **not sent** at
+  once. A text that leaves the Mac but has no matching Android status reads
+  **unknown**, because it may still deliver. It can be sent again from the
+  same bubble, with a warning that this can deliver a duplicate.
 - [snap] The line under a bubble carries the time and one word: **sent**,
   **sending**, **unknown**, **waiting**, **not sent**, or **draft**. The
   explanation lives in the tooltip, so a conversation can be read at a glance
-  and the detail is there when it is wanted.
+  and the detail is there when it is wanted. These six words are the whole
+  vocabulary, and they are written down once, in one unit test.
 - [self] **Send again**, **Try again**, and **Do not send** live in the
   bubble's menu, so a conversation is not filled with buttons. Sending again
   asks first, and the question says that the phone may get the text twice.
@@ -417,11 +418,10 @@ Acceptance:
   phone may have it, and only the phone's own rows can say so. The user is
   the one who sends it again, with the same warning.
 - [self] The phone's own copy of a text the Mac sent joins the bubble the Mac
-  drew for it, so the conversation shows the text once. The bubble says **The
-  phone has this text**, and it is not offered for sending again, because the
-  phone's message database holds a row with these words. A row that arrives
-  long after the send, or for another conversation, stays a message of its
-  own.
+  drew for it, so the conversation shows the text once. The bubble then reads
+  **sent**, and its tooltip says the phone's own database holds a row with
+  these words. It is not offered for sending again. A row that arrives long
+  after the send, or for another conversation, stays a message of its own.
 - [self] Command-Return sends, Shift-Command-Return inserts a newline.
 - [unit] An empty message is not sent.
 - [self] The recipient field looks up the phone's contacts as the user
@@ -1222,9 +1222,9 @@ Acceptance:
 - [self] The message composers can open macOS's native Emoji & Symbols picker
   without losing the draft or sending the message.
 - [self] Text delivery distinguishes a packet that left the Mac from an
-  Android provider status. The user sees **Sent from Mac**, **Android is
-  sending**, **Android reported sent**, **Android status unavailable**,
-  **Android reported failure**, or **Not sent**. Only a matching Android
+  Android provider status. The bubble keeps the ladder **sending**,
+  **sent**, **unknown**, **not sent**, and **waiting**, and the tooltip
+  explains which fact each one stands for. Only a matching Android
   provider record can update a Mac attempt: drafts stay drafts, types 4 and 6
   remain in progress, and type 5 fails. An unavailable status is not called
   failure. **Send again** is reserved for attempts that may still deliver;
@@ -1236,7 +1236,7 @@ Acceptance:
   or **draft**. The full wording is in the tooltip, and the actions are in the
   bubble's menu.
 - [self] A text written while the phone is away waits for it. The bubble
-  says **Waiting for the phone**, it survives a restart of the app, it goes
+  says **waiting**, it survives a restart of the app, it goes
   out by itself when the link comes back, and **Do not send** takes it out
   of the queue.
 - [self] The Mac asks the phone for the conversation a text went to, and

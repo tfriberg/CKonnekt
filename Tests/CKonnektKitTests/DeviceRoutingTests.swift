@@ -30,17 +30,6 @@ struct DeviceRoutingTests {
         )
     }
 
-    @Test("A retry keeps the phone named by the first attempt")
-    func retryKeepsItsTarget() {
-        #expect(
-            DeviceRouting.retryDeviceID(
-                original: "phone-a",
-                selected: "phone-b",
-                pairedDeviceIDs: ["phone-a", "phone-b"]
-            ) == "phone-a"
-        )
-    }
-
     @Test("Two phones with the same name get different owner labels")
     func duplicateNamesStayExact() {
         let alpha = DeviceRouting.PhoneIdentity(name: "Sample Phone", deviceId: "phone-a")

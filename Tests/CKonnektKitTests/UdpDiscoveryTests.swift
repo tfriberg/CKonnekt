@@ -40,6 +40,28 @@ private final class UdpLog: @unchecked Sendable {
     }
 }
 
+/// A flag the socket path reads, and the test flips.
+///
+/// The Mac asks whether it may announce, so the test changes the answer the
+/// same way the app does: by being connected to a phone.
+private final class ConnectionFlag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored = false
+
+    var value: Bool {
+        get {
+            lock.lock()
+            defer { lock.unlock() }
+            return stored
+        }
+        set {
+            lock.lock()
+            stored = newValue
+            lock.unlock()
+        }
+    }
+}
+
 @Suite("UDP discovery")
 struct UdpDiscoveryTests {
     /// Waits for a device, but not forever.
@@ -187,72 +209,23 @@ struct UdpDiscoveryTests {
         #expect(phoneLog.found.count >= 2)
     }
 
-    /// The Mac stays quiet while a phone is connected.
-    ///
-    /// An announcement makes the phone open a second connection, and the
-    /// second connection replaces the first one. The reference clients only
-    /// announce themselves when they start and when the network changes, so
-    /// a phone never hears an announcement it did not ask for.
-    @Test("The identity is not announced again while a phone is connected")
-    func doesNotAnnounceWhileAPhoneIsConnected() async throws {
-        let group = MultiThreadedEventLoopGroup(numberOfThreads: 2)
-        defer { Task { try? await group.shutdownGracefully() } }
-
-        let macId = DeviceId.generate()
-        let phoneId = DeviceId.generate()
-
-        let phoneLog = UdpLog()
-        let phone = UdpDiscovery(
-            ownDeviceId: phoneId,
-            configuration: .init(
-                listenPort: 0,
-                broadcastAddress: "127.0.0.1",
-                broadcastPort: nil,
-                broadcastInterval: 3600,
-                acceptsLoopback: true
-            ),
-            eventLoopGroup: group
-        ) { event in
-            if case .found(let device) = event { phoneLog.record(device) }
-        }
-        let phonePort = try await phone.start(
-            identity: DeviceIdentity(id: phoneId, name: "Test Phone"),
-            tcpPort: 1717
-        )
-        defer { phone.stop() }
-
-        // The Mac announces itself once, and then stays quiet.
-        let mac = UdpDiscovery(
-            ownDeviceId: macId,
-            configuration: .init(
-                listenPort: 0,
-                broadcastAddress: "127.0.0.1",
-                broadcastPort: phonePort,
-                broadcastInterval: 2,
-                acceptsLoopback: true
-            ),
-            eventLoopGroup: group,
-            onEvent: { _ in },
-            shouldBroadcast: { false }
-        )
-        try await mac.start(identity: DeviceIdentity(id: macId, name: "Mac"), tcpPort: 1716)
-        defer { mac.stop() }
-
-        try await waitForDevice(phoneLog)
-
-        // The repeat would have come by now, and the phone would have heard
-        // it.
-        try await Task.sleep(for: .seconds(6))
-        #expect(phoneLog.found.count == 1)
-    }
-
-    /// The Mac keeps announcing itself while no phone is connected.
+    /// The Mac announces itself while no phone is connected, and stays quiet
+    /// once one is.
     ///
     /// A phone that starts later has to find the Mac, and the announcement
-    /// is how it does that on a network where multicast does not get
-    /// through.
-    @Test("The identity is announced again while no phone is connected")
-    func announcesAgainWhileNoPhoneIsConnected() async throws {
+    /// is how it does that on a network where multicast does not get through.
+    /// Once a phone is connected the announcement stops: it makes the phone
+    /// open a second connection, and the second connection replaces the
+    /// first. The reference clients only announce themselves when they start
+    /// and when the network changes, so a phone never hears an announcement
+    /// it did not ask for.
+    ///
+    /// This is one test and one set of sockets because the two facts are the
+    /// same rule, and the second is only a change of the answer. The rule
+    /// itself is checked without a socket in `AnnounceRuleTests`; what this
+    /// proves is that the socket path asks the rule.
+    @Test("The identity is announced while no phone is connected, and not while one is")
+    func announcesUntilAPhoneIsConnected() async throws {
         let group = MultiThreadedEventLoopGroup(numberOfThreads: 2)
         defer { Task { try? await group.shutdownGracefully() } }
 
@@ -279,24 +252,38 @@ struct UdpDiscoveryTests {
         )
         defer { phone.stop() }
 
+        let connected = ConnectionFlag()
         let mac = UdpDiscovery(
             ownDeviceId: macId,
             configuration: .init(
                 listenPort: 0,
                 broadcastAddress: "127.0.0.1",
                 broadcastPort: phonePort,
-                broadcastInterval: 2,
+                broadcastInterval: 1,
                 acceptsLoopback: true
             ),
             eventLoopGroup: group,
             onEvent: { _ in },
-            shouldBroadcast: { true }
+            shouldBroadcast: { connected.value == false }
         )
         try await mac.start(identity: DeviceIdentity(id: macId, name: "Mac"), tcpPort: 1716)
         defer { mac.stop() }
 
+        // No phone is connected, so the Mac keeps announcing.
         try await waitForDevices(phoneLog, 2)
         #expect(phoneLog.found.count >= 2)
+
+        // A phone is connected now. One more announcement may already be on
+        // its way; after that the Mac must be quiet, even though the timer
+        // keeps firing.
+        connected.value = true
+        // One tick may already be on its way when the answer changes.
+        try await Task.sleep(for: .seconds(1))
+        let heardWhileConnected = phoneLog.found.count
+        // Two more ticks of the one second timer: enough for a repeat to
+        // arrive if the rule were not being asked.
+        try await Task.sleep(for: .seconds(2.5))
+        #expect(phoneLog.found.count == heardWhileConnected)
     }
 
     /// The Mac hears its own broadcast and ignores it.

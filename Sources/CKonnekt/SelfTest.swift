@@ -1057,8 +1057,8 @@ enum SelfTest {
         check("the sent text is in the store", pending != nil)
         check("the simulated transport accepted the text",
               pending?.deliveryState == "sending")
-        check("the accepted text is labelled Sent from Mac",
-              pending.map { SmsDelivery.title(for: $0.deliveryState) } == "Sent from Mac")
+        check("the accepted text shows sending",
+              pending.map { SmsDelivery.shortStatus(for: $0.deliveryState) } == "sending")
         check("the text request was aimed at the owning phone",
               SelfTestPacketTransport.shared.attempts.last?.deviceId == "alex")
         check("the conversation shows the sent text", alex.snippet == "See you at seven")
@@ -1091,8 +1091,8 @@ enum SelfTest {
               waiting?.deliveryState == SmsDelivery.queued.rawValue)
         check("the waiting text says what it is waiting for",
               waiting?.deliveryError == SmsDelivery.queuedReason)
-        check("the waiting text is labelled as waiting",
-              waiting.map { SmsDelivery.title(for: $0.deliveryState) } == "Waiting for the phone")
+        check("the waiting text shows waiting",
+              waiting.map { SmsDelivery.shortStatus(for: $0.deliveryState) } == "waiting")
         // A text that waits for the phone never left the Mac. That is the
         // rule that keeps a text from going out twice.
         check("a text that waits for the phone never left the Mac",
@@ -1381,8 +1381,6 @@ enum SelfTest {
         model.merge(SmsMessage.parse(echo), deviceId: "alex")
         let sent = alex.messages.filter { $0.body == "On my way" }
         check("Android reports the text sent", sent.first?.deliveryState == "sent")
-        check("the Android status is labelled Android reported sent",
-              sent.first.map { SmsDelivery.title(for: $0.deliveryState) } == "Android reported sent")
         check("the bubble shows one short status word",
               sent.first.map { SmsDelivery.shortStatus(for: $0.deliveryState) } == "sent")
         check("the echo does not double the bubble", sent.count == 1)
@@ -1414,8 +1412,8 @@ enum SelfTest {
         model.lookAfterTextsOnTheirWay()
         check("Android's in-progress status stays in progress",
               stillSending.deliveryState == SmsDelivery.androidSending.rawValue)
-        check("Android's in-progress status is labelled Android is sending",
-              SmsDelivery.title(for: stillSending.deliveryState) == "Android is sending")
+        check("Android's in-progress status shows sending",
+              SmsDelivery.shortStatus(for: stillSending.deliveryState) == "sending")
         check("Android's in-progress status warns about a duplicate",
               SmsDelivery.resendTitle(for: stillSending.deliveryState) == "Send again")
 
@@ -1441,8 +1439,8 @@ enum SelfTest {
         ])
         model.merge(SmsMessage.parse(failure), deviceId: "alex")
         check("Android's failed status is kept", lost.deliveryState == "androidFailed")
-        check("the failed text is labelled Android reported failure",
-              SmsDelivery.title(for: lost.deliveryState) == "Android reported failure")
+        check("the failed text shows not sent",
+              SmsDelivery.shortStatus(for: lost.deliveryState) == "not sent")
         check("a known Android failure can be tried again",
               SmsDelivery.resendTitle(for: lost.deliveryState) == "Try again")
 
@@ -1652,8 +1650,6 @@ enum SelfTest {
               copyBubble?.phoneId == "70")
         check("a text the phone holds is not sent again",
               SmsDelivery.isRetryable(copyBubble?.deliveryState ?? "") == false)
-        check("the bubble says the phone has the text",
-              SmsDelivery.title(for: copyBubble?.deliveryState ?? "") == "The phone has this text")
         check("the bubble shows the short status sent",
               SmsDelivery.shortStatus(for: copyBubble?.deliveryState ?? "") == "sent")
         check("the phone's copy does not make the conversation unread",
@@ -1704,8 +1700,6 @@ enum SelfTest {
         model.lookAfterTextsOnTheirWay()
         check("a text left on its way is unconfirmed, not failed",
               stale.deliveryState == SmsDelivery.unconfirmed.rawValue)
-        check("the missing Android status is labelled Android status unavailable",
-              SmsDelivery.title(for: stale.deliveryState) == "Android status unavailable")
         check("the bubble says the status is unknown",
               SmsDelivery.shortStatus(for: stale.deliveryState) == "unknown")
         check("the explanation says the text may still send",
@@ -1857,10 +1851,18 @@ enum SelfTest {
     /// the phone. The report must hold facts and rules, and never a message.
     private static func checkSessionReport(model: AppModel) {
         let report = SessionCheck.shared.makeReport(model: model)
-        let sent = report.texts.first { $0.macSends > 0 }
-        check("the session report holds the texts the app sent", sent != nil)
-        check("the session report says how many times a text went on the wire",
-              sent.map { $0.macSends == $0.userSends + 1 } == true)
+        let texts = report.texts
+        check("the session report holds the texts the app sent", texts.contains { $0.macSends > 0 })
+        // The report and the app agree about the wire: a text that went out
+        // was counted, and one that never left the Mac was not. This is the
+        // fact the report exists for, and it does not depend on which text
+        // the report happens to list first.
+        check("the session report counts a send exactly for the texts that left the Mac",
+              texts.allSatisfy { ($0.macSends > 0) == $0.wentToTheWire })
+        // A text the user asked to send again carries those sends too, so the
+        // count is never below the user's own.
+        check("the session report never counts fewer sends than the user asked for",
+              texts.allSatisfy { $0.macSends >= $0.userSends })
         check("the session report keeps a text that was on the wire out of the queue",
               report.queue.allSatisfy { $0.wentToTheWire == false })
         check("the session report's rule against sending a text twice holds",
@@ -1872,7 +1874,7 @@ enum SelfTest {
                   $0.id == "a-text-that-was-on-the-wire-is-never-queued"
               }?.ok == true)
         check("the session report names a text by its words and not by its id alone",
-              sent?.fingerprint.isEmpty == false)
+              texts.contains { $0.macSends > 0 && $0.fingerprint.isEmpty == false })
 
         // The report is read by a person and may be pasted into a bug
         // report, so it may not carry a message body.

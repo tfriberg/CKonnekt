@@ -22,20 +22,6 @@ public enum DeviceRouting {
         return pairedDeviceIDs.first
     }
 
-    /// The phone a retry must go to.
-    ///
-    /// The original target always wins. A retry is never redirected to a
-    /// phone the user selected after the first attempt. When there was no
-    /// original target, the current selection is used.
-    public static func retryDeviceID(
-        original: String?,
-        selected: String?,
-        pairedDeviceIDs: [String]
-    ) -> String? {
-        if let original, original.isEmpty == false { return original }
-        return selectedDeviceID(selected: selected, pairedDeviceIDs: pairedDeviceIDs)
-    }
-
     /// The name and exact id of another phone known to the app.
     public struct PhoneIdentity: Sendable, Equatable {
         public let name: String

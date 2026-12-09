@@ -116,6 +116,21 @@ sources and are recorded in `docs/research/protocol.md`.
 - Build and install: `./build.sh`. Add `--open` to restart the app with the
   new build. The build shows warnings; fix them.
 - Unit tests: `swift test --scratch-path ~/Library/Developer/CKonnekt/test-build`.
+- A push runs the unit tests by itself, through `tools/pre-push.sh`. Install
+  it once per clone with `ln -sf ../../tools/pre-push.sh .git/hooks/pre-push`.
+  `PUSH_FULL=1 git push` also builds the app and runs the self-test;
+  `SKIP_TESTS=1 git push` is for a push that touches no code. Nothing else
+  runs the tests: the origin is Forgejo without a workflow runner, and
+  `.github/workflows/ci.yml` needs a GitHub remote this clone does not have.
+- The tests and the self-test have different jobs, and neither should repeat
+  the other. A unit test pins a rule in `CKonnektKit` without a store; the
+  self-test proves the app is wired to that rule on a real store. When both
+  could check the same thing, the rule belongs in the unit test and the
+  wiring in the self-test.
+- Prose is not behaviour. The words a user reads are written down once, in
+  the test named for the vocabulary (`SmsDelivery` has one), and the rest of
+  the tests ask what the app does. Do not assert the same sentence in a unit
+  test, the self-test, and the docs. Leave no code that only a test calls.
 - Self-test (the app's real functions on a throwaway store): `tools/selftest.sh`.
   Exit 0 when every check passes. Add a check for every story with logic in
   `SelfTest.swift`.
