@@ -2,49 +2,54 @@ import Foundation
 
 /// The files in a drop.
 ///
-/// A drop can hold a folder, and a folder holds more files than anyone
-/// wants to send by accident. The files are counted first, and a drop with
-/// more files than the app takes is refused with a message.
+/// A drop carries files, not folders. A folder holds more files than anyone
+/// wants to send by accident, and sending the files inside one says nothing
+/// about the shape it had; that is a feature of its own, and 1.0 does not
+/// have it. A folder is refused with a sentence that says so, rather than
+/// doing nothing at all.
 public enum DroppedFiles {
     /// The most files one drop may carry.
     public static let maximumFiles = 50
 
-    /// The files a drop carries.
+    /// What a drop should do.
     ///
-    /// A folder is opened and the files inside it are sent. The walk stops
-    /// one file over the limit, so the caller can say how many there were
-    /// without walking a whole disk.
-    public static func expand(_ urls: [URL], maximum: Int = maximumFiles) -> [URL] {
-        var files: [URL] = []
-        for url in urls {
-            guard files.count <= maximum else { break }
-            var isDirectory: ObjCBool = false
-            guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory) else { continue }
-            if isDirectory.boolValue {
-                files += contents(of: url, maximum: maximum + 1 - files.count)
-            } else {
-                files.append(url)
-            }
-        }
-        return files
+    /// Every place a drop can land — the menu bar icon, the window, and the
+    /// Files page — asks this one rule, so a drop behaves the same way
+    /// wherever it lands.
+    public enum Outcome: Equatable {
+        /// The files to send.
+        case send([URL])
+        /// Why nothing is sent, in the words the user reads.
+        case refuse(String)
     }
 
-    /// The files inside a folder.
-    private static func contents(of folder: URL, maximum: Int) -> [URL] {
-        guard maximum > 0 else { return [] }
+    /// What a drop of these items should do.
+    public static func outcome(for urls: [URL], maximum: Int = maximumFiles) -> Outcome {
         var files: [URL] = []
-        let keys: [URLResourceKey] = [.isRegularFileKey]
-        guard let walker = FileManager.default.enumerator(
-            at: folder,
-            includingPropertiesForKeys: keys,
-            options: [.skipsHiddenFiles, .skipsPackageDescendants]
-        ) else { return [] }
-        for case let url as URL in walker {
-            guard files.count < maximum else { break }
-            let values = try? url.resourceValues(forKeys: Set(keys))
-            guard values?.isRegularFile == true else { continue }
+        for url in urls {
+            var isDirectory: ObjCBool = false
+            guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory) else {
+                continue
+            }
+            if isDirectory.boolValue { return .refuse(foldersAreNotSent) }
             files.append(url)
         }
-        return files
+        if files.isEmpty { return .refuse(nothingToSend) }
+        if files.count > maximum { return .refuse(tooManyFiles(maximum)) }
+        return .send(files)
+    }
+
+    /// The words a drop with a folder in it is refused with.
+    public static let foldersAreNotSent =
+        "Folders are not sent yet. Drop the files inside it, or use Send File…"
+
+    /// The words a drop with nothing in it is refused with.
+    public static let nothingToSend =
+        "There was nothing in that drop to send. A file that is not there "
+        + "cannot be sent."
+
+    /// The words a drop with more files than the app takes is refused with.
+    public static func tooManyFiles(_ maximum: Int = maximumFiles) -> String {
+        "Only \(maximum) files can be sent at once. Drop fewer files."
     }
 }

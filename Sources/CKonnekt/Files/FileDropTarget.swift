@@ -48,22 +48,14 @@ final class DropView: NSView {
 
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
         guard let urls = fileURLs(from: sender) else { return false }
-        let files = DroppedFiles.expand(urls)
-        guard files.isEmpty == false else { return false }
-        guard files.count <= DroppedFiles.maximumFiles else {
-            NSApp.presentError(
-                NSError(
-                    domain: "CKonnekt",
-                    code: 1,
-                    userInfo: [NSLocalizedDescriptionKey:
-                        "Only \(DroppedFiles.maximumFiles) files can be sent at once. "
-                            + "\(files.count) files were dropped."]
-                )
-            )
+        switch DroppedFiles.outcome(for: urls) {
+        case .send(let files):
+            onDrop?(files)
+            return true
+        case .refuse(let message):
+            DropAlert.show(message)
             return false
         }
-        onDrop?(files)
-        return true
     }
 
     /// The files in the drag.

@@ -18,45 +18,76 @@ struct DroppedFilesTests {
         return folder
     }
 
-    @Test("A file that was dropped is the file itself")
+    @Test("A drop of one file sends that file")
     func oneFile() throws {
         let folder = try makeFolder("one", files: 1)
         defer { try? FileManager.default.removeItem(at: folder) }
         let file = folder.appending(path: "file-0.txt")
 
-        let files = DroppedFiles.expand([file])
-        #expect(files == [file])
+        #expect(DroppedFiles.outcome(for: [file]) == .send([file]))
     }
 
-    @Test("A folder that was dropped sends the files inside it")
+    @Test("A drop of several files sends all of them")
+    func severalFiles() throws {
+        let folder = try makeFolder("several", files: 3)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let files = (0..<3).map { folder.appending(path: "file-\($0).txt") }
+
+        #expect(DroppedFiles.outcome(for: files) == .send(files))
+    }
+
+    @Test("A drop of a folder says folders are not sent")
     func folder() throws {
         let folder = try makeFolder("folder", files: 3)
         defer { try? FileManager.default.removeItem(at: folder) }
 
-        let files = DroppedFiles.expand([folder])
-        #expect(files.count == 3)
-        // The temporary folder is a link to the real one, so the paths are
-        // compared the way the file system sees them.
-        let root = folder.resolvingSymlinksInPath().path
-        #expect(files.allSatisfy { $0.resolvingSymlinksInPath().path.hasPrefix(root) })
+        #expect(
+            DroppedFiles.outcome(for: [folder])
+                == .refuse(DroppedFiles.foldersAreNotSent)
+        )
     }
 
-    @Test("A drop with more files than the app takes is refused")
-    func tooManyFiles() throws {
-        let folder = try makeFolder("many", files: 60)
+    @Test("A folder among files refuses the whole drop")
+    func folderAmongFiles() throws {
+        let folder = try makeFolder("mixed", files: 1)
         defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appending(path: "file-0.txt")
+        let nested = folder.appending(path: "nested", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: nested, withIntermediateDirectories: true)
 
-        let files = DroppedFiles.expand([folder])
-        // The walk stops one file over the limit, so the app can say how
-        // many there were without walking the whole folder.
-        #expect(files.count == DroppedFiles.maximumFiles + 1)
-        #expect(files.count > DroppedFiles.maximumFiles)
+        #expect(
+            DroppedFiles.outcome(for: [file, nested])
+                == .refuse(DroppedFiles.foldersAreNotSent)
+        )
     }
 
     @Test("A file that is not there is not sent")
     func missingFile() {
         let missing = FileManager.default.temporaryDirectory
             .appending(path: "CKonnekt-tests-missing.txt")
-        #expect(DroppedFiles.expand([missing]).isEmpty)
+
+        #expect(
+            DroppedFiles.outcome(for: [missing])
+                == .refuse(DroppedFiles.nothingToSend)
+        )
+    }
+
+    @Test("A drop with more files than the app takes says so")
+    func tooManyFiles() throws {
+        let folder = try makeFolder("many", files: 60)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let files = (0..<60).map { folder.appending(path: "file-\($0).txt") }
+
+        #expect(
+            DroppedFiles.outcome(for: files)
+                == .refuse(DroppedFiles.tooManyFiles())
+        )
+    }
+
+    @Test("The most files one drop carries is said to the user once")
+    func limitIsSaidOnce() {
+        #expect(DroppedFiles.tooManyFiles().contains("\(DroppedFiles.maximumFiles)"))
+        #expect(DroppedFiles.foldersAreNotSent.isEmpty == false)
+        #expect(DroppedFiles.nothingToSend.isEmpty == false)
     }
 }

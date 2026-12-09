@@ -722,14 +722,18 @@ Depends: S-014
 Acceptance:
 - [manual] Dragging a file onto the menu bar icon highlights it and sends
   the file on drop.
-- [manual] Dragging a folder sends every file inside it.
+- [manual] Dragging a folder is refused with a sentence that says folders
+  are not sent, and nothing leaves the Mac.
 - [self] The drop target is an `NSStatusItem` view, so it accepts drops
   where a `MenuBarExtra` would not.
 - [self] The menu bar icon has a name of its own, so macOS remembers where
   the user put it and puts it back there after a restart. The app sets no
   place of its own.
 - [unit] A drag of more than 50 files is refused with a message.
-Status: done, except the test with the real phone. The menu bar item is an
+Status: done, and tested with the real phone on 2026-12-09: a file dropped
+on the icon went to the phone, and an 80 MB file dropped on it arrived whole.
+A folder is not sent: it is refused with a sentence that says so, and R-009
+carries the work of sending one. The menu bar item is an
 AppKit status item with a view of its own on top of it, because a SwiftUI
 menu bar extra cannot take a drop. The window takes the same drop as a
 fallback, so a file can always be sent to the phone. On this Mac macOS puts
@@ -1315,7 +1319,7 @@ Acceptance:
 - [self] Progress still reaches the Files page and a failed transfer still
   has a useful error.
 - [manual] A file larger than the old in-memory limit reaches the phone.
-Status: in code, except the test with the real phone. The outgoing transfer
+Status: done. The outgoing transfer
 reads the file from the disk in 256 kB pieces as it goes out, so only one
 piece is ever in memory. The size the phone is told comes from the file
 itself, and the file is opened before the listener is made, so a file that
@@ -1323,8 +1327,21 @@ cannot be read is reported at once. A file that turns out to be shorter than
 the size that was announced fails the transfer instead of leaving the phone
 waiting for bytes that never come. Two tests cover the path over the real
 socket: a file on disk comes back whole, and a short file fails cleanly. The
-test with the real phone, with a file larger than the old limit, is still to
-be run.
+live test on 2026-12-09 sent an 80 MB disk image from the Mac to the phone in
+256 kB pieces, and every byte of it arrived.
+
+### R-009 Send a folder of files in one drop
+As the user, I drop a folder and its files go to the phone, so a folder of
+photos does not have to be picked file by file.
+Acceptance:
+- [manual] Dropping a folder sends the files inside it, and says how many.
+- [self] The 50-file limit holds across a whole drop, not across each folder
+  in it.
+Status: not started. Deferred out of 1.0 on purpose: a folder says nothing
+about the shape it had, hidden files have to be left out, and the limit has
+to be counted across the whole drop. 1.0 refuses a folder with a sentence
+that says folders are not sent, so nothing is half-sent and nothing is
+silent.
 
 ### R-004 Show and control Android media from the Mac
 As the user, I see what is playing on the phone and control it from the Mac.

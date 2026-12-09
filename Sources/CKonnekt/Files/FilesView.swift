@@ -1,7 +1,7 @@
 import AppKit
+import CKonnektKit
 import SwiftData
 import SwiftUI
-import UniformTypeIdentifiers
 
 /// The files that are moving to or from the phone.
 ///
@@ -10,7 +10,6 @@ import UniformTypeIdentifiers
 struct FilesView: View {
     @Environment(AppModel.self) private var model
     @Query(sort: \Transfer.timestamp, order: .reverse) private var transfers: [Transfer]
-    @State private var isDropTargeted = false
 
     var body: some View {
         Group {
@@ -38,8 +37,8 @@ struct FilesView: View {
             }
             .help("Send a file to your device")
         }
-        .onDrop(of: [UTType.fileURL], isTargeted: $isDropTargeted) { providers in
-            send(providers)
+        .dropDestination(for: URL.self) { urls, _ in
+            return send(urls)
         }
     }
 
@@ -57,20 +56,19 @@ struct FilesView: View {
     }
 
     /// Sends the files that were dropped on the page.
-    private func send(_ providers: [NSItemProvider]) -> Bool {
-        var sent = false
-        // Capture the target when the drop starts. Loading the dropped URL
-        // can finish after the user selects another phone.
-        let deviceId = model.selectedDevice?.id
-        for provider in providers {
-            guard provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) else { continue }
-            _ = provider.loadObject(ofClass: URL.self) { url, _ in
-                guard let url else { return }
-                Task { @MainActor in model.sendFile(at: url, to: deviceId) }
-            }
-            sent = true
+    ///
+    /// A dropped folder is opened and the files inside it are sent, exactly
+    /// as on the menu bar icon and the window. The one rule for what a drop
+    /// carries lives in `DroppedFiles`, so the page cannot drift from them.
+    private func send(_ urls: [URL]) -> Bool {
+        switch DroppedFiles.outcome(for: urls) {
+        case .send(let files):
+            model.sendFiles(files)
+            return true
+        case .refuse(let message):
+            DropAlert.show(message)
+            return true
         }
-        return sent
     }
 }
 

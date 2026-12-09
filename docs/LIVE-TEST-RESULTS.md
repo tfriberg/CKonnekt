@@ -1039,3 +1039,48 @@ live test. Two things are still not settled, and they are not in this list:
   is T-01, which passed. The reconnect by hand from the menu has not been
   run.
 - **T-16, the calls that came in.** It needs a second phone to ring this one.
+
+### T-09 dropped from the menu bar, and a file larger than the old limit — pass
+
+The drag went to the menu bar icon, not the Files page. An 80 MB disk image
+went out in 256 kB pieces and finished with every byte counted:
+
+    20:31:44.862  sending kdeconnect.share.request
+    20:31:45.135  transferProgress(…, 262144/80647966)
+    …
+    20:31:5x.xxx  transferFinished(…, ok: true)
+
+The transfer table agrees: `Rex-1.0.0-2275.dmg`, 80 647 966 bytes sent of
+80 647 966. That is R-003's live test and S-016's file drop in one gesture,
+and it is the largest file the app has ever sent.
+
+### A folder dropped on the menu bar — nothing happened, and that is now a sentence
+
+Dropping a folder did nothing at all. The drag was accepted and then nothing
+was sent and nothing was said, which is the worst of the three possible
+answers.
+
+**What was wrong.** There were three places a drop could land, and they did
+not agree. The menu bar icon opened a folder and sent the files inside it.
+The window's drop target did the same. The Files page handed the folder
+straight to the send path, which builds a transfer row from a directory and
+returns without sending anything — so the page was silent. The menu bar's
+own expansion was not obviously better: a drop that sent four files out of an
+app bundle (`Info.plist`, `InfoPlist.strings`, `CodeResources`, `HoRNDIS`)
+looked like a success and was not one.
+
+**The decision.** 1.0 sends files, not folders. Sending a folder needs a
+shape, a rule for hidden files, and a limit counted across the whole drop,
+and none of that is worth a stable release. R-009 carries it.
+
+**The fix.** One rule, `DroppedFiles.outcome`, is asked by all three places.
+A file is sent. A folder is refused with **Folders are not sent yet. Drop the
+files inside it, or use Send File…**. A drop of more than 50 files is refused
+with one sentence. A drop that holds nothing that can be sent says so. The
+Files page now uses `.dropDestination`, so it reads the whole drop at once
+instead of loading each item by itself.
+
+**What is still to be seen on screen.** The Files page's own drop path is the
+one that was silent, and a drop cannot be driven by the accessibility driver.
+It is built, its rule is covered by six unit tests and two self-test checks,
+and the folder sentence is to be confirmed by hand.

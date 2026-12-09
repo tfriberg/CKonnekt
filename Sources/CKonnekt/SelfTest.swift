@@ -2565,7 +2565,8 @@ enum SelfTest {
     }
 
     /// The files that are dropped on the app.
-    private static func checkDrops() {        let folder = FileManager.default.temporaryDirectory
+    private static func checkDrops() {
+        let folder = FileManager.default.temporaryDirectory
             .appending(path: "CKonnekt-selftest-drops", directoryHint: .isDirectory)
         try? FileManager.default.removeItem(at: folder)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -2576,13 +2577,27 @@ enum SelfTest {
             try? Data("hello".utf8).write(to: file)
         }
 
+        // The three places a drop can land all ask the one rule, so what the
+        // menu bar icon refuses is what the Files page refuses.
         let one = folder.appending(path: "file-0.txt")
-        check("a dropped file is the file itself", DroppedFiles.expand([one]) == [one])
+        check("a dropped file is sent", DroppedFiles.outcome(for: [one]) == .send([one]))
 
-        let files = DroppedFiles.expand([folder])
-        check("a dropped folder sends the files inside it", files.count == DroppedFiles.maximumFiles + 1)
-        check("a drop of too many files is refused",
-              files.count > DroppedFiles.maximumFiles)
+        switch DroppedFiles.outcome(for: [folder]) {
+        case .send:
+            check("a dropped folder is refused with a reason", false)
+        case .refuse(let message):
+            check("a dropped folder is refused with a reason",
+                  message == DroppedFiles.foldersAreNotSent)
+        }
+
+        let files = (0..<60).map { folder.appending(path: "file-\($0).txt") }
+        switch DroppedFiles.outcome(for: files) {
+        case .send:
+            check("a drop of too many files is refused with a reason", false)
+        case .refuse(let message):
+            check("a drop of too many files is refused with a reason",
+                  message == DroppedFiles.tooManyFiles())
+        }
     }
 
     /// An image on the Mac clipboard.

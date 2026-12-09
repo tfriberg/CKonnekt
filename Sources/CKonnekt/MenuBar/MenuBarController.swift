@@ -211,7 +211,7 @@ final class MenuBarController: NSObject, NSMenuDelegate {
             ])
         }
         view.onDrop = { files in MenuState.shared.sendFiles(files) }
-        view.onRefused = { message in MenuBarController.show(message) }
+        view.onRefused = { message in DropAlert.show(message) }
 
         DebugLog.write(
             "[CKonnekt] the menu bar icon: window \(item.button?.window?.frame ?? .zero) "
@@ -424,14 +424,5 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
         item.isEnabled = false
         return item
-    }
-
-    /// Says something to the user, when a drop is refused.
-    private static func show(_ message: String) {
-        let alert = NSAlert()
-        alert.messageText = "Too many files"
-        alert.informativeText = message
-        alert.addButton(withTitle: "OK")
-        alert.runModal()
     }
 }

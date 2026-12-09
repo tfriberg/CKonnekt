@@ -50,17 +50,14 @@ final class StatusItemDropView: NSView {
         isHighlighted = false
         needsDisplay = true
         guard let urls = fileURLs(from: sender) else { return false }
-        let files = DroppedFiles.expand(urls)
-        guard files.isEmpty == false else { return false }
-        guard files.count <= DroppedFiles.maximumFiles else {
-            onRefused?(
-                "Only \(DroppedFiles.maximumFiles) files can be sent at once. "
-                    + "\(files.count) files were dropped."
-            )
+        switch DroppedFiles.outcome(for: urls) {
+        case .send(let files):
+            onDrop?(files)
+            return true
+        case .refuse(let message):
+            onRefused?(message)
             return false
         }
-        onDrop?(files)
-        return true
     }
 
     /// The files in the drag.

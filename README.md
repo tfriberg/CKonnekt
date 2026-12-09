@@ -107,6 +107,14 @@ macOS delivers the phone's alerts to Notification Center only for an app that
 carries a real signature. An ad-hoc build runs fine, but its alerts stay
 inside the app.
 
+**1.0 ships signed with the `CKonnekt` certificate and is not notarised.**
+Notarisation needs a paid Apple Developer Program membership, which this
+project does not have. On another Mac the first launch therefore asks the
+person to approve the app by hand: System Settings → Privacy & Security →
+**Open Anyway**. Nothing about the app changes after that; only the first
+launch does. When a Developer ID certificate exists, `build.sh` picks it up
+on its own and the app can be notarised without a code change.
+
 Signing needs two things:
 
 1. **A certificate with its private key** in your login keychain. Xcode
