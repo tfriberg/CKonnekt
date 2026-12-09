@@ -153,6 +153,14 @@ sources and are recorded in `docs/research/protocol.md`.
 - Snapshots, seed data, and the self-test refuse to run without `APP_STORE`
   in /tmp.
 - Never test against the real database in `~/Library/Application Support/CKonnekt/`.
+- **Never run the self-test, the unit tests, or a second instance of the app
+  while the live app is connected to the phone.** A second network stack can
+  bind the same wildcard UDP port the live app listens on, and on macOS the
+  new bind silently takes the arriving datagrams; the running app can then
+  announce itself but never hears a phone again until it is restarted. Quit
+  the app first (the tests and the self-test need no running app), and
+  launch the app afterwards. Found the hard way on 2026-12-09 — the run is
+  written up in `docs/LIVE-TEST-RESULTS.md` under T-22.
 - Then check the grid: `tools/grid-lint.sh` and `swift tools/check-layout.swift /tmp/CKonnekt-shots/*-layout.json`. Both print PASS.
 - A change is done when the build has no errors, the tests pass, the grid
   checks pass, and you looked at the light and dark snapshots.

@@ -272,6 +272,11 @@ to a plain address and dials the address, preferring IPv4 and then link-local
 IPv6, and the stock Android client keeps the host name in `MdnsDiscovery` and
 in `NsdResolveQueue` — so a name next to an address is what the reference
 clients do, and what the Mac does now.
+The session on 2026-12-09 added the last behaviour of Reconnect: the press
+binds the announce socket again and starts the search over, before dialling
+the last known address. A socket that could send but never hear — the fault
+that made a restart the only way back onto the network — is healed by the
+press itself. The run is written up in `LIVE-TEST-RESULTS.md` under T-22.
 
 The Mac used to try a device that could not be reached for as long as the
 app ran, once every half minute, for every device that had ever been seen.

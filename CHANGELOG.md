@@ -5,7 +5,15 @@ All notable changes to CKonnekt are recorded here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project uses [semantic versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.0.0] - 2026-12-09
+
+1.0 is not a feature milestone. It is the promise that what is here works on a
+real stock Android phone: every story in `docs/STORIES.md` has been run
+against one, and what is still missing is missing from the protocol rather
+than from the app. The build is signed with the app's own **CKonnekt**
+certificate and is **not notarised**, because notarisation needs a paid Apple
+Developer Program membership. **Signing** in the README says what another Mac
+asks the first time the app is opened.
 
 ### Added
 
@@ -22,8 +30,8 @@ and the project uses [semantic versioning](https://semver.org/).
 - The Mac asks the phone for the conversation a text went to, and asks again
   while the text is on its way. The phone says nothing about a text it was
   asked to send, and the text in the phone's own message list is the only
-  proof that it went out. The bubble now turns into "Android reported sent"
-  instead of "Android status unavailable".
+  proof that it went out. A text that is on the phone's list is folded into
+  the Mac's own bubble instead of showing as a second row.
 - The Mac asks for the conversations that hold a text still waiting when the
   link comes back, and asks again while a text is on its way. An older text
   only comes back in the answer to a question about its own conversation, so
@@ -42,6 +50,21 @@ and the project uses [semantic versioning](https://semver.org/).
 
 ### Changed
 
+- Reconnect does what it says now. The press binds the announce socket again
+  and starts the search over before it dials the last known address, so a
+  Mac that could announce itself but never hear a phone — the fault that made
+  a restart the only way back onto the network — is healed by the press
+  itself. The dial failure log carries the address and the port it tried.
+- A text's state is one quiet word beside the time under its bubble: **sent**,
+  **sending**, **waiting**, **not sent**, **unknown** or **draft**. The longer
+  explanation moved into the tooltip and into VoiceOver, and the bubble's own
+  menu carries **Send again**, **Try again** and **Do not send**, with a
+  warning before a resend, because only the phone can deliver a duplicate.
+- A drop carries files, not folders. The menu bar icon, the window and the
+  Files page all ask one rule, so a folder is refused with a sentence that
+  says folders are not sent, and a drop of more than 50 files is refused with
+  one sentence as well. The Files page used to hand a folder to the send path
+  and quietly do nothing. Sending a folder in one drop is R-009, for 1.1.
 - The action that makes the phone ring is called **Locate** now, in the Device
   menu, on the device card, in the menu bar and in the Features sheet. The
   packet, the five-second cooldown and the rule that a computer is not located
@@ -73,6 +96,30 @@ and the project uses [semantic versioning](https://semver.org/).
 - The Messages page stands on the 4 pt grid. The window can be any width, so
   the page is rounded down to the grid and the few points that are left over
   stay empty. The send button was three points off the grid before.
+
+
+- The Mac says what it can do. It told the phone that it could run commands
+  on it and never did, so it does not say that any more. The README carries a
+  table of the phone's plugins and what CKonnekt does with each one, so the
+  gaps are written down instead of being waited for.
+- A file that goes to the phone is read from the disk as it goes out, in
+  pieces, so a large file no longer asks the Mac for its size in memory
+  first. A file that turns out to be shorter than the size the phone was
+  told fails the transfer, instead of leaving the phone waiting for bytes
+  that never come.
+- An alert that carries a conversation shows the conversation, not only the
+  last message, and a group chat is named after the group. The phone sends
+  the messages of a conversation as objects with a sender and a text; the
+  Mac read them as plain strings and found none of them.
+- An alert the phone calls silent is kept in the app and shown no popup.
+  The phone sends the alerts it already had when the Mac asks for them with
+  that flag, so a repeated alert never sounds again.
+- A one-time code or a password in an alert is shown as the phone sent it,
+  unless the user turns the hiding on in Settings. The stock clients show
+  the text as it was received, and the phone decides what to hide: Android
+  keeps a code out of sight while the phone is locked. The Mac's own hiding
+  is now off to begin with, and the switch is still there for anyone who
+  wants it.
 
 ### Fixed
 
@@ -152,30 +199,6 @@ and the project uses [semantic versioning](https://semver.org/).
   seconds to say so. The answer is also kept for a moment, so a burst of
   tries costs one lookup.
 
-### Changed
-
-- The Mac says what it can do. It told the phone that it could run commands
-  on it and never did, so it does not say that any more. The README carries a
-  table of the phone's plugins and what CKonnekt does with each one, so the
-  gaps are written down instead of being waited for.
-- A file that goes to the phone is read from the disk as it goes out, in
-  pieces, so a large file no longer asks the Mac for its size in memory
-  first. A file that turns out to be shorter than the size the phone was
-  told fails the transfer, instead of leaving the phone waiting for bytes
-  that never come.
-- An alert that carries a conversation shows the conversation, not only the
-  last message, and a group chat is named after the group. The phone sends
-  the messages of a conversation as objects with a sender and a text; the
-  Mac read them as plain strings and found none of them.
-- An alert the phone calls silent is kept in the app and shown no popup.
-  The phone sends the alerts it already had when the Mac asks for them with
-  that flag, so a repeated alert never sounds again.
-- A one-time code or a password in an alert is shown as the phone sent it,
-  unless the user turns the hiding on in Settings. The stock clients show
-  the text as it was received, and the phone decides what to hide: Android
-  keeps a code out of sight while the phone is locked. The Mac's own hiding
-  is now off to begin with, and the switch is still there for anyone who
-  wants it.
 
 ## [0.2.0] - 2026-11-28
 

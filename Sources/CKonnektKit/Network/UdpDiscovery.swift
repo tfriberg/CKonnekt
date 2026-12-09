@@ -204,6 +204,33 @@ public final class UdpDiscovery: @unchecked Sendable {
         lock.withLock { self.identity = identity }
     }
 
+    /// Binds the announce socket again.
+    ///
+    /// A socket that sends and never hears is not worth diagnosing from the
+    /// inside: nothing arrives, so nothing says why. The user pressing
+    /// Reconnect is the word that the network state is stale, so the socket
+    /// is made fresh — the same thing a restart of the app does — and the
+    /// next announce goes out of the new bind. Nothing else changes: the
+    /// identity, the port and the answering rules are all kept. The port
+    /// the new bind took comes back, because it can change.
+    @discardableResult
+    public func restart() async -> UInt16? {
+        let (identity, tcpPort) = lock.withLock { (self.identity, self.tcpPort) }
+        guard let identity else { return nil }
+        stop()
+        do {
+            let port = try await start(identity: identity, tcpPort: tcpPort)
+            DebugLog.write("[CKonnekt] the announce socket is bound again")
+            return port
+        } catch {
+            DebugLog.write(
+                "[CKonnekt] the announce socket could not be bound again: "
+                    + "\(error.localizedDescription)"
+            )
+            return nil
+        }
+    }
+
     /// Stops listening and broadcasting.
     public func stop() {
         let (channel, task) = lock.withLock { () -> (Channel?, RepeatedTask?) in

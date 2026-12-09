@@ -1084,3 +1084,47 @@ instead of loading each item by itself.
 one that was silent, and a drop cannot be driven by the accessibility driver.
 It is built, its rule is covered by six unit tests and two self-test checks,
 and the folder sentence is to be confirmed by hand.
+
+### T-22, the reconnect by hand — the button fired, and two faults were found under it
+
+The user pressed **Reconnect Liberty X** twice while the phone read as
+Offline, on 2026-12-09 at 20:46 and 21:19. Both times the Mac dialled at
+once — the log shows the burst of tries starting within milliseconds of the
+press — and both times the phone could not be reached, so the Mac gave up
+and waited, the way it is built to. The button was never the problem. Two
+faults were underneath it, and they explain why "only a restart of the app
+ever connects".
+
+**The first fault was mine, and it made the Mac deaf.** Between 20:41 and
+20:42 the self-test and the unit tests were run while the live app was
+connected. A second copy of the network stack was bound to the same
+wildcard UDP port the app was listening on, and from then on the app could
+announce itself but never heard a single datagram from the network: the
+phone's and Vostok's announces arrived on the wire and were delivered to
+nobody. A sighting never fired, so the Mac never re-dialled a phone that
+was announcing itself. Relaunching the app made a fresh bind, and the
+phone's announce was heard within a minute — at 21:56:44, then again after
+the rebuild at 22:17. This is why a restart always connected.
+
+**The second fault was the phone's, and it made the phone mute.** From
+20:32:58 the phone's KDE Connect app had been frozen by GrapheneOS. Its
+TCP port still accepted connections — the kernel holds the socket — but
+every TLS handshake was reset by the frozen app (`errno 54` from this Mac),
+and it sent no announces at all. The phone's own app said the paired Mac
+was **not reachable**, which is the same fact from the other side. Nothing
+the Mac can do reaches a phone whose app is frozen; the stock desktop
+client waits for the phone to announce itself, and so does this one.
+
+**What changed in the app.** Reconnect now does what the user means by it.
+It binds the announce socket again — a fresh bind, the thing a restart
+does — and starts the search over, before dialling the last known address.
+A socket that had gone deaf is therefore healed by the press instead of by
+a restart. The dial failure log now carries the port it tried
+(`connect to 192.168.1.233:1716 failed: …`), so the next diagnosis starts
+from the answer instead of from a guess. The card still flashes
+**Connecting…** while the burst runs.
+
+**What is left for T-22.** One clean run with the fixed build: turn the
+phone's Wi-Fi off, wait for **Offline**, press **Reconnect**, turn the
+Wi-Fi back on. The launch path — the same code Reconnect calls — has
+connected on its own three times today, at 19:14, 21:55 and 22:17.

@@ -168,7 +168,7 @@ public final class LinkProvider: @unchecked Sendable {
             } catch {
                 lastError = error
                 DebugLog.write(
-                    "[CKonnekt] connect to \(host) failed: \(error.localizedDescription)"
+                    "[CKonnekt] connect to \(host):\(port) failed: \(error.localizedDescription)"
                 )
             }
         }
@@ -215,7 +215,7 @@ public final class LinkProvider: @unchecked Sendable {
             } catch {
                 lastError = error
                 DebugLog.write(
-                    "[CKonnekt] connect to \(candidate.address) failed: \(error.localizedDescription)"
+                    "[CKonnekt] connect to \(candidate.address):\(port) failed: \(error.localizedDescription)"
                 )
             }
         }

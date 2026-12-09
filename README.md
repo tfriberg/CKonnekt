@@ -25,7 +25,8 @@ account, no server, and nothing leaves the machine.
 ## The menu bar icon
 
 CKonnekt lives in the menu bar. The icon opens the menu with the commands
-that act on each device, and it takes a file drop.
+that act on each device, and it takes a file drop. A drop carries files, not
+folders: a folder is refused with a sentence that says so.
 
 macOS decides where the icon sits, and it remembers the place you put it. If
 the icon is not where you want it, drag it with the Command key held down.

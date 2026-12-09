@@ -368,4 +368,58 @@ struct UdpDiscoveryTests {
 
         #expect(macLog.found.isEmpty)
     }
+
+    /// The announce socket can be bound again and hears the network again.
+    ///
+    /// A socket that sends and never hears is what a Reconnect press is
+    /// for: the bind is made fresh, and what arrives afterwards is heard.
+    @Test("Restarting the announce socket keeps it hearing the network")
+    func restartKeepsTheSocketHearing() async throws {
+        let group = MultiThreadedEventLoopGroup(numberOfThreads: 2)
+        defer { Task { try? await group.shutdownGracefully() } }
+
+        let macId = DeviceId.generate()
+        let macIdentity = DeviceIdentity(id: macId, name: "Mac")
+
+        let macLog = UdpLog()
+        let mac = UdpDiscovery(
+            ownDeviceId: macId,
+            configuration: .init(
+                listenPort: 0,
+                broadcastAddress: "127.0.0.1",
+                broadcastPort: nil,
+                broadcastInterval: 3600,
+                acceptsLoopback: true
+            ),
+            eventLoopGroup: group
+        ) { event in
+            if case .found(let device) = event { macLog.record(device) }
+        }
+        try await mac.start(identity: macIdentity, tcpPort: 1716)
+        defer { mac.stop() }
+
+        // The bind is made fresh. The port it took can change, so the phone
+        // asks where the Mac listens now, the way it does on the network.
+        let reboundPort = try #require(await mac.restart())
+
+        let phoneId = DeviceId.generate()
+        let phone = UdpDiscovery(
+            ownDeviceId: phoneId,
+            configuration: .init(
+                listenPort: 0,
+                broadcastAddress: "127.0.0.1",
+                broadcastPort: reboundPort,
+                broadcastInterval: 3600,
+                acceptsLoopback: true
+            ),
+            eventLoopGroup: group
+        ) { _ in }
+        try await phone.start(
+            identity: DeviceIdentity(id: phoneId, name: "Test Phone"),
+            tcpPort: 1717
+        )
+        defer { phone.stop() }
+
+        try await waitForDevice(macLog)
+    }
 }

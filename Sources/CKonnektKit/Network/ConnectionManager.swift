@@ -2546,6 +2546,15 @@ public final class ConnectionManager: @unchecked Sendable {
     /// which happens when the device was never seen with one.
     @discardableResult
     public func reconnect(deviceId: String) -> Bool {
+        // The user is saying the network state is stale. The announce socket
+        // is bound again and the search starts over, so a phone that is
+        // announcing itself is heard even when the old socket had gone
+        // deaf — the thing a restart of the app would have fixed.
+        let (discovery, udp) = lock.withLock { () -> (PeerDiscovery?, UdpDiscovery?) in
+            (self.discovery, self.udpDiscovery)
+        }
+        discovery?.restart()
+        Task { await udp?.restart() }
         let found = lock.withLock { () -> DiscoveredDevice? in
             guard let peer = peers[deviceId] else { return nil }
             peer.retry?.cancel()
