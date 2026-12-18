@@ -3,9 +3,11 @@
 # Build products live in ~/Library/Developer/CKonnekt, outside the repo
 # (and outside Dropbox or iCloud, which would try to sync them).
 #
-# Usage: ./build.sh            release build, install
+# Usage: ./build.sh            release build for this Mac, install
 #        ./build.sh --debug    debug build, install
 #        ./build.sh --open     install, then quit the running copy and open the new one
+#        ./build.sh --arch arm64|x86_64|universal
+#                              build another architecture, or both in one app
 #        ./build.sh --sign "Developer ID Application: Name (TEAMID)"
 #                              sign with that identity, not the one we pick
 set -euo pipefail
@@ -58,6 +60,7 @@ commit=$(git -C "$here" rev-parse --short=12 HEAD 2>/dev/null || echo unknown)
 # the certificate chain without Apple's intermediate certificate.
 args=("$@")
 requested=""
+requested_arch=""
 index=1
 while (( index <= ${#args} )); do
   arg="${args[$index]}"
@@ -68,6 +71,15 @@ while (( index <= ${#args} )); do
       [[ -n "$requested" ]] || { echo "build failed: --sign needs an identity"; exit 1; }
       ;;
     --sign=*) requested="${arg#--sign=}" ;;
+    --arch)
+      (( index++ ))
+      requested_arch="${args[$index]:-}"
+      [[ -n "$requested_arch" ]] || { echo "build failed: --arch needs arm64, x86_64 or universal"; exit 1; }
+      ;;
+    --arch=*)
+      requested_arch="${arg#--arch=}"
+      [[ -n "$requested_arch" ]] || { echo "build failed: --arch needs arm64, x86_64 or universal"; exit 1; }
+      ;;
   esac
   (( index++ ))
 done
@@ -107,13 +119,61 @@ if [[ "$identity" =~ '^[0-9A-Fa-f]{40}$' ]]; then
   [[ -n "$found" ]] && identity_name=$(print -r -- "$found" | sed 's/.*"\(.*\)".*/\1/')
 fi
 
-build_log=$(mktemp)
-build_ok=1
-swift build -c "$config" --package-path "$here" --scratch-path "$scratch" > "$build_log" 2>&1 || build_ok=0
-grep -E "error|warning|Build complete" "$build_log" | grep -v "^\[" || true
-rm -f "$build_log"
-[[ "$build_ok" == 1 ]] || { echo "build failed"; exit 1; }
-bin="$scratch/$config/$name"
+# By default the app is built for this Mac. A named architecture is built
+# with the SDK's triple, so either Mac can cross-build the other; universal
+# builds both and merges them with lipo.
+host_arch=$(uname -m)
+arch="${requested_arch:-$host_arch}"
+case "$arch" in
+  arm64|x86_64) build_archs=("$arch") ;;
+  universal)
+    if [[ "$host_arch" == "arm64" ]]; then
+      build_archs=(arm64 x86_64)
+    else
+      build_archs=(x86_64 arm64)
+    fi
+    ;;
+  *) echo "build failed: unknown architecture '$arch' (use arm64, x86_64 or universal)"; exit 1 ;;
+esac
+minimum_os=$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$here/Info.plist.in")
+[[ -n "$minimum_os" ]] || { echo "build failed: missing LSMinimumSystemVersion"; exit 1; }
+built_bins=()
+for build_arch in "${build_archs[@]}"; do
+  build_log=$(mktemp)
+  build_ok=1
+  # The native build gets no triple; SwiftPM then builds for the host. The
+  # scratch's release symlink points at whichever triple was built most
+  # recently, so the binary is taken from the bin path SwiftPM reports for
+  # the build that just ran, never from the symlink.
+  triple_args=()
+  if [[ "$build_arch" != "$host_arch" ]]; then
+    triple_args=(--triple "$build_arch-apple-macosx$minimum_os")
+  fi
+  swift build -c "$config" --package-path "$here" --scratch-path "$scratch" \
+    "${triple_args[@]}" > "$build_log" 2>&1 || build_ok=0
+  arch_bin=""
+  if [[ "$build_ok" == 1 ]]; then
+    bin_path=$(swift build --show-bin-path -c "$config" --package-path "$here" \
+      --scratch-path "$scratch" "${triple_args[@]}" | tail -1)
+    arch_bin="$bin_path/$name"
+  fi
+  if (( ${#build_archs} > 1 )); then
+    grep -E "error|warning|Build complete" "$build_log" | grep -v "^\[" | sed "s/^/$build_arch: /" || true
+  else
+    grep -E "error|warning|Build complete" "$build_log" | grep -v "^\[" || true
+  fi
+  rm -f "$build_log"
+  [[ "$build_ok" == 1 ]] || { echo "build failed ($build_arch)"; exit 1; }
+  [[ -x "$arch_bin" ]] || { echo "build failed: no $build_arch binary"; exit 1; }
+  built_bins+=("$arch_bin")
+done
+if (( ${#built_bins} > 1 )); then
+  mkdir -p "$scratch/universal/$config"
+  bin="$scratch/universal/$config/$name"
+  lipo -create "${built_bins[@]}" -output "$bin"
+else
+  bin="${built_bins[1]}"
+fi
 [[ -x "$bin" ]] || { echo "build failed"; exit 1; }
 # swift build can report success while an edited file failed to compile. Catch that.
 # The build database is written when the build finishes, so it is the stamp of
@@ -229,7 +289,8 @@ if ! codesign --verify --deep --strict "$app" 2>/dev/null; then
   exit 1
 fi
 team=$(codesign -dv --verbose=4 "$app" 2>&1 | sed -n 's/^TeamIdentifier=//p')
-echo "installed $app (signed: ${identity_name}${team:+, team: $team})"
+app_archs=$(lipo -archs "$app/Contents/MacOS/$name")
+echo "installed $app ($app_archs, signed: ${identity_name}${team:+, team: $team})"
 if [[ "$identity" == "-" ]]; then
   echo "warning: no Developer ID, CKonnekt or Apple Development certificate was found; the app is signed ad hoc and Notification Center is blocked for it"
   echo "         run tools/setup-signing.sh to make this Mac ready to sign"

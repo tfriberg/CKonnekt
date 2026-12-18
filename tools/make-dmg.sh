@@ -15,7 +15,16 @@ app="${CKONNEKT_APP:-$HOME/Applications/CKonnekt.app}"
 version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' \
   "$app/Contents/Info.plist" 2>/dev/null || true)
 [[ -n "$version" ]] || { echo "dmg failed: the app has no version"; exit 1; }
-out="${1:-$HOME/Library/Developer/CKonnekt/releases/CKonnekt-$version.dmg}"
+binary="$app/Contents/MacOS/CKonnekt"
+[[ -x "$binary" ]] || { echo "dmg failed: no app binary at $binary"; exit 1; }
+archs=$(lipo -archs "$binary" 2>/dev/null) || { echo "dmg failed: cannot read architectures of $binary"; exit 1; }
+case "$archs" in
+  x86_64) arch=x86_64 ;;
+  arm64) arch=arm64 ;;
+  "x86_64 arm64"|"arm64 x86_64") arch=universal ;;
+  *) echo "dmg failed: unexpected architectures '$archs'"; exit 1 ;;
+esac
+out="${1:-$HOME/Library/Developer/CKonnekt/releases/CKonnekt-$version-$arch.dmg}"
 mkdir -p "${out:h}"
 work=$(mktemp -d "${TMPDIR:-/tmp}/ckonnekt-dmg.XXXXXX")
 trap 'rm -rf "$work"' EXIT
