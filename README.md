@@ -13,3 +13,4 @@ Luckily, as a non-programming UX designer, with the help of [BAMA - Build Any Ma
 
 For now it's been tested on Intel macs with MacOS Tahoe (26) and plays well with GrapheneOS (and therefore probably vanilla Android as well).
 
+[![Buy Me A Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-ffdd00?style=for-the-badge&logo=buy-me-a-coffee&logoColor=black)](https://buymeacoffee.com/tfriberg)
