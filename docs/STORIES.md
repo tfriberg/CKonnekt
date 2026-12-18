@@ -277,6 +277,13 @@ binds the announce socket again and starts the search over, before dialling
 the last known address. A socket that could send but never hear — the fault
 that made a restart the only way back onto the network — is healed by the
 press itself. The run is written up in `LIVE-TEST-RESULTS.md` under T-22.
+The clean run came on 2026-12-18 with the fixed build: Wi-Fi was switched off
+on the phone, the card went Offline and the Mac gave up after its three
+tries, **Reconnect** was pressed while the phone was still off and bound the
+announce socket again, then the phone rejoined the network at a new address
+with a new randomized name and **Reconnect** was pressed once more. The Mac
+found the phone at `Android_8BNXN77M.local`, the phone dialled in from
+`192.168.1.102`, and the link was ready in a tenth of a second.
 
 The Mac used to try a device that could not be reached for as long as the
 app ran, once every half minute, for every device that had ever been seen.
@@ -613,7 +620,11 @@ Acceptance:
   `requestReplyId` and the typed message.
 - [manual] A reply typed in the Mac notification appears on the phone.
 - [unit] A notification with no `requestReplyId` gets no reply action.
-Status: done, except the test with the real phone.
+Status: done, and tested with the real phone on 2026-12-18: an SMS arrived
+from an allowed number, the mirrored notification offered **Reply**, the
+reply was typed and sent from the Mac notification, the log recorded
+`sending kdeconnect.notification.reply`, and the phone's own message list
+came back with the reply as its sent copy.
 
 ### S-011 Dismiss on the Mac, cleared on the phone
 As the user, I dismiss a notification on the Mac and it disappears from the
@@ -1052,7 +1063,11 @@ Acceptance:
 - [snap] The empty page says that the phone reports calls as they happen,
   and that the Telephony plugin has to be on for it to do so.
 - [unit] A call with no number still shows, with the kind of call it was.
-Status: done, except the test with the real phone. The protocol has no
+Status: done, and tested with the real phone on 2026-12-18: a call from an
+allowed number rang out while the app was running, the phone sent the
+ringing and missed `kdeconnect.telephony` packets, and the Calls page put
+that call at the top as **Missed — just now** with **Last call event
+received this session: just now**. The protocol has no
 packet for the phone's call log, so the history is what the Mac has seen
 the phone report, and the empty page says so rather than pretending the
 phone has no calls. The page is built and its snapshots are reviewed in

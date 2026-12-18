@@ -5,7 +5,7 @@ All notable changes to CKonnekt are recorded here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project uses [semantic versioning](https://semver.org/).
 
-## [1.0.0] - 2026-12-09
+## [1.0.0] - 2026-12-18
 
 1.0 is not a feature milestone. It is the promise that what is here works on a
 real stock Android phone: every story in `docs/STORIES.md` has been run

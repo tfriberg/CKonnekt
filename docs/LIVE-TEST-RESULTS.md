@@ -1128,3 +1128,71 @@ from the answer instead of from a guess. The card still flashes
 phone's Wi-Fi off, wait for **Offline**, press **Reconnect**, turn the
 Wi-Fi back on. The launch path — the same code Reconnect calls — has
 connected on its own three times today, at 19:14, 21:55 and 22:17.
+
+### T-22, the clean run — Reconnect finds the phone at an address it never had
+
+On 2026-12-18 the fixed 1.0.0 build was tested with the phone in hand, from
+a state the Mac had never seen. The phone's Wi-Fi had been switched off and
+on through the day, and the router gave it a new address every time; this
+run ended with the phone at a new address and a new randomized Wi-Fi MAC.
+
+1. At **14:39:28** the Wi-Fi was switched off. The link failed at once, the
+   card went **Connecting…**, and the Mac tried the stored address and the
+   stored name for about a minute.
+2. The user pressed **Reconnect** at **14:39:57** while Wi-Fi was still off.
+   The log says `the announce socket is bound again`. The tries failed cleanly,
+   and when the phone rejoined the network at `192.168.1.223` with a new
+   mDNS name (`Android_8BNXN77M.local`) the Mac connected to it at 14:40:23.
+3. Wi-Fi was switched off again at **14:41:29**. The tries exhausted at
+   **14:42:13** and the Mac logged `stopped trying 62f466ed…: it is offline,
+   and the Mac waits for it`. The card read **Offline**.
+4. **14:42:29.916** — **Reconnect** pressed with the phone unreachable. The
+   log has `the announce socket is bound again`, the burst dials `.157:1716`
+   and fails with `ChannelError 0`, the name does not resolve, the Mac tells
+   the phone where it is, and the card returns to **Offline** when the burst
+   ends at 14:42:57.
+5. Wi-Fi was switched back on. The phone was now at **`192.168.1.102`**, its
+   fifth address of the day, with a name the Mac had not stored.
+6. **14:43:58.025** — **Reconnect** pressed while the card read **Offline**:
+   - `14:43:58.025  the announce socket is bound again`
+   - `14:43:58.039  found 62f466ed… Liberty X at Android_8BNXN77M.local:1716`
+   - `14:43:58.099  link 62f466ed… in@::ffff:192.168.1.102 state: handshaking`
+   - `14:43:58.128  link 62f466ed… in@::ffff:192.168.1.102 state: ready`
+
+The card went **Connected** and the phone's packets followed within the
+second. **Pass:** the press healed its own discovery, found the phone under
+a name it had not known, and the phone dialled in from an address it had
+never had before.
+
+### S-010, inline reply from the Mac notification
+
+The wife's phone sent an SMS to Liberty X at **14:46:28**. The phone sent
+`kdeconnect.notification` for `com.android.messaging`, the Mac posted the
+alert with a **Reply** action, and the reply was typed and sent from the Mac
+notification at **14:46:46**.
+
+- The log records `14:46:46.462  sending kdeconnect.notification.reply`.
+- At **14:46:46.965** the phone sent `kdeconnect.sms.messages` for the
+  conversation with the reply as the phone's own sent copy.
+- The reply also shows on the Mac's Notifications page as **Me: Test reply
+  frin Mac** (the user's typed text).
+- The reply arrived at the other phone. **Pass.**
+
+**One thing seen along the way.** While the SMS alert was being posted, the
+Mac tried to fetch the notification icon from the phone's payload port and
+the phone refused both `1740` and `1741` (`Connection refused`), so the
+alert had no app icon. It did not affect the notification, the Reply action
+or the reply itself; the same phone has served payload transfers on 1740
+before (T-15, T-16). It is written down here because it happened.
+
+### S-027, a missed call fills the Calls page
+
+At **14:44:58** the wife's phone called Liberty X and let it ring out.
+
+- The phone sent `kdeconnect.telephony` at `14:44:58.898` and again at
+  `14:44:58.910` (ringing, then the end of the call).
+- The Calls page shows **Carina Olsson — Missed — just now** at the top,
+  under **Live incoming-call history** and **Last call event received this
+  session: just now**.
+- The missed-call notification and the call-log notification also mirrored
+  in the Notifications page. **Pass.**
