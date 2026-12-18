@@ -874,10 +874,10 @@ enum SelfTest {
         let packet = NetworkPacket(type: .notification, body: [
             "id": .string("conversation-1"),
             "appName": .string("Messages"),
-            "title": .string("Carina"),
+            "title": .string("Robin"),
             "text": .string("Your verification code is 481529"),
             "conversation": .array([
-                .object(["sender": .string("Carina"), "content": .string("Your verification code is 481529")]),
+                .object(["sender": .string("Robin"), "content": .string("Your verification code is 481529")]),
             ]),
         ])
         guard let alert = PhoneAlert.parse(packet) else {
@@ -886,7 +886,7 @@ enum SelfTest {
         }
         check("the conversation is read", alert.conversation.count == 1)
         check("the conversation keeps the sender",
-              alert.conversation.first?.sender == "Carina")
+              alert.conversation.first?.sender == "Robin")
         check("the conversation keeps the message",
               alert.conversation.first?.content == "Your verification code is 481529")
         check("an alert with a conversation is a conversation", alert.isConversation)

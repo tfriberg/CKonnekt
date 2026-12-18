@@ -26,6 +26,7 @@ excluded=(
   CLAUDE.md
   .mailmap
   docs
+  tools/allowed-numbers.txt
   tools/publish-github.sh
 )
 
