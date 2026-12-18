@@ -239,3 +239,10 @@ running on a Mac that other people use.
 - The licence texts and the third-party notices have to be inside the app
   bundle. `build.sh` copies them; keep the list in `build.sh` in step with
   the dependencies.
+- Build the release app with `./build.sh`, make the disk image with
+  `tools/make-dmg.sh` (it writes
+  `~/Library/Developer/CKonnekt/releases/CKonnekt-<version>.dmg`), and create
+  a Forgejo release for the tag with the changelog section as its notes and
+  the DMG attached. Forgejo adds the source `.zip` and `.tar.gz` itself; a
+  tag without a release has no archive links and no download on the releases
+  page.
