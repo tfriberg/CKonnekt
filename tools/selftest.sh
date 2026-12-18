@@ -1,0 +1,10 @@
+#!/bin/zsh
+# Runs the in-app self-test against a fresh store in /tmp. Exit code 0 when every check passed.
+set -u
+here=${0:A:h}
+root=${here:h}
+bundle_id=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$root/Info.plist.in")
+rm -rf "$HOME/Library/Saved Application State/$bundle_id.savedState"
+store=/tmp/CKonnekt-self.store
+rm -f $store $store-shm $store-wal $store.clipboard-freshness.json
+APP_STORE=$store ~/Applications/CKonnekt.app/Contents/MacOS/CKonnekt --selftest

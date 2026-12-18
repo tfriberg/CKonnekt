@@ -1,0 +1,27 @@
+# Keep the line endings stable across machines.
+* text=auto eol=lf
+
+# Sources and scripts.
+*.swift text eol=lf
+*.c text eol=lf
+*.h text eol=lf
+*.sh text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.json text eol=lf
+*.md text eol=lf
+*.plist text eol=lf
+*.in text eol=lf
+*.txt text eol=lf
+
+# Binary files that must never be touched by a merge.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.icns binary
+*.car binary
+*.pdf binary
+
+# The icon source is an Icon Composer file.
+Icon/AppIcon.icon/** text eol=lf
