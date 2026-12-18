@@ -93,14 +93,20 @@ switch that hides codes and passwords as well.
 ## Build and install
 
 ```sh
-./build.sh            # release build, installs to ~/Applications/CKonnekt.app
-./build.sh --debug    # debug build
-./build.sh --open     # install, then quit the running copy and open the new one
+./build.sh                    # release build for this Mac, installs to ~/Applications/CKonnekt.app
+./build.sh --debug            # debug build
+./build.sh --open             # install, then quit the running copy and open the new one
+./build.sh --arch universal   # Intel and Apple Silicon in one app
 ```
 
 `build.sh` compiles the package, builds the icon, signs the app with your
 Developer ID, CKonnekt or Apple Development certificate when one is
 available (and ad hoc otherwise), and installs it.
+
+By default the app is built for the Mac that runs the script. `--arch arm64`
+or `--arch x86_64` cross-builds for one architecture, and `--arch universal`
+builds both into a single app that runs natively on Apple Silicon and Intel
+Macs.
 
 ### Signing
 

@@ -114,7 +114,8 @@ sources and are recorded in `docs/research/protocol.md`.
 ## Build and check
 
 - Build and install: `./build.sh`. Add `--open` to restart the app with the
-  new build. The build shows warnings; fix them.
+  new build. Add `--arch arm64`, `--arch x86_64` or `--arch universal` to
+  build another architecture or both. The build shows warnings; fix them.
 - Unit tests: `swift test --scratch-path ~/Library/Developer/CKonnekt/test-build`.
 - A push runs the unit tests by itself, through `tools/pre-push.sh`. Install
   it once per clone with `ln -sf ../../tools/pre-push.sh .git/hooks/pre-push`.
@@ -239,9 +240,11 @@ running on a Mac that other people use.
 - The licence texts and the third-party notices have to be inside the app
   bundle. `build.sh` copies them; keep the list in `build.sh` in step with
   the dependencies.
-- Build the release app with `./build.sh`, make the disk image with
+- Build the release app with `./build.sh` (add `--arch universal` for an
+  app that runs natively on both architectures), make the disk image with
   `tools/make-dmg.sh` (it writes
-  `~/Library/Developer/CKonnekt/releases/CKonnekt-<version>.dmg`), and create
+  `~/Library/Developer/CKonnekt/releases/CKonnekt-<version>-<arch>.dmg`,
+  where `<arch>` is `x86_64`, `arm64` or `universal`), and create
   a Forgejo release for the tag with the text from
   `docs/RELEASE-NOTES.md` as its notes and the DMG attached. The release
   page says what CKonnekt is compared with KDE Connect, not what changed;

@@ -61,9 +61,11 @@ passwords as well.
 
 **Download**
 
-- **CKonnekt-<version>.dmg** — macOS 26, Intel (x86_64). Drag CKonnekt to
-  Applications.
+- **CKonnekt-<version>-x86_64.dmg** — macOS 26, Intel (x86_64). Drag
+  CKonnekt to Applications.
 - Signed with the project's own `CKonnekt` certificate and **not notarised**.
   On another Mac the first launch asks for approval in System Settings →
   Privacy & Security → Open Anyway.
-- Source code: the zip and tar.gz archives are under **Assets** below.
+- Source code: the zip and tar.gz archives are under **Assets** below. On
+  Apple Silicon, build a native app from source with `./build.sh --arch
+  arm64`, or both architectures with `./build.sh --arch universal`.
