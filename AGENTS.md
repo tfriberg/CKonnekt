@@ -242,7 +242,9 @@ running on a Mac that other people use.
 - Build the release app with `./build.sh`, make the disk image with
   `tools/make-dmg.sh` (it writes
   `~/Library/Developer/CKonnekt/releases/CKonnekt-<version>.dmg`), and create
-  a Forgejo release for the tag with the changelog section as its notes and
-  the DMG attached. Forgejo adds the source `.zip` and `.tar.gz` itself; a
-  tag without a release has no archive links and no download on the releases
-  page.
+  a Forgejo release for the tag with the text from
+  `docs/RELEASE-NOTES.md` as its notes and the DMG attached. The release
+  page says what CKonnekt is compared with KDE Connect, not what changed;
+  the changelog stays in `CHANGELOG.md`. Forgejo adds the source `.zip` and
+  `.tar.gz` itself; a tag without a release has no archive links and no
+  download on the releases page.
