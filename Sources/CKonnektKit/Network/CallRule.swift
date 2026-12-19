@@ -73,7 +73,8 @@ enum CallRule {
         // phone talks over.
         guard peer.hasPendingLink == false else { return .wait }
 
-        // A phone that is already connected is called again all the same.
+        // A phone that is already connected is called again all the same,
+        // when it is heard at the address the link is on.
         //
         // The reference clients call a device they hear from whether or not
         // a connection is in use: kdeconnect-kde's deviceDiscovered has no
@@ -85,9 +86,17 @@ enum CallRule {
         // fresh handshake replaces it. Measured live on 2026-12-19: the Mac
         // held a link to a phone that had come back, heard it announce
         // itself every few seconds, and never called it again, because the
-        // link looked alive and the rule said to leave it alone. The rate
-        // limit below keeps the cadence; the phone broadcasts far more
-        // often than it is called.
+        // link looked alive and the rule said to leave a connected phone
+        // alone. The rate limit below keeps the cadence; the phone
+        // broadcasts far more often than it is called.
+        //
+        // A sighting at another address of the same phone is different: a
+        // phone that answers on two families is one phone, and the
+        // connection that works is not given up for the other one.
+        if peer.hasLink,
+           PlainAddress.isSameAddress(peer.linkHost, peer.host) == false {
+            return .wait
+        }
 
         // A phone at another address is called at once. The address it was
         // heard at is the one the Mac calls it on, and a phone that moved

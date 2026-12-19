@@ -182,16 +182,37 @@ struct CallRuleTests {
 
     /// The address in the socket carries a prefix, and the phone may have
     /// an IPv6 address on another interface. Neither is the phone moving.
+    ///
+    /// A sighting in the mapped form is at the very address the link is
+    /// on, so it is the one that heals a wedged link: rate limited like
+    /// any other call. A sighting on the phone's other interface is not
+    /// the address the link is on, so the working connection is kept.
     @Test("The same address written in two ways is not a move")
     func doesNotReplaceTheSameAddress() {
+        let now = Date()
+        let justCalled = now.addingTimeInterval(-2)
+        let longAgo = now.addingTimeInterval(-CallRule.callInterval - 1)
         #expect(
             CallRule.decision(
                 peer: peer(
                     host: "192.0.2.137",
                     hasLink: true,
-                    linkHost: "::ffff:192.0.2.137"
-                )
+                    linkHost: "::ffff:192.0.2.137",
+                    lastCallAt: justCalled
+                ),
+                now: now
             ) == .wait
+        )
+        #expect(
+            CallRule.decision(
+                peer: peer(
+                    host: "192.0.2.137",
+                    hasLink: true,
+                    linkHost: "::ffff:192.0.2.137",
+                    lastCallAt: longAgo
+                ),
+                now: now
+            ) == .call
         )
         #expect(
             CallRule.decision(
