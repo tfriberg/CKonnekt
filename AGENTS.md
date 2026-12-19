@@ -233,10 +233,25 @@ running on a Mac that other people use.
 - The licence is GPL-3.0. A change to a copied licence text, or to the
   third-party notices, needs a look from the maintainer.
 
+## Workflow
+
+- Every piece of future work — a feature, an improvement, a bug — starts as
+  an issue on the Forgejo repo (`tfriberg/CKonnekt`).
+- A branch is created from `main` when work on the issue starts, named after
+  the issue: `fix/<issue-slug>` or `feat/<issue-slug>`.
+- Finished work is merged to `main` on Forgejo, and the merge results in a
+  new release: bump `VERSION`, write the changelog, tag, build the DMG,
+  publish the Forgejo release.
+- Publishing anything to GitHub — code, branches, releases — happens only
+  when the user says so explicitly, every time.
+
 ## Releasing
 
-- Put the new version in `VERSION`, three parts, no prefix: `0.1.0`.
+- Put the new version in `VERSION`, three parts, no prefix: `1.0.1`.
 - Add the changes to `CHANGELOG.md`.
+- The Forgejo release page is the changelog for the release: its notes are
+  the matching `CHANGELOG.md` section, and nothing else. There is no
+  boilerplate text; `docs/RELEASE-NOTES.md` is retired.
 - The licence texts and the third-party notices have to be inside the app
   bundle. `build.sh` copies them; keep the list in `build.sh` in step with
   the dependencies.
@@ -244,10 +259,13 @@ running on a Mac that other people use.
   app that runs natively on both architectures), make the disk image with
   `tools/make-dmg.sh` (it writes
   `~/Library/Developer/CKonnekt/releases/CKonnekt-<version>-<arch>.dmg`,
-  where `<arch>` is `x86_64`, `arm64` or `universal`), and create
-  a Forgejo release for the tag with the text from
-  `docs/RELEASE-NOTES.md` as its notes and the DMG attached. The release
-  page says what CKonnekt is compared with KDE Connect, not what changed;
-  the changelog stays in `CHANGELOG.md`. Forgejo adds the source `.zip` and
-  `.tar.gz` itself; a tag without a release has no archive links and no
-  download on the releases page.
+  where `<arch>` is `x86_64`, `arm64` or `universal`), and create the
+  Forgejo release for the tag with the changelog section as its notes and
+  the DMG attached. Forgejo adds the source `.zip` and `.tar.gz` itself;
+  a tag without a release has no archive links and no download on the
+  releases page.
+- The Forgejo API token for releases lives in the login Keychain, under the
+  service `forgejo-jens` and account `jens`:
+  `security find-generic-password -s forgejo-jens -a jens -w`. Read it into
+  a shell variable and use it from there; never print it, never write it to
+  a file.
