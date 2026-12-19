@@ -37,13 +37,39 @@ struct CallRuleTests {
         #expect(CallRule.decision(peer: peer()) == .call)
     }
 
-    /// A phone that is connected is left alone.
+    /// A phone that is connected is called again when it is heard from
+    /// later.
     ///
-    /// The connection that is in use is the one the phone talks over.
-    @Test("A phone that is connected is left alone")
-    func leavesAConnectedPhoneAlone() {
+    /// The reference clients call a device they hear from whether or not a
+    /// connection is in use, and the connection whose handshake finished
+    /// last is the one both sides keep. That is what heals a link whose
+    /// phone wedged: the phone's kernel answers the keepalive probes even
+    /// though its app is gone, so the link looks alive and only a fresh
+    /// handshake replaces it.
+    @Test("A phone that is connected is called again when it is heard from later")
+    func callsAConnectedPhoneHeardFromLater() {
+        let now = Date()
+        let longAgo = now.addingTimeInterval(-CallRule.callInterval - 1)
         #expect(
-            CallRule.decision(peer: peer(hasLink: true, linkHost: "192.0.2.102")) == .wait
+            CallRule.decision(
+                peer: peer(hasLink: true, linkHost: "192.0.2.102", lastCallAt: longAgo),
+                now: now
+            ) == .call
+        )
+    }
+
+    /// The rate limit holds for a connected phone too. The phone announces
+    /// itself every few seconds, and each announcement must not open a new
+    /// connection.
+    @Test("A connected phone is not called again right away")
+    func doesNotCallAConnectedPhoneTooOften() {
+        let now = Date()
+        let justCalled = now.addingTimeInterval(-2)
+        #expect(
+            CallRule.decision(
+                peer: peer(hasLink: true, linkHost: "192.0.2.102", lastCallAt: justCalled),
+                now: now
+            ) == .wait
         )
     }
 

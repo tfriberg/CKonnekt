@@ -225,33 +225,40 @@ Before this, the connect went to the link-local address and failed with
 `NIOSSL.NIOSSLError error 0`, because the socket had nowhere to send the
 packets. [V]
 
-### App Nap puts the menu bar app to sleep
+### App Nap was suspected, and was not the cause
 
 With the window closed the app runs as a `UIElement` process with no
-visible windows, which is exactly what macOS App Nap throttles and what
-the harder App Sleep (macOS 12 and later) suspends. A napped app stops
-running its timers and its event loops, so it stops announcing itself on
-the network. The announce rule says the Mac announces itself every second
-while its paired phone is away — a napped Mac never does, and the phone
-can no longer find it.
+visible windows — the shape macOS App Nap throttles and App Sleep
+(macOS 12 and later) suspends. On 2026-12-19 the phone could not reach
+the Mac for an hour, and the menu-bar-only state was the obvious suspect:
+a `sample` of the process showed its threads idle, and no
+`beginActivity` or `NSAppSleepDisabled` existed anywhere.
 
-Measured live on 2026-12-19, after the phone had been away and come back:
-the running app sent zero bytes in 90 seconds — no identity announcements,
-no TCP writes — while the phone was advertising on the network, and KDE
-Connect on the phone showed the Mac as not reachable. Opening the main
-window woke the app, and the phone connected at once. The three TCP links
-that did exist (to Linux desktops) stayed established the whole time:
-App Nap freezes the userspace work, not the kernel sockets, so a stale
-`lsof` can look healthy while the app is asleep. [V]
+The suspect was wrong. The app was alive the whole time. The real cause
+was in the call rule: the Mac believed the phone was connected over a
+link whose app had wedged — the phone's kernel answers TCP keepalive
+probes, so the link looked healthy — and the rule said to leave a
+connected phone alone. The phone announced itself every few seconds; the
+Mac never called it again. See `protocol.md`, Discovery, for the
+reference behaviour that fixes it.
 
-The opt-out is two mechanisms, both held for the life of the app:
+The App Nap opt-out is kept anyway, as cheap insurance for an app whose
+whole job is timers and sockets:
 
 - `NSProcessInfo.beginActivity` with
-  `NSActivityUserInitiatedAllowingIdleSystemSleep`. It stops the App Nap
-  throttling and asks for user-initiated scheduling priority without
-  keeping the Mac itself awake.
+  `NSActivityUserInitiatedAllowingIdleSystemSleep`, begun in the app
+  delegate and held for the life of the app. It stops App Nap throttling
+  without keeping the Mac itself awake.
 - `NSAppSleepDisabled = true` in Info.plist, which stops App Sleep, the
   suspension of apps without windows.
+
+Two tool notes from the same hunt, both hitting the debug build and not
+the release app: a bare debug binary from `.build` has no bundle, and
+`UNUserNotificationCenter.current()` raises the moment it starts; and a
+debug binary with a fresh ad hoc signature loses the Local Network
+permission the installed app was granted, so every TCP dial it makes
+fails. Run a debug build inside a copy of the installed bundle, signed
+with the same certificate.
 
 ## Open questions
 

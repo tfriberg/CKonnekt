@@ -73,9 +73,21 @@ enum CallRule {
         // phone talks over.
         guard peer.hasPendingLink == false else { return .wait }
 
-        // A connection in use at the right address is the one the phone
-        // talks over.
-        guard peer.hasLink == false else { return .wait }
+        // A phone that is already connected is called again all the same.
+        //
+        // The reference clients call a device they hear from whether or not
+        // a connection is in use: kdeconnect-kde's deviceDiscovered has no
+        // check for an existing link, and the connection whose handshake
+        // finished last is the one both sides keep. That is what heals a
+        // link whose phone wedged. A wedged phone keeps its TCP connection
+        // alive — its kernel answers the keepalive probes even though its
+        // app is gone — so a dead link looks healthy and nothing but a
+        // fresh handshake replaces it. Measured live on 2026-12-19: the Mac
+        // held a link to a phone that had come back, heard it announce
+        // itself every few seconds, and never called it again, because the
+        // link looked alive and the rule said to leave it alone. The rate
+        // limit below keeps the cadence; the phone broadcasts far more
+        // often than it is called.
 
         // A phone at another address is called at once. The address it was
         // heard at is the one the Mac calls it on, and a phone that moved
