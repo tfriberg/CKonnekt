@@ -225,6 +225,34 @@ Before this, the connect went to the link-local address and failed with
 `NIOSSL.NIOSSLError error 0`, because the socket had nowhere to send the
 packets. [V]
 
+### App Nap puts the menu bar app to sleep
+
+With the window closed the app runs as a `UIElement` process with no
+visible windows, which is exactly what macOS App Nap throttles and what
+the harder App Sleep (macOS 12 and later) suspends. A napped app stops
+running its timers and its event loops, so it stops announcing itself on
+the network. The announce rule says the Mac announces itself every second
+while its paired phone is away — a napped Mac never does, and the phone
+can no longer find it.
+
+Measured live on 2026-12-19, after the phone had been away and come back:
+the running app sent zero bytes in 90 seconds — no identity announcements,
+no TCP writes — while the phone was advertising on the network, and KDE
+Connect on the phone showed the Mac as not reachable. Opening the main
+window woke the app, and the phone connected at once. The three TCP links
+that did exist (to Linux desktops) stayed established the whole time:
+App Nap freezes the userspace work, not the kernel sockets, so a stale
+`lsof` can look healthy while the app is asleep. [V]
+
+The opt-out is two mechanisms, both held for the life of the app:
+
+- `NSProcessInfo.beginActivity` with
+  `NSActivityUserInitiatedAllowingIdleSystemSleep`. It stops the App Nap
+  throttling and asks for user-initiated scheduling priority without
+  keeping the Mac itself awake.
+- `NSAppSleepDisabled = true` in Info.plist, which stops App Sleep, the
+  suspension of apps without windows.
+
 ## Open questions
 
 - Does a `UNTextInputNotificationAction` in a menu bar app deliver the reply to the app delegate, or does it need a window? Test: present one and click Reply.
