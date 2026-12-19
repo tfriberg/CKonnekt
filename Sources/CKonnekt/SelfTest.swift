@@ -147,6 +147,12 @@ enum SelfTest {
               DockPresence.shouldShowDockIcon(visibleWindowCount: 0) == false)
         check("the app does not quit when its window is closed",
               NSApp.delegate?.applicationShouldTerminateAfterLastWindowClosed?(NSApp) == false)
+        // A napped app stops announcing itself, and the phone can no longer
+        // find the Mac. The plist key opts the app out of App Sleep; the
+        // App Nap activity is begun in AppDelegate and cannot be read back,
+        // so the key is the wiring that can be checked here.
+        check("the app tells macOS not to put it to sleep in the menu bar",
+              Bundle.main.infoDictionary?["NSAppSleepDisabled"] as? Bool == true)
     }
 
     /// The menu bar menu, with its commands grouped by device.

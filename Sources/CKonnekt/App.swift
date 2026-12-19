@@ -170,6 +170,9 @@ struct CKonnektApp: App {
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    /// Held for the life of the app; see applicationDidFinishLaunching.
+    private var napActivity: NSObjectProtocol?
+
     func applicationWillFinishLaunching(_ notification: Notification) {
         // The app is a normal app with a window, so it shows a Dock icon.
         // The policy is set before the menu bar item is made, because a
@@ -184,6 +187,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // readable while the app runs.
         setvbuf(stdout, nil, _IOLBF, 0)
         #endif
+        // The app is never napped.
+        //
+        // With the window closed the app is a UIElement process with no
+        // visible windows, which is exactly what App Nap throttles and what
+        // App Sleep suspends. A napped app stops announcing itself, so the
+        // phone can no longer find the Mac and shows it as not reachable.
+        // Measured live on 2026-12-19: with the window closed the app sent
+        // zero bytes in 90 seconds, and the phone connected the moment the
+        // window was opened. The activity is held for the life of the app;
+        // it asks for user-initiated priority without keeping the Mac awake.
+        // NSAppSleepDisabled in Info.plist.in is the second opt-out, against
+        // the harder App Sleep suspension. See docs/research/platform.md.
+        napActivity = ProcessInfo.processInfo.beginActivity(
+            options: .userInitiatedAllowingIdleSystemSleep,
+            reason: "CKonnekt holds the only link to the phone and must keep announcing itself"
+        )
         // The menu bar icon is an AppKit status item, because it has to
         // take a file drop.
         MenuBarController.shared.install()
