@@ -47,6 +47,20 @@ enum PlainAddress {
         return false
     }
 
+    /// True when two hosts are the same address, written in two ways.
+    ///
+    /// This is stricter than `isSamePlace`: there a phone that answers on
+    /// two families is one phone, while here the address itself has to
+    /// match. The call rule heals a link only from a sighting at the very
+    /// address the link is on, so a sighting on the other family never
+    /// gives the working connection up.
+    static func isSameAddress(_ first: String?, _ second: String?) -> Bool {
+        guard let firstAddress = address(of: first),
+              let secondAddress = address(of: second)
+        else { return false }
+        return firstAddress == secondAddress
+    }
+
     /// True when the address is an IPv4 address.
     static func isIPv4(_ address: String) -> Bool {
         address.contains(":") == false

@@ -5,6 +5,33 @@ All notable changes to CKonnekt are recorded here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project uses [semantic versioning](https://semver.org/).
 
+## [1.0.1] - 2026-12-19
+
+### Fixed
+
+- The phone could not reach a Mac that had been running for a while. The
+  Mac held a link whose phone had wedged: the phone's kernel went on
+  answering the TCP keepalive probes even though its app was gone, so the
+  link looked healthy and the Mac never called the phone again. The call
+  rule now matches the reference clients, which call a device they hear
+  from whether or not a connection is in use — the connection whose
+  handshake finished last is the one both sides keep. A phone that comes
+  back is called again within seconds, and a wedged link is replaced by
+  the next fresh handshake.
+- A sighting at another address of the same phone — the other family, or
+  the same address written in the mapped form — is told apart from the
+  address the link is on, so a working connection is still not given up
+  for a sighting it cannot be compared with.
+
+### Changed
+
+- The app opts out of App Nap and App Sleep: an
+  `NSActivityUserInitiatedAllowingIdleSystemSleep` activity is held for
+  the life of the app, and `NSAppSleepDisabled` is set in Info.plist, so
+  the timers and sockets of the menu-bar-only state are never throttled.
+  The hunt that led there, and what the real cause turned out to be, is
+  written down in `docs/research/platform.md`.
+
 ## [1.0.0] - 2026-12-18
 
 1.0 is not a feature milestone. It is the promise that what is here works on a

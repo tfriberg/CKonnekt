@@ -37,13 +37,39 @@ struct CallRuleTests {
         #expect(CallRule.decision(peer: peer()) == .call)
     }
 
-    /// A phone that is connected is left alone.
+    /// A phone that is connected is called again when it is heard from
+    /// later.
     ///
-    /// The connection that is in use is the one the phone talks over.
-    @Test("A phone that is connected is left alone")
-    func leavesAConnectedPhoneAlone() {
+    /// The reference clients call a device they hear from whether or not a
+    /// connection is in use, and the connection whose handshake finished
+    /// last is the one both sides keep. That is what heals a link whose
+    /// phone wedged: the phone's kernel answers the keepalive probes even
+    /// though its app is gone, so the link looks alive and only a fresh
+    /// handshake replaces it.
+    @Test("A phone that is connected is called again when it is heard from later")
+    func callsAConnectedPhoneHeardFromLater() {
+        let now = Date()
+        let longAgo = now.addingTimeInterval(-CallRule.callInterval - 1)
         #expect(
-            CallRule.decision(peer: peer(hasLink: true, linkHost: "192.0.2.102")) == .wait
+            CallRule.decision(
+                peer: peer(hasLink: true, linkHost: "192.0.2.102", lastCallAt: longAgo),
+                now: now
+            ) == .call
+        )
+    }
+
+    /// The rate limit holds for a connected phone too. The phone announces
+    /// itself every few seconds, and each announcement must not open a new
+    /// connection.
+    @Test("A connected phone is not called again right away")
+    func doesNotCallAConnectedPhoneTooOften() {
+        let now = Date()
+        let justCalled = now.addingTimeInterval(-2)
+        #expect(
+            CallRule.decision(
+                peer: peer(hasLink: true, linkHost: "192.0.2.102", lastCallAt: justCalled),
+                now: now
+            ) == .wait
         )
     }
 
@@ -156,16 +182,37 @@ struct CallRuleTests {
 
     /// The address in the socket carries a prefix, and the phone may have
     /// an IPv6 address on another interface. Neither is the phone moving.
+    ///
+    /// A sighting in the mapped form is at the very address the link is
+    /// on, so it is the one that heals a wedged link: rate limited like
+    /// any other call. A sighting on the phone's other interface is not
+    /// the address the link is on, so the working connection is kept.
     @Test("The same address written in two ways is not a move")
     func doesNotReplaceTheSameAddress() {
+        let now = Date()
+        let justCalled = now.addingTimeInterval(-2)
+        let longAgo = now.addingTimeInterval(-CallRule.callInterval - 1)
         #expect(
             CallRule.decision(
                 peer: peer(
                     host: "192.0.2.137",
                     hasLink: true,
-                    linkHost: "::ffff:192.0.2.137"
-                )
+                    linkHost: "::ffff:192.0.2.137",
+                    lastCallAt: justCalled
+                ),
+                now: now
             ) == .wait
+        )
+        #expect(
+            CallRule.decision(
+                peer: peer(
+                    host: "192.0.2.137",
+                    hasLink: true,
+                    linkHost: "::ffff:192.0.2.137",
+                    lastCallAt: longAgo
+                ),
+                now: now
+            ) == .call
         )
         #expect(
             CallRule.decision(
