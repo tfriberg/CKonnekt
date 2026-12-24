@@ -5,6 +5,18 @@ All notable changes to CKonnekt are recorded here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project uses [semantic versioning](https://semver.org/).
 
+## [1.1.0] - 2026-12-24
+
+### Added
+
+- Every paired device's menu in the menu bar item carries **Reconnect
+  Device** now. It is there for phones and computers alike, and it is
+  enabled while the device is offline, so a device that cannot be reached
+  is tried again without opening the window or the Device menu. Pressing
+  it runs the same Reconnect action as the device card: the announce
+  socket and the search start over, the tries that were spent are given
+  back, and the Mac dials the last known address.
+
 ## [1.0.1] - 2026-12-19
 
 ### Fixed
