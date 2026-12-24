@@ -47,7 +47,7 @@ a column of scraps.
 | Ping | Device menu, device card, device menu in the menu bar | |
 | Reconnect | Device menu, device card, device menu in the menu bar | |
 | Features | Device menu, device card | Command-I |
-| Use This Device | Device menu in the menu bar | |
+| Use | Device menu in the menu bar | |
 | Send Clipboard | Device menu in the menu bar, Clipboard page | |
 | Send Files | Device menu in the menu bar, Files page | |
 | Open CKonnekt | Menu Bar Item | |
@@ -346,19 +346,18 @@ Quit CKonnekt
 ```
 
 Every paired device has a menu of its own, with the commands that act on
-it: the battery, the state, "Use This Device", "Send Clipboard",
-"Locate Device", "Ping Device", "Reconnect Device", "Send Files…" and
-"SMS Messages…". The device travels with every command, so a command can
-never land on another device by accident. A command that cannot work now
-is greyed out, and says why in its tooltip.
+it: the battery, the state, "Use", "Send Clipboard", "Locate", "Ping",
+"Reconnect", "Send Files…" and "SMS Messages…". The device travels with
+every command, so a command can never land on another device by accident.
+A command that cannot work now is greyed out, and says why in its tooltip.
 
 A command the device can never carry out is not in its menu at all. A
-computer has no ringer, so "Locate Device" is not in a computer's menu: a
-menu that offers to do something impossible is a menu that asks the user
-to try. A phone that has a ringer but is not connected keeps the command,
-greyed out, because it can work as soon as the phone is back. "Reconnect
-Device" is in every device's menu, a computer's included, and is greyed
-out until the device is offline.
+computer has no ringer, so "Locate" is not in a computer's menu: a menu
+that offers to do something impossible is a menu that asks the user to
+try. A phone that has a ringer but is not connected keeps the command,
+greyed out, because it can work as soon as the phone is back. "Reconnect"
+is in every device's menu, a computer's included, and is greyed out until
+the device is offline.
 
 The menu is an AppKit menu rather than a SwiftUI menu bar extra, because
 the icon has to take a file drop. It is built when it opens, so the state
