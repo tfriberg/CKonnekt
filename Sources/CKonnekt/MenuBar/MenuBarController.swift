@@ -296,7 +296,7 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         submenu.addItem(.separator())
 
         if device.isSelected == false {
-            let use = NSMenuItem(title: "Use This Device", action: #selector(useDevice(_:)), keyEquivalent: "")
+            let use = NSMenuItem(title: "Use", action: #selector(useDevice(_:)), keyEquivalent: "")
             use.target = self
             use.representedObject = device
             use.toolTip = "Make \(device.name) the device that receives new clipboard sends, messages, and file transfers"
@@ -320,7 +320,7 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         // A device with no ringer has nothing to ring, so the command is
         // not in its menu at all.
         if device.hasRinger {
-            let locate = NSMenuItem(title: "Locate Device", action: #selector(locateDevice(_:)), keyEquivalent: "")
+            let locate = NSMenuItem(title: "Locate", action: #selector(locateDevice(_:)), keyEquivalent: "")
             locate.target = self
             locate.representedObject = device
             locate.isEnabled = device.canLocate
@@ -334,7 +334,7 @@ final class MenuBarController: NSObject, NSMenuDelegate {
 
         // A ping is for every device, phone or not, and it only needs the
         // device to be there.
-        let ping = NSMenuItem(title: "Ping Device", action: #selector(pingDevice(_:)), keyEquivalent: "")
+        let ping = NSMenuItem(title: "Ping", action: #selector(pingDevice(_:)), keyEquivalent: "")
         ping.target = self
         ping.representedObject = device
         ping.isEnabled = device.isConnected
@@ -348,7 +348,7 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         // Reconnect is for a device that is offline. The item stays in
         // every device's menu, like Locate, and is greyed out while the
         // device is not offline.
-        let reconnect = NSMenuItem(title: "Reconnect Device", action: #selector(reconnectDevice(_:)), keyEquivalent: "")
+        let reconnect = NSMenuItem(title: "Reconnect", action: #selector(reconnectDevice(_:)), keyEquivalent: "")
         reconnect.target = self
         reconnect.representedObject = device
         reconnect.isEnabled = device.canReconnect

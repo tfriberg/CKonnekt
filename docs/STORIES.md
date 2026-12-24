@@ -1092,17 +1092,17 @@ Acceptance:
 - [self] The menu is shaped like KDE Connect's: "Open CKonnekt", one item
   per paired device, and "Quit CKonnekt".
 - [self] The menu of a device shows its battery, its state, and the
-  commands that act on it: "Use This Device", "Send Clipboard",
-  "Locate Device", "Ping Device", "Send Files…" and "SMS Messages…".
+  commands that act on it: "Use", "Send Clipboard", "Locate", "Ping",
+  "Reconnect", "Send Files…" and "SMS Messages…".
 - [self] A command the device can never carry out is not in its menu. A
-  computer has no ringer, so "Locate Device" is not in a computer's menu. A
+  computer has no ringer, so "Locate" is not in a computer's menu. A
   phone that has a ringer but is not connected keeps the command, greyed
   out, because it can work as soon as the phone is back.
 - [self] Every command in a device's menu acts on that device. The device
   travels with the command, so a command cannot land on another device by
   accident.
 - [self] The device the app sends new work to is marked with a check, and
-  the other devices offer "Use This Device".
+  the other devices offer "Use".
 - [self] A command that cannot work now is greyed out with a tooltip that
   says why: the clipboard send on a device that is not connected, and the
   locate on a phone that is not connected.

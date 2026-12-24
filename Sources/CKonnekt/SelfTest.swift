@@ -195,14 +195,14 @@ enum SelfTest {
         check("the device menu says when the device is connected",
               phone.contains("Connected"))
         check("the device menu sends the clipboard", phone.contains("Send Clipboard"))
-        check("the device menu locates the device", phone.contains("Locate Device"))
-        check("the device menu pings the device", phone.contains("Ping Device"))
-        check("every device menu offers Reconnect Device",
+        check("the device menu locates the device", phone.contains("Locate"))
+        check("the device menu pings the device", phone.contains("Ping"))
+        check("every device menu offers Reconnect",
               deviceItems.allSatisfy { item in
-                  item.submenu?.items.contains { $0.title == "Reconnect Device" } == true
+                  item.submenu?.items.contains { $0.title == "Reconnect" } == true
               })
         let phoneReconnect = deviceItems.first { $0.title == "Menu Phone" }?
-            .submenu?.items.first { $0.title == "Reconnect Device" }
+            .submenu?.items.first { $0.title == "Reconnect" }
         check("a connected device cannot be reconnected from the menu bar",
               phoneReconnect?.isEnabled == false)
         check("the device menu sends files", phone.contains("Send Files…"))
@@ -210,16 +210,17 @@ enum SelfTest {
 
         // A phone that is not connected still has a ringer, so the command
         // is there and greyed out.
-        let sleeping = deviceItems.first { $0.title == "Menu Sleeping Phone" }?
-            .submenu?.items.first { $0.title == "Locate Device" }
+        let sleepingItems = deviceItems.first { $0.title == "Menu Sleeping Phone" }?
+            .submenu?.items ?? []
+        check("another device's menu offers Use",
+              sleepingItems.contains { $0.title == "Use" })
+        let sleeping = sleepingItems.first { $0.title == "Locate" }
         check("a phone that is not connected cannot be located yet",
               sleeping?.isEnabled == false)
-        let sleepingPing = deviceItems.first { $0.title == "Menu Sleeping Phone" }?
-            .submenu?.items.first { $0.title == "Ping Device" }
+        let sleepingPing = sleepingItems.first { $0.title == "Ping" }
         check("a phone that is not connected cannot be pinged yet",
               sleepingPing?.isEnabled == false)
-        let sleepingReconnect = deviceItems.first { $0.title == "Menu Sleeping Phone" }?
-            .submenu?.items.first { $0.title == "Reconnect Device" }
+        let sleepingReconnect = sleepingItems.first { $0.title == "Reconnect" }
         check("an offline phone can be reconnected from its menu bar menu",
               sleepingReconnect?.isEnabled == true)
 
@@ -231,20 +232,20 @@ enum SelfTest {
             _ = NSApp.sendAction(action, to: sleepingReconnect.target, from: sleepingReconnect)
         }
         MenuState.shared.reconnectDevice = savedReconnect
-        check("pressing Reconnect Device tries the device whose menu it is in",
+        check("pressing Reconnect tries the device whose menu it is in",
               askedToReconnect == "menu-sleeping-phone")
 
         let computer = deviceItems.first { $0.title == "Menu Computer" }?.submenu?.items.map(\.title) ?? []
         check("the device menu sends the clipboard to a computer",
               computer.contains("Send Clipboard"))
         check("a computer has no ringer, so it is not located",
-              computer.contains("Locate Device") == false)
+              computer.contains("Locate") == false)
         check("a computer can still take files",
               computer.contains("Send Files…"))
         check("a computer can be pinged",
-              computer.contains("Ping Device"))
+              computer.contains("Ping"))
         let computerReconnect = deviceItems.first { $0.title == "Menu Computer" }?
-            .submenu?.items.first { $0.title == "Reconnect Device" }
+            .submenu?.items.first { $0.title == "Reconnect" }
         check("an offline computer can be reconnected from its menu bar menu",
               computerReconnect?.isEnabled == true)
 
