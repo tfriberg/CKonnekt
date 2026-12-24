@@ -239,11 +239,14 @@ running on a Mac that other people use.
   an issue on the Forgejo repo (`tfriberg/CKonnekt`).
 - A branch is created from `main` when work on the issue starts, named after
   the issue: `fix/<issue-slug>` or `feat/<issue-slug>`.
-- Finished work is proposed as a pull request on Forgejo. **Ask the user
-  for approval before merging the pull request** and do not merge, tag, or
-  release until they say yes. Once the merge is approved, it results in a
-  new release: bump `VERSION`, write the changelog, tag, build the DMG,
-  publish the Forgejo release.
+- Every update to the app or the menu bar goes on a new branch pushed to
+  Forgejo, then a pull request. Never push those changes straight to
+  `main`. Leave the branch and the pull request open for the user to try
+  and review.
+- **Ask the user for approval before merging the pull request, and wait.**
+  Merge, tag, and release only after the user says they are happy. Once
+  approved, the merge results in a new release: bump `VERSION`, write the
+  changelog, tag, build the DMG, publish the Forgejo release.
 - Publishing anything to GitHub — code, branches, releases — happens only
   when the user says so explicitly, every time.
 
