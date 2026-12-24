@@ -5,6 +5,18 @@ All notable changes to CKonnekt are recorded here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project uses [semantic versioning](https://semver.org/).
 
+## [1.0.3] - 2026-12-24
+
+### Changed
+
+- The commands inside a device's menu in the menu bar item are named by
+  their verb now: **Use**, **Send Clipboard**, **Locate**, **Ping**,
+  **Reconnect**, **Send Files…** and **SMS Messages…**. The device's name
+  is already the menu's title, so repeating **Device** in every command
+  said the same thing twice. Commands outside a device's menu, such as
+  **Pair Device…**, keep their words because they name the device for the
+  first time.
+
 ## [1.0.2] - 2026-12-24
 
 ### Added
