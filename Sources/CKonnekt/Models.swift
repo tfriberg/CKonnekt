@@ -1108,6 +1108,9 @@ final class AppModel {
         MenuState.shared.pingDevice = { [weak self] deviceId in
             self?.ping(deviceId: deviceId)
         }
+        MenuState.shared.reconnectDevice = { [weak self] deviceId in
+            self?.reconnect(deviceId: deviceId)
+        }
         MenuState.shared.openMessages = { [weak self] deviceId in
             self?.startMessage(from: deviceId)
         }
@@ -1424,7 +1427,8 @@ final class AppModel {
                 // locate-able, so the command stays and is greyed out.
                 hasRinger: kind.canBeLocated,
                 canLocate: device.status == .connected && kind.canBeLocated,
-                canSendClipboard: snapshot.clipboardHasContent && device.status == .connected
+                canSendClipboard: snapshot.clipboardHasContent && device.status == .connected,
+                canReconnect: kind.action(for: device.status) == .reconnect
             )
         }
         return snapshot

@@ -197,6 +197,14 @@ enum SelfTest {
         check("the device menu sends the clipboard", phone.contains("Send Clipboard"))
         check("the device menu locates the device", phone.contains("Locate Device"))
         check("the device menu pings the device", phone.contains("Ping Device"))
+        check("every device menu offers Reconnect Device",
+              deviceItems.allSatisfy { item in
+                  item.submenu?.items.contains { $0.title == "Reconnect Device" } == true
+              })
+        let phoneReconnect = deviceItems.first { $0.title == "Menu Phone" }?
+            .submenu?.items.first { $0.title == "Reconnect Device" }
+        check("a connected device cannot be reconnected from the menu bar",
+              phoneReconnect?.isEnabled == false)
         check("the device menu sends files", phone.contains("Send Files…"))
         check("the device menu writes a message", phone.contains("SMS Messages…"))
 
@@ -210,6 +218,21 @@ enum SelfTest {
             .submenu?.items.first { $0.title == "Ping Device" }
         check("a phone that is not connected cannot be pinged yet",
               sleepingPing?.isEnabled == false)
+        let sleepingReconnect = deviceItems.first { $0.title == "Menu Sleeping Phone" }?
+            .submenu?.items.first { $0.title == "Reconnect Device" }
+        check("an offline phone can be reconnected from its menu bar menu",
+              sleepingReconnect?.isEnabled == true)
+
+        // Pressing the item acts on the device whose menu it is in.
+        var askedToReconnect: String?
+        let savedReconnect = MenuState.shared.reconnectDevice
+        MenuState.shared.reconnectDevice = { deviceId in askedToReconnect = deviceId }
+        if let sleepingReconnect, let action = sleepingReconnect.action {
+            _ = NSApp.sendAction(action, to: sleepingReconnect.target, from: sleepingReconnect)
+        }
+        MenuState.shared.reconnectDevice = savedReconnect
+        check("pressing Reconnect Device tries the device whose menu it is in",
+              askedToReconnect == "menu-sleeping-phone")
 
         let computer = deviceItems.first { $0.title == "Menu Computer" }?.submenu?.items.map(\.title) ?? []
         check("the device menu sends the clipboard to a computer",
@@ -220,6 +243,10 @@ enum SelfTest {
               computer.contains("Send Files…"))
         check("a computer can be pinged",
               computer.contains("Ping Device"))
+        let computerReconnect = deviceItems.first { $0.title == "Menu Computer" }?
+            .submenu?.items.first { $0.title == "Reconnect Device" }
+        check("an offline computer can be reconnected from its menu bar menu",
+              computerReconnect?.isEnabled == true)
 
         // The menu bar item has no keyboard shortcut. It lists every paired
         // device, so a shortcut there would have no single device to act on.

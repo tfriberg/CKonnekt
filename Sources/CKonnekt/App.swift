@@ -143,6 +143,8 @@ struct CKonnektApp: App {
     var locateDevice: (String) -> Void = { _ in }
     /// Pings one device.
     var pingDevice: (String) -> Void = { _ in }
+    /// Tries one device again now.
+    var reconnectDevice: (String) -> Void = { _ in }
     /// Starts a new text from one device.
     var openMessages: (String) -> Void = { _ in }
     /// Makes one device the target for new work.

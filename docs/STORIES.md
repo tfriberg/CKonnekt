@@ -237,9 +237,10 @@ Acceptance:
 - [self] The paired device and its pinned certificate survive an app restart.
 - [self] A device that announces itself on the network is noticed again,
   even after the Mac stopped trying it.
-- [self] The Reconnect action on the device card and in the Device menu
-  starts a try at once, gives back the tries that were spent, and fails
-  with a clear answer when the device has no known address.
+- [self] The Reconnect action on the device card, in the Device menu and
+  in each device's menu in the menu bar item starts a try at once, gives
+  back the tries that were spent, and fails with a clear answer when the
+  device has no known address.
 - [manual] Walking out of WiFi range and back restores the connection
   without touching the app.
 UX:
@@ -292,8 +293,9 @@ makes three tries and stops, and the way back is either the device
 announcing itself on the network, which the passive discovery still
 notices, or the user's own Reconnect action. The action is on the device
 card, where an offline device has a Reconnect button instead of a Locate
-button, and in the Device menu of the app. The waiting times live in one
-place, `ReconnectPolicy`, with unit tests.
+button, in the Device menu of the app, and in each device's menu in the
+menu bar item. The waiting times live in one place, `ReconnectPolicy`, with
+unit tests.
 
 The link to one phone is kept the way the phone keeps it: the connection
 whose handshake finished last. Both sides open a connection when they find
