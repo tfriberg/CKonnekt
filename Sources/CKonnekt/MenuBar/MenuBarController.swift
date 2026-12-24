@@ -44,6 +44,8 @@ struct MenuDevice {
     var canLocate: Bool
     /// Whether the Mac clipboard can be sent to it now.
     var canSendClipboard: Bool
+    /// Whether the device is offline and can be tried again.
+    var canReconnect: Bool
 
     /// The battery line, as the menu shows it.
     var batteryLine: String {
@@ -343,6 +345,20 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         }
         submenu.addItem(ping)
 
+        // Reconnect is for a device that is offline. The item stays in
+        // every device's menu, like Locate, and is greyed out while the
+        // device is not offline.
+        let reconnect = NSMenuItem(title: "Reconnect Device", action: #selector(reconnectDevice(_:)), keyEquivalent: "")
+        reconnect.target = self
+        reconnect.representedObject = device
+        reconnect.isEnabled = device.canReconnect
+        if device.canReconnect {
+            reconnect.toolTip = "Try \(device.name) again now. The Mac does not keep trying a device it cannot reach."
+        } else {
+            reconnect.toolTip = "\(device.name) is not offline"
+        }
+        submenu.addItem(reconnect)
+
         let files = NSMenuItem(title: "Send Files…", action: #selector(sendFiles(_:)), keyEquivalent: "")
         files.target = self
         files.representedObject = device
@@ -392,6 +408,12 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     @objc private func pingDevice(_ sender: NSMenuItem) {
         guard let device = sender.representedObject as? MenuDevice else { return }
         MenuState.shared.pingDevice(device.id)
+    }
+
+    /// Tries one device again now.
+    @objc private func reconnectDevice(_ sender: NSMenuItem) {
+        guard let device = sender.representedObject as? MenuDevice else { return }
+        MenuState.shared.reconnectDevice(device.id)
     }
 
     /// Lets the user choose files, and sends them to one device.
