@@ -1196,3 +1196,51 @@ At **14:44:58** the wife's phone called Liberty X and let it ring out.
   session: just now**.
 - The missed-call notification and the call-log notification also mirrored
   in the Notifications page. **Pass.**
+
+## The third session — 2026-12-25, reconnect reported broken
+
+**Report.** The user pressed Reconnect on the phone's card and the phone
+stayed Offline. The app was the release build of the seasonal branch.
+
+**What the network said.**
+
+- The store held the phone at `192.168.1.191:1716`, last seen 10:40. Ping
+  to that address lost every packet and a TCP connect was refused: the
+  address was dead. The phone's DHCP lease had moved it.
+- mDNS still browsed the phone (`62f466ed…` on two interfaces), and other
+  devices resolved their SRV records at once. The phone's own SRV did not
+  answer for the better part of an hour: `dns-sd -L` hung at 10:58 and
+  11:08 while resolving a desktop beside it instantly; the same query
+  answered at 11:21 with `Android_R46OV2ZG.local`. The phone's mDNS
+  responder was half-wedged: browse answered, resolution did not.
+- Once it answered, the chain was healthy end to end: SRV →
+  `Android_R46OV2ZG.local` → A `192.168.1.230`, pingable, and TCP 1716
+  connectable.
+
+**What the app did** (debug build with `--session-check`, its log):
+
+- 11:30:51 the sighting resolved and the Mac dialled the new address at
+  once. The first outbound attempt failed with a benign transport error
+  while the phone dialled in at the same moment; the inbound link
+  completed its handshake, the outbound one took over as the last
+  handshake, and the stored address updated to
+  `Android_R46OV2ZG.local:1716`. The release build reconnected the same
+  way when it replaced the debug build.
+
+**Conclusion — no app bug.** Reconnect dials the last known address, the
+way the reference clients dial; with the stored address dead and the
+phone's mDNS unresolvable there was no fresh address to dial and the
+phone did not dial in either. Everything recovered when the phone's
+responder answered. Written down because the same half-wedged responder
+can hide a working app behind a broken-looking one: before blaming
+Reconnect, resolve the phone's SRV record by hand.
+
+**Two observations along the way.**
+
+- A release build writes no debug log, and unit-test processes share the
+  app's own Logs folder, so the real log can hold test traffic between
+  live sessions. The log lines of a live session start where the app
+  process starts.
+- The established inbound TCP links seen during the diagnosis belonged to
+  the two omarchy desktops, not to the phone; the store's
+  `reachable` flag lagged until each handshake finished.
