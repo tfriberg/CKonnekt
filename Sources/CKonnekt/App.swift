@@ -12,6 +12,9 @@ import SwiftUI
 //   CKonnekt --session-check      run as usual, and write what the app can see about itself and the phone
 //                                 to ~/Library/Application Support/CKonnekt/Session/session-check.json
 //   APP_ACCENT=<id> CKonnekt      run with another accent from Theme.all (UI/Theme.swift)
+//   APP_SEASON=<season> CKonnekt  force a seasonal theme for snapshots/tests:
+//                                 christmas, newyear, easter, midsummer, or none
+//   APP_REDUCE_MOTION=1 CKonnekt  freeze seasonal motion for a snapshot (same as Reduce Motion)
 //   APP_GRID=1 CKonnekt           draw the 8 pt grid and the layout probes over the window
 
 @main
@@ -205,11 +208,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             options: .userInitiatedAllowingIdleSystemSleep,
             reason: "CKonnekt holds the only link to the phone and must keep announcing itself"
         )
+        // The seasonal clock decides the theme by the Mac's local date and
+        // APP_SEASON. Start it before the status item is made, so the first
+        // icon is already the seasonal template.
+        SeasonalStore.shared.start()
         // The menu bar icon is an AppKit status item, because it has to
         // take a file drop.
         MenuBarController.shared.install()
         // The Dock icon belongs to the window, not to the app.
         DockPresence.shared.install()
+        // The seasonal Dock icon is composed at runtime and never touches
+        // the bundle's icon files.
+        SeasonalAppIcon.shared.install()
         // Started from a terminal, the process is not a foreground app yet.
         NSApp.activate()
     }

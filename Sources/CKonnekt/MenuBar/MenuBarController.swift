@@ -67,6 +67,7 @@ final class MenuBarController: NSObject, NSMenuDelegate {
 
     private var statusItem: NSStatusItem?
     private var menuBarImage: NSImage?
+    private var seasonalObserver: NSObjectProtocol?
     private let dropView = StatusItemDropView()
 
     /// The SVG that the menu bar icon is made from.
@@ -74,8 +75,27 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         static let resourceName = "menubar_icon"
         static let displaySize = NSSize(width: 18.0, height: 18.0) // grid: ok standard AppKit menu bar icon size
 
-        static func load() -> NSImage? {
-            guard let url = Bundle.main.url(forResource: resourceName, withExtension: "svg"),
+        /// The bundled resource for a theme, or nil for the standard leaf.
+        static func resourceName(for theme: SeasonalTheme?) -> String {
+            guard let theme else { return resourceName }
+            return "menubar_\(theme.rawValue)"
+        }
+
+        /// Loads the template icon for a theme. If a seasonal SVG is missing,
+        /// the standard leaf is used so the item is never empty.
+        static func load(theme: SeasonalTheme?) -> (image: NSImage, resource: String)? {
+            let wanted = resourceName(for: theme)
+            if let image = loadResource(wanted) {
+                return (image, wanted)
+            }
+            if wanted != resourceName, let image = loadResource(resourceName) {
+                return (image, resourceName)
+            }
+            return nil
+        }
+
+        private static func loadResource(_ name: String) -> NSImage? {
+            guard let url = Bundle.main.url(forResource: name, withExtension: "svg"),
                   let image = NSImage(contentsOf: url)
             else { return nil }
             image.size = displaySize
@@ -83,6 +103,15 @@ final class MenuBarController: NSObject, NSMenuDelegate {
             image.accessibilityDescription = "CKonnekt"
             return image
         }
+    }
+
+    /// The resource name of the icon currently on the item, for self-tests.
+    private(set) var menuBarIconResource: String?
+
+    /// The theme of the icon currently on the item, or nil for the standard one.
+    var menuBarIconTheme: SeasonalTheme? {
+        guard let menuBarIconResource else { return nil }
+        return SeasonalTheme.allCases.first { menuBarIconResource == "menubar_\($0.rawValue)" }
     }
 
     /// True when the bundled SVG is the image AppKit is styling for the
@@ -180,7 +209,7 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     /// Puts the icon in the menu bar.
     func install() {
         guard statusItem == nil else { return }
-        guard let icon = MenuBarIcon.load() else {
+        guard let icon = MenuBarIcon.load(theme: SeasonalStore.shared.theme) else {
             DebugLog.write("[CKonnekt] error: the bundled menu bar icon is missing")
             return
         }
@@ -196,8 +225,9 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         // The status item button owns the image. AppKit then treats it as a
         // template and chooses the right menu bar foreground color for the
         // current appearance, just as it does for other status items.
-        menuBarImage = icon
-        item.button?.image = icon
+        menuBarImage = icon.image
+        menuBarIconResource = icon.resource
+        item.button?.image = icon.image
         item.button?.imagePosition = .imageOnly
         item.button?.toolTip = "CKonnekt"
 
@@ -215,6 +245,14 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         view.onDrop = { files in MenuState.shared.sendFiles(files) }
         view.onRefused = { message in DropAlert.show(message) }
 
+        if seasonalObserver == nil {
+            seasonalObserver = NotificationCenter.default.addObserver(
+                forName: .seasonalThemeDidChange, object: nil, queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated { self?.refreshSeasonalIcon() }
+            }
+        }
+
         DebugLog.write(
             "[CKonnekt] the menu bar icon: window \(item.button?.window?.frame ?? .zero) "
                 + "button \(item.button?.frame ?? .zero) "
@@ -227,9 +265,23 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         item.menu = menu
     }
 
+    /// Swaps the template image when the seasonal theme changes, keeping the
+    /// item's place, menu, drop target and template styling untouched.
+    func refreshSeasonalIcon() {
+        guard let item = statusItem,
+              let icon = MenuBarIcon.load(theme: SeasonalStore.shared.theme) else { return }
+        menuBarImage = icon.image
+        menuBarIconResource = icon.resource
+        item.button?.image = icon.image
+    }
+
     /// Takes the icon out of the menu bar.
     func remove() {
         guard let item = statusItem else { return }
+        if let seasonalObserver {
+            NotificationCenter.default.removeObserver(seasonalObserver)
+            self.seasonalObserver = nil
+        }
         NSStatusBar.system.removeStatusItem(item)
         statusItem = nil
     }

@@ -5,6 +5,39 @@ All notable changes to CKonnekt are recorded here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project uses [semantic versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- The app dresses for the seasons. Christmas brings a garland of fir and
+  baubles, a gingerbread ornament in the sidebar and a gingerbread heart in
+  the empty state, from Dec 1 to Jan 6. New Year's Eve takes over on Dec 31
+  and Jan 1 with gold stars and sparks, one firework that blooms behind the
+  Dashboard on the first draw after midnight, and a quiet *Happy New Year*
+  that lasts until noon. Easter paints eggs on a twig between Good Friday
+  and Easter Monday and hides four eggs about the app — beside the
+  Connected pill on a device card, in the sidebar footer, in a device
+  card's corner and in the empty state; finding all four says so in the
+  sidebar footer until the season ends. Midsummer raises birch leaves,
+  a Dala horse and a maypole from Midsummer Eve to Midsummer Day. The
+  dates follow the Mac's own calendar and are checked at launch, at every
+  midnight and when the clock changes.
+- A **Seasonal decorations** switch in Settings ▸ Appearance turns every
+  seasonal surface off at once. It is on by default, and the choice is
+  kept.
+- The menu bar icon and the Dock icon take a seasonal mark while a season
+  lasts. The menu bar icon stays a template, and the Dock icon is composed
+  in memory only — the installed app bundle keeps its standard icon at all
+  times, and the standard icons come back the moment the season ends or
+  the switch is turned off.
+- Seasonal motion respects Reduce Motion: the garland stands still, the
+  firework is a still picture for its four seconds, and the Easter eggs
+  do not wiggle. The decorations are hidden from VoiceOver except the four
+  real egg buttons, which are labelled.
+- `APP_SEASON=christmas|newyear|easter|midsummer|none` forces a theme for
+  snapshots and tests, the way `APP_ACCENT` forces an accent, and
+  `APP_REDUCE_MOTION=1` freezes the seasonal motion for a snapshot run.
+
 ## [1.0.2] - 2026-12-24
 
 ### Added

@@ -75,5 +75,6 @@ final class DockPresence {
         // bar, so it is only done when the answer has changed.
         guard NSApp.activationPolicy() != wanted else { return }
         NSApp.setActivationPolicy(wanted)
+        SeasonalAppIcon.shared.applyCurrentTheme()
     }
 }

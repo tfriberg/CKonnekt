@@ -62,10 +62,15 @@ struct ContentView: View {
 
     private var sidebar: some View {
         @Bindable var model = model
-        return List(SidebarItem.allCases, selection: $model.sidebar) { page in
-            Label(page.title, systemImage: page.symbol)
-                .badge(unreadCount(for: page))
-                .tag(page)
+        return VStack(spacing: 0) {
+            List(SidebarItem.allCases, selection: $model.sidebar) { page in
+                Label(page.title, systemImage: page.symbol)
+                    .badge(unreadCount(for: page))
+                    .tag(page)
+            }
+            .listStyle(.sidebar)
+            Divider()
+            SeasonalSidebarFooter(version: BuildInfo.current.version)
         }
         // The sidebar keeps a usable width at the smallest window the app
         // allows. The pages inside it give up their own space first.

@@ -1433,6 +1433,39 @@ so CKonnekt must not present a timed notification match as proof that a call
 came from Signal. Revisit this only if a stock protocol extension supplies
 that evidence.
 
+### R-010 Celebrate the seasons
+As the user, I see the app dress for Christmas, New Year's Eve, Easter and
+Midsummer on their local dates, and I can turn all of it off in one place.
+Depends: S-025
+Acceptance:
+- [unit] The season comes from the Mac's local Gregorian calendar: Christmas
+  Dec 1 – Jan 6, New Year's Eve Dec 31 – Jan 1 (over Christmas), Easter from
+  Good Friday to Easter Monday by the computus rule, Midsummer from Midsummer
+  Eve to Midsummer Day. The clock is injected, and the year boundaries are
+  tested.
+- [self] One switch in Settings > Appearance turns every seasonal surface on
+  or off at once, and the choice is kept.
+- [self] The menu bar icon keeps its template rendering with the seasonal
+  mark, the Dock icon is composed in memory only, and turning the season off
+  restores the standard icons.
+- [self] On New Year's Day the firework blooms once, on the first Dashboard
+  draw after midnight, and the quiet greeting lasts until noon.
+- [self] The Easter egg hunt has four hidden eggs, each recorded once, kept
+  per year, and hidden with the decorations.
+- [snap] Every theme renders in light and dark, and Reduce Motion freezes the
+  garland, the firework and the egg wiggle.
+- [self] No seasonal surface touches the protocol, the store or the phone.
+
+Status: done. The seasonal rules live in `CKonnektKit/Seasonal`, the drawing
+in `Sources/CKonnekt/Seasonal`, and `APP_SEASON` forces a theme for
+snapshots and tests the way `APP_ACCENT` does. Deliberate differences from
+the proposal mock, which was drawn for a generic window: CKonnekt has no
+page-head Connected pill, so the lavender egg hangs beside the device card's
+Connected pill in the card's own leading padding, taking no part in the
+row's layout; the mint egg stays inside the card's bottom-trailing corner
+instead of hanging below the card, so it never covers the next card; and the
+empty-state egg hangs on the right side, halfway down, as the mock does.
+
 ---
 
 ## Dropped

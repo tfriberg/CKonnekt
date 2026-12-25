@@ -3,6 +3,7 @@ import SwiftUI
 /// Settings > Appearance: the accent color. Light and dark mode follow the Mac.
 struct AppearanceSettings: View {
     @Bindable private var store = ThemeStore.shared
+    @Bindable private var seasonal = SeasonalStore.shared
 
     var body: some View {
         SettingsPage {
@@ -35,6 +36,17 @@ struct AppearanceSettings: View {
                     Text(store.theme.name)
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                }
+            }
+            SettingsSection(
+                "Seasonal decorations",
+                footer: "On by default. Christmas, New Year’s Eve, Easter and Midsummer appear on their local dates. Turning this off removes every seasonal icon, garland and hidden egg at once."
+            ) {
+                SettingsRow("Seasonal decorations") {
+                    SettingsSwitch(
+                        name: "Seasonal decorations",
+                        isOn: $seasonal.decorationsEnabled
+                    )
                 }
             }
         }

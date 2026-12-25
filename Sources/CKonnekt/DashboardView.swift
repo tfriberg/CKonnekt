@@ -7,27 +7,60 @@ import SwiftUI
 struct DashboardView: View {
     @Environment(AppModel.self) private var model
     @State private var deviceToRemove: LiveDevice?
+    @Bindable private var seasonal = SeasonalStore.shared
+    @State private var fireworkStart: Date?
+    @State private var fireworkTask: Task<Void, Never>?
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: Space.md) {
-                if model.pairedDevices.isEmpty {
-                    NoDeviceView()
-                } else {
-                    DeviceSection(devices: model.pairedDevices) { device in
-                        deviceToRemove = device
-                    }
+            VStack(spacing: 0) {
+                if let theme = seasonal.theme {
+                    SeasonalGarland(theme: theme)
                 }
-                RuntimeStatusSection()
+                VStack(alignment: .leading, spacing: Space.md) {
+                    if seasonal.theme == .newyear, seasonal.greetingVisible {
+                        Text("Happy New Year")
+                            .font(.headline)
+                            .foregroundStyle(.secondary)
+                    }
+                    if model.pairedDevices.isEmpty {
+                        NoDeviceView()
+                    } else {
+                        DeviceSection(devices: model.pairedDevices) { device in
+                            deviceToRemove = device
+                        }
+                    }
+                    RuntimeStatusSection()
+                }
+                .padding(Space.margin)
+                // The page is as wide as the window. The scroll view then covers
+                // the whole panel, so the page can be scrolled with the mouse
+                // anywhere over it, and nothing is cut off on a narrow window.
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .gridArea("page")
             }
-            .padding(Space.margin)
-            // The page is as wide as the window. The scroll view then covers
-            // the whole panel, so the page can be scrolled with the mouse
-            // anywhere over it, and nothing is cut off on a narrow window.
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .gridArea("page")
+            .frame(maxWidth: .infinity)
+        }
+        .background(alignment: .top) {
+            if let fireworkStart {
+                NewYearFirework(startedAt: fireworkStart)
+            }
         }
         .navigationTitle("Dashboard")
+        .task(id: seasonal.newYearBurstPending) {
+            guard seasonal.newYearBurstPending, seasonal.consumeNewYearBurst() else { return }
+            fireworkStart = Date()
+            fireworkTask?.cancel()
+            fireworkTask = Task {
+                try? await Task.sleep(for: .seconds(SeasonalMotion.fireworkDuration))
+                guard Task.isCancelled == false else { return }
+                fireworkStart = nil
+            }
+        }
+        .onDisappear {
+            fireworkTask?.cancel()
+            fireworkTask = nil
+        }
         .alert(
             "Remove Device?",
             isPresented: Binding(
@@ -330,6 +363,7 @@ private struct DeviceSection: View {
 /// much battery it has, and when it was last seen.
 struct DeviceCard: View {
     @Environment(AppModel.self) private var model
+    @Bindable private var seasonal = SeasonalStore.shared
     let device: LiveDevice
     let onRemove: () -> Void
 
@@ -378,6 +412,17 @@ struct DeviceCard: View {
                 HStack(spacing: Space.sm) {
                     ConnectionStateLabel(status: device.status)
                         .fixedSize()
+                        // The egg hangs beside the pill without taking part in
+                        // the row's layout, so the actions on every card keep
+                        // their places. The proposal floats it in the page
+                        // head; this app has no pill there, so the card's
+                        // Connected pill is where it hangs instead.
+                        .overlay(alignment: .leading) {
+                            if seasonal.theme == .easter, isSelected, device.status == .connected {
+                                HiddenEggButton(egg: .connectionPill, kind: .lavender, width: 13, height: 17) // grid: ok hidden egg artwork
+                                    .offset(x: -16) // grid: ok hangs in the card's own leading padding, clear of the pill
+                            }
+                        }
                         .gridProbe("state", area: "card")
                     LastSeenLabel(date: device.lastSeen)
                         // The time sits beside the state, so its place in the
@@ -438,6 +483,13 @@ struct DeviceCard: View {
         .overlay {
             RoundedRectangle(cornerRadius: Radius.card)
                 .stroke(isSelected ? Palette.accent : .clear, lineWidth: 2)
+        }
+        .overlay(alignment: .bottomTrailing) {
+            if seasonal.theme == .easter, isSelected {
+                HiddenEggButton(egg: .deviceCardCorner, kind: .mint, width: 14, height: 18) // grid: ok hidden egg artwork
+                    .padding(.trailing, Space.xs)
+                    .padding(.bottom, 2)
+            }
         }
         .gridArea("card", inset: Space.lg)
     }
@@ -595,15 +647,77 @@ private struct LastSeenLabel: View {
 /// The state before a device has been found.
 private struct NoDeviceView: View {
     @Environment(AppModel.self) private var model
+    @Bindable private var seasonal = SeasonalStore.shared
+
+    private var artName: String? {
+        switch seasonal.theme {
+        case .christmas: "decor_gingerbread"
+        case .newyear: "decor_firework"
+        case .easter: "decor_nest"
+        case .midsummer: "decor_maypole"
+        case nil: nil
+        }
+    }
 
     var body: some View {
-        ContentUnavailableView {
-            Label("No device paired", systemImage: "square.dashed")
-        } description: {
-            Text("Look for a device on this network to get started.")
-        } actions: {
-            Button("Pair a Device") { model.showFindPhone() }
-                .buttonStyle(.borderedProminent)
+        // The proposal hangs the egg on the empty card's right side, halfway
+        // down, in free space.
+        ZStack(alignment: .trailing) {
+            VStack(spacing: Space.md) {
+                if seasonal.theme != nil, let artName {
+                    SeasonalArtImage(name: artName, size: 48)
+                }
+                ContentUnavailableView {
+                    Label("No device paired", systemImage: "square.dashed")
+                } description: {
+                    Text("Look for a device on this network to get started.")
+                } actions: {
+                    Button("Pair a Device") { model.showFindPhone() }
+                        .buttonStyle(.borderedProminent)
+                }
+            }
+            .frame(maxWidth: .infinity)
+
+            if seasonal.theme == .easter {
+                HiddenEggButton(egg: .emptyState, kind: .peach)
+                    .padding(Space.md)
+            }
         }
+    }
+}
+
+/// The single New Year firework. It blooms once, for four seconds, behind
+/// the Dashboard on the first draw after local midnight. Reduce Motion
+/// keeps it still and lets it fade out with the timer.
+private struct NewYearFirework: View {
+    let startedAt: Date
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+
+    private var reduceMotion: Bool {
+        systemReduceMotion || SeasonalMotionPreference.forceReduced
+    }
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: SeasonalMotion.frameInterval, paused: reduceMotion)) { timeline in
+            let elapsed = timeline.date.timeIntervalSince(startedAt)
+            let progress = min(max(elapsed / SeasonalMotion.fireworkDuration, 0), 1)
+            let opacity: Double = if reduceMotion {
+                0.85
+            } else if progress < 0.12 {
+                progress / 0.12
+            } else if progress < 0.55 {
+                1 - (progress - 0.12) / 0.43 * 0.25
+            } else {
+                0.75 * (1 - (progress - 0.55) / 0.45)
+            }
+            let scale: Double = reduceMotion ? 1 : 0.72 + 0.56 * min(progress / 0.55, 1)
+            SeasonalArtImage(name: "decor_firework", size: 128)
+                .scaleEffect(scale)
+                .opacity(opacity)
+        }
+        .frame(maxWidth: .infinity, alignment: .center)
+        .padding(.top, Space.xl)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
