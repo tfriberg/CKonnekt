@@ -209,6 +209,7 @@ build_inputs=(
   Resources
   Icon/AppIcon.icon
   Icon/menubar_icon.svg
+  Icon/Seasonal
   tools/make_icon.sh
   build.sh
   Info.plist.in
@@ -254,6 +255,9 @@ sed -e "s/__BUNDLE_VERSION__/$bundle_version/" \
     -e "s/__SIGNING__/$signing/" \
     "$here/Info.plist.in" > "$app/Contents/Info.plist"
 cp -X "$car" "$here/Resources/AppIcon.icns" "$menu_icon" "$app/Contents/Resources/"
+# The seasonal vector art: the menu bar marks, the runtime app-icon overlays
+# and the ornaments the windows draw.
+cp "$here"/Icon/Seasonal/*.svg "$app/Contents/Resources/"
 # The licences travel with the app. A GPL program has to give the licence
 # to the people who get the binary, and the third-party terms have to come
 # along too.

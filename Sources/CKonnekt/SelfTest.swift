@@ -30,6 +30,7 @@ enum SelfTest {
 
             checkRelativeTime()
             checkMenuBarIcon()
+            checkSeasonal()
             checkDockPresence()
             checkBuildInfo()
             checkDeviceList(model: model)
@@ -104,6 +105,118 @@ enum SelfTest {
         check("the view that takes a file drop rides on the menu bar icon",
               MenuBarController.shared.dropTargetSitsOnTheButton)
         checkMenuBarIconKeepsItsPlace()
+    }
+
+    /// The seasonal themes: opt-out, menu bar template, runtime Dock icon,
+    /// New Year's one-shot firework, and the Easter egg hunt.
+    private static func checkSeasonal() {
+        let store = SeasonalStore.shared
+        let oldSelection = store.selection
+        let oldDecorations = store.decorationsEnabled
+        let hadDecorationsKey = UserDefaults.standard.object(forKey: SeasonalStore.decorationsKey) != nil
+        let oldBurst = UserDefaults.standard.object(forKey: SeasonalStore.burstYearKey)
+        let eggYear = 2027
+        let eggKey = "\(SeasonalStore.foundEggsKeyPrefix)\(eggYear)"
+        let oldEggs = UserDefaults.standard.object(forKey: eggKey)
+        defer {
+            if let oldBurst {
+                UserDefaults.standard.set(oldBurst, forKey: SeasonalStore.burstYearKey)
+            } else {
+                UserDefaults.standard.removeObject(forKey: SeasonalStore.burstYearKey)
+            }
+            if let oldEggs {
+                UserDefaults.standard.set(oldEggs, forKey: eggKey)
+            } else {
+                UserDefaults.standard.removeObject(forKey: eggKey)
+            }
+            store.setSelection(oldSelection)
+            store.decorationsEnabled = oldDecorations
+            if hadDecorationsKey == false {
+                UserDefaults.standard.removeObject(forKey: SeasonalStore.decorationsKey)
+            }
+            store.refresh(now: Date())
+        }
+
+        let calendar = SeasonalCalendar.localGregorian()
+        func localDate(_ year: Int, _ month: Int, _ day: Int, _ hour: Int = 12, _ minute: Int = 0) -> Date {
+            var parts = DateComponents()
+            parts.calendar = calendar
+            parts.year = year
+            parts.month = month
+            parts.day = day
+            parts.hour = hour
+            parts.minute = minute
+            return calendar.date(from: parts)!
+        }
+
+        check("seasonal decorations are installed", SeasonalAppIcon.shared.isInstalled)
+        check("the Dock icon swaps at runtime",
+              SeasonalAppIcon.shared.baseIconSize != nil)
+
+        store.decorationsEnabled = true
+        for season in SeasonalTheme.allCases {
+            store.setSelection(.forced(season))
+            check("the \(season.rawValue) theme is selected", store.theme == season)
+            check("the \(season.rawValue) menu bar mark stays a template",
+                  MenuBarController.shared.menuBarIconTheme == season
+                    && MenuBarController.shared.statusItemUsesBundledTemplateImage)
+            check("the \(season.rawValue) Dock icon is composed in memory",
+                  SeasonalAppIcon.shared.appliedTheme == season && SeasonalAppIcon.shared.showsComposedIcon)
+        }
+
+        // The single switch turns every seasonal surface off and restores
+        // the standard icons at once.
+        store.decorationsEnabled = false
+        check("turning seasonal decorations off removes the theme", store.theme == nil)
+        check("turning seasonal decorations off restores the standard menu bar icon",
+              MenuBarController.shared.menuBarIconTheme == nil
+                && MenuBarController.shared.statusItemUsesBundledTemplateImage)
+        check("turning seasonal decorations off restores the standard Dock icon",
+              SeasonalAppIcon.shared.appliedTheme == nil && SeasonalAppIcon.shared.showsBaseIcon)
+        check("turning seasonal decorations off is kept",
+              UserDefaults.standard.object(forKey: SeasonalStore.decorationsKey) as? Bool == false)
+
+        store.setSelection(.forced(.christmas))
+        store.decorationsEnabled = true
+        check("turning seasonal decorations on brings the theme back",
+              store.theme == .christmas && SeasonalAppIcon.shared.appliedTheme == .christmas)
+
+        // New Year: the greeting lasts until noon, and the firework is one
+        // shot per year, pending on Jan 1 until the Dashboard takes it.
+        store.setSelection(.forced(.newyear))
+        UserDefaults.standard.removeObject(forKey: SeasonalStore.burstYearKey)
+        store.refresh(now: localDate(2027, 12, 31, 23, 59))
+        check("no firework is pending on New Year's Eve", store.newYearBurstPending == false)
+        store.refresh(now: localDate(2028, 1, 1, 0, 0))
+        check("a firework is pending at New Year's midnight", store.newYearBurstPending)
+        check("the New Year greeting shows in the morning",
+              store.greetingVisible && store.theme == .newyear)
+        check("the first Dashboard draw takes the firework once",
+              store.consumeNewYearBurst() && store.consumeNewYearBurst() == false)
+        check("the firework is kept for the year",
+              UserDefaults.standard.integer(forKey: SeasonalStore.burstYearKey) == 2028)
+        store.refresh(now: localDate(2028, 1, 1, 9, 0))
+        check("the firework does not come back on the same New Year's Day",
+              store.newYearBurstPending == false && store.greetingVisible)
+        store.refresh(now: localDate(2028, 1, 1, 12, 0))
+        check("the New Year greeting ends at noon", store.greetingVisible == false)
+
+        // Easter: four hidden eggs, each found once, with a completion line.
+        UserDefaults.standard.removeObject(forKey: eggKey)
+        store.setSelection(.forced(.easter))
+        store.refresh(now: localDate(eggYear, 3, 27, 12, 0))
+        check("the Easter hunt starts empty", store.theme == .easter && store.eggHunt.count == 0)
+        check("finding an egg records it once", store.findEgg(.sidebarFooter) && store.findEgg(.sidebarFooter) == false)
+        check("one hidden egg is found", store.eggHunt.count == 1 && store.eggHunt.contains(.sidebarFooter))
+        store.findEgg(.connectionPill)
+        store.findEgg(.deviceCardCorner)
+        check("three eggs are not complete yet", store.eggHunt.isComplete == false)
+        store.findEgg(.emptyState)
+        check("all four eggs complete the hunt",
+              store.eggHunt.isComplete && SeasonalEggHunt.completionMessage == "You found every egg")
+        check("the found eggs are kept", UserDefaults.standard.stringArray(forKey: eggKey)?.count == 4)
+        store.decorationsEnabled = false
+        check("turning decorations off hides the eggs", store.theme == nil && store.findEgg(.emptyState) == false)
     }
 
     /// The place macOS remembered for the menu bar icon is carried over to
