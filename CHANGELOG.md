@@ -5,7 +5,7 @@ All notable changes to CKonnekt are recorded here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project uses [semantic versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.0.3] - 2026-12-25
 
 ### Added
 
@@ -39,6 +39,11 @@ and the project uses [semantic versioning](https://semver.org/).
 - `APP_SEASON=christmas|newyear|easter|midsummer|none` forces a theme for
   snapshots and tests, the way `APP_ACCENT` forces an accent, and
   `APP_REDUCE_MOTION=1` freezes the seasonal motion for a snapshot run.
+- A build installed from a development branch says so in Settings > Build:
+  the Source row names the branch and the commit it came from, and the
+  build details stay visible for as long as the build is one someone is
+  testing. A release made from `main` shows the version and the signature
+  only.
 
 ## [1.0.2] - 2026-12-24
 
