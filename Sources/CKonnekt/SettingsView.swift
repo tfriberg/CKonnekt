@@ -88,7 +88,7 @@ struct BuildSettings: View {
             if build.showsBuildDetails {
                 SettingsSection(
                     "Build",
-                    footer: "This is a development build. The commit, the build number and the build time are only shown while CKonnekt is being worked on."
+                    footer: "This is a development build. The branch, the commit, the build number and the build time are only shown while CKonnekt is being worked on."
                 ) {
                     SettingsRow("Source") {
                         Text(build.sourceDescription)

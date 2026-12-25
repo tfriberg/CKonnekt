@@ -212,6 +212,7 @@ final class SessionCheck {
         var version: String
         var build: String
         var commit: String
+        var branch: String
         var configuration: String
         var signing: String
         var signingDescription: String
@@ -368,6 +369,7 @@ final class SessionCheck {
             version: build.version,
             build: build.number,
             commit: build.commit,
+            branch: build.branch,
             configuration: build.configuration,
             signing: build.signing,
             signingDescription: build.signingDescription,

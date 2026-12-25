@@ -12,6 +12,7 @@
 <key>CFBundleVersion</key><string>__BUNDLE_VERSION__</string>
 <key>CKonnektBuildNumber</key><string>__BUILD_NUMBER__</string>
 <key>CKonnektBuildCommit</key><string>__COMMIT__</string>
+<key>CKonnektBuildBranch</key><string>__BRANCH__</string>
 <key>CKonnektBuildDirty</key><string>__DIRTY__</string>
 <key>CKonnektBuildConfiguration</key><string>__CONFIGURATION__</string>
 <key>CKonnektBuildDate</key><string>__BUILD_DATE__</string>

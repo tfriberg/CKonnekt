@@ -36,6 +36,12 @@ bundle_version=$(tr -d '[:space:]' < "$version_file")
 [[ "$build_number" == <-> ]] || { echo "build failed: invalid nanosecond build number"; exit 1; }
 [[ ${#build_number} -ge 19 ]] || { echo "build failed: build number is not nanosecond precision"; exit 1; }
 commit=$(git -C "$here" rev-parse --short=12 HEAD 2>/dev/null || echo unknown)
+# The branch the build was made from, so a build installed for testing says
+# which line it came from. A detached head has no branch name of its own.
+branch=$(git -C "$here" branch --show-current 2>/dev/null)
+[[ -n "$branch" ]] || branch=unknown
+# A & in the name would end the sed replacement with the whole match.
+branch=${branch//&/\\&}
 
 # Sign with a certificate when there is one.
 #
@@ -249,6 +255,7 @@ sed -e "s/__BUNDLE_VERSION__/$bundle_version/" \
     -e "s/__SHORT_VERSION__/$bundle_version/" \
     -e "s/__BUILD_NUMBER__/$build_number/" \
     -e "s/__COMMIT__/$commit/" \
+    -e "s|__BRANCH__|$branch|" \
     -e "s/__DIRTY__/$dirty/" \
     -e "s/__CONFIGURATION__/$config/" \
     -e "s/__BUILD_DATE__/$build_date/" \

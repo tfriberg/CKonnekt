@@ -395,6 +395,10 @@ enum SelfTest {
                 })
         check("the build tab shows the Apple bundle version", build.version == bundleVersion)
         check("the build names its source", build.commit.isEmpty == false && build.commit != "unknown")
+        check("the build names the branch it came from", build.branch.isEmpty == false)
+        check("the source row names the branch of a development build",
+              build.branch == "main" || build.branch == "unknown"
+                || build.sourceDescription.contains(build.branch))
         check("the build names its configuration", build.configuration.isEmpty == false)
         check("the build names when it was made", build.builtAt.isEmpty == false && build.builtAt != "unknown")
         check("the build time is readable",
@@ -408,13 +412,14 @@ enum SelfTest {
         check("the signature is in words people can read",
               build.signingDescription != build.signing
                 && build.signingDescription != "Unknown")
-        // A release build shows the version only. The commit and the build
-        // time are for the person building CKonnekt.
+        // A release build made from main shows the version only. The branch,
+        // the commit and the build time are for the person building CKonnekt.
         check("a release build shows the version only",
               !BuildInfo(
                 version: "0.1.0",
                 number: "17958079954854819775",
                 commit: "abcdef123456",
+                branch: "main",
                 hasUncommittedChanges: false,
                 configuration: "release",
                 builtAt: "2026-11-27T19:33:37Z",
@@ -425,11 +430,40 @@ enum SelfTest {
                 version: "0.1.0",
                 number: "17958079954854819775",
                 commit: "abcdef123456",
+                branch: "main",
                 hasUncommittedChanges: false,
                 configuration: "debug",
                 builtAt: "2026-11-27T19:33:37Z",
                 signing: "self-signed"
               ).showsBuildDetails)
+        // A build installed from a development branch is a build someone is
+        // testing, even in release configuration, and it says which line it
+        // came from.
+        let branchBuild = BuildInfo(
+            version: "0.1.0",
+            number: "17958079954854819775",
+            commit: "abcdef123456",
+            branch: "feat/example",
+            hasUncommittedChanges: false,
+            configuration: "release",
+            builtAt: "2026-11-27T19:33:37Z",
+            signing: "self-signed"
+        )
+        check("a branch build shows its build details", branchBuild.showsBuildDetails)
+        check("a branch build names its branch and its commit",
+              branchBuild.sourceDescription.contains("feat/example")
+                && branchBuild.sourceDescription.contains("abcdef123456"))
+        check("a main build is not called a development branch",
+              !BuildInfo(
+                version: "0.1.0",
+                number: "17958079954854819775",
+                commit: "abcdef123456",
+                branch: "main",
+                hasUncommittedChanges: false,
+                configuration: "release",
+                builtAt: "2026-11-27T19:33:37Z",
+                signing: "self-signed"
+              ).isDevelopmentBranch)
         // The kind of signature decides whether macOS delivers the phone's
         // alerts to Notification Center, so the words have to say which one
         // it is, and an ad-hoc build has to say that it is blocked.
@@ -438,6 +472,7 @@ enum SelfTest {
                 version: "1.0.0",
                 number: "17958079954854819775",
                 commit: "abcdef123456",
+                branch: "main",
                 hasUncommittedChanges: false,
                 configuration: "release",
                 builtAt: "2026-11-27T19:33:37Z",
@@ -448,6 +483,7 @@ enum SelfTest {
                 version: "1.0.0",
                 number: "17958079954854819775",
                 commit: "abcdef123456",
+                branch: "main",
                 hasUncommittedChanges: false,
                 configuration: "release",
                 builtAt: "2026-11-27T19:33:37Z",
@@ -458,6 +494,7 @@ enum SelfTest {
                 version: "1.0.0",
                 number: "17958079954854819775",
                 commit: "abcdef123456",
+                branch: "main",
                 hasUncommittedChanges: false,
                 configuration: "release",
                 builtAt: "2026-11-27T19:33:37Z",
