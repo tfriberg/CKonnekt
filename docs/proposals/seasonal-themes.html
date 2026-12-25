@@ -1,0 +1,1408 @@
+<!DOCTYPE html>
+<html lang="en" data-appearance="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CKonnekt — Seasonal touches (proposal)</title>
+<style>
+:root{
+  --bg:#f5f5f7; --panel:#ffffff; --panel-2:#fafafc; --ink:#1d1d1f; --ink-2:#55555a; --ink-3:#86868b;
+  --line:rgba(0,0,0,.10); --line-soft:rgba(0,0,0,.06);
+  --stage:#eceef3; --stage-2:#e3e5ec;
+  --shadow:0 1px 2px rgba(0,0,0,.05),0 14px 36px rgba(0,0,0,.08);
+  --shadow-small:0 1px 2px rgba(0,0,0,.05),0 4px 12px rgba(0,0,0,.05);
+  --accent:#0a84ff; --accent-deep:#0064d2;
+  --menubar-bg:rgba(247,247,249,.9); --menubar-ink:#1d1d1f;
+  --win-bg:#ffffff; --win-side:#f2f2f5; --win-toolbar:#f6f6f8; --win-line:rgba(0,0,0,.09);
+  --win-ink:#1d1d1f; --win-ink-2:#6e6e73; --win-card:#f7f7f9;
+  --radius:22px;
+  --font:-apple-system,BlinkMacSystemFont,"SF Pro Text","SF Pro Display","Helvetica Neue",Helvetica,Arial,sans-serif;
+}
+html[data-appearance="dark"]{
+  --bg:#111114; --panel:#1c1c20; --panel-2:#232328; --ink:#f5f5f7; --ink-2:#c7c7cc; --ink-3:#8e8e93;
+  --line:rgba(255,255,255,.13); --line-soft:rgba(255,255,255,.07);
+  --stage:#18181d; --stage-2:#101014;
+  --shadow:0 1px 2px rgba(0,0,0,.35),0 18px 48px rgba(0,0,0,.45);
+  --shadow-small:0 1px 2px rgba(0,0,0,.3),0 4px 14px rgba(0,0,0,.25);
+  --accent:#7cc0ff; --accent-deep:#8fc9ff;
+  --menubar-bg:rgba(34,34,38,.88); --menubar-ink:#f5f5f7;
+  --win-bg:#1e1e22; --win-side:#18181c; --win-toolbar:#242428; --win-line:rgba(255,255,255,.11);
+  --win-ink:#f5f5f7; --win-ink-2:#a1a1a8; --win-card:#26262b;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 var(--font);-webkit-font-smoothing:antialiased;transition:background .25s,color .25s}
+a{color:inherit}
+button{font:inherit;color:inherit}
+.wrap{max-width:1180px;margin:0 auto;padding:0 28px}
+.skip{position:absolute;left:-999px}
+
+/* Top bar */
+.topbar{position:sticky;top:0;z-index:50;background:color-mix(in srgb,var(--bg) 82%,transparent);backdrop-filter:saturate(1.5) blur(18px);-webkit-backdrop-filter:saturate(1.5) blur(18px);border-bottom:1px solid var(--line-soft)}
+.topbar-inner{display:flex;align-items:center;gap:18px;min-height:58px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:650;letter-spacing:-.01em;white-space:nowrap;text-decoration:none}
+.brand-mark{width:27px;height:27px;border-radius:8px;background:linear-gradient(160deg,#4943b6,#24205f);color:#e3e2fa;display:grid;place-items:center;box-shadow:inset 0 1px 0 rgba(255,255,255,.2)}
+.brand-mark svg{width:17px;height:17px}
+.brand small{font-weight:500;color:var(--ink-3);margin-left:2px}
+.topnav{display:flex;gap:4px;margin-left:10px}
+.topnav a{text-decoration:none;font-size:13.5px;font-weight:550;color:var(--ink-2);padding:6px 11px;border-radius:999px}
+.topnav a:hover{background:var(--line-soft);color:var(--ink)}
+.top-controls{margin-left:auto;display:flex;align-items:center;gap:10px}
+.seg{display:inline-flex;background:var(--line-soft);border:1px solid var(--line-soft);border-radius:9px;padding:2px}
+.seg button{border:0;background:transparent;padding:4px 11px;border-radius:7px;font-size:12.5px;font-weight:550;color:var(--ink-2);cursor:pointer}
+.seg button[aria-pressed="true"],.seg button[aria-selected="true"]{background:var(--panel);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.motion-btn{border:1px solid var(--line);background:var(--panel);border-radius:9px;padding:5px 11px;font-size:12.5px;font-weight:550;cursor:pointer;white-space:nowrap}
+.motion-btn[aria-pressed="true"]{border-color:color-mix(in srgb,var(--accent) 55%,var(--line));color:var(--accent-deep)}
+.topbar .wrap{padding:0 22px}
+
+/* Hero */
+.hero{padding:64px 0 26px}
+.eyebrow{font-size:12px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-3);margin:0 0 14px}
+h1{font-size:clamp(38px,5vw,62px);line-height:1.03;letter-spacing:-.035em;margin:0 0 20px;font-weight:700}
+h1 em{font-style:normal;color:var(--accent-deep)}
+.hero-lead{font-size:19px;line-height:1.5;color:var(--ink-2);max-width:740px;margin:0 0 16px}
+.hero-note{font-size:14px;color:var(--ink-3);max-width:740px;margin:0}
+.hero-note strong{color:var(--ink-2);font-weight:600}
+.preview-row{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-top:34px}
+.preview-card{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:10px;padding:18px;border-radius:20px;background:var(--panel);border:1px solid var(--line-soft);text-decoration:none;box-shadow:var(--shadow-small);transition:transform .18s,border-color .18s;overflow:hidden}
+.preview-card:hover{transform:translateY(-2px);border-color:var(--line)}
+.preview-card .app-icon{width:66px;height:66px;border-radius:16px;box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 8px 18px rgba(20,16,60,.28)}
+.preview-card .app-icon .app-mark{width:52%}
+.preview-card b{font-size:15.5px;letter-spacing:-.01em}
+.preview-card span{font-size:12.5px;color:var(--ink-3)}
+.preview-card .arrow{position:absolute;top:18px;right:18px;color:var(--ink-3);font-size:16px}
+.preview-card::after{content:"";position:absolute;inset:auto 0 0 0;height:3px;background:var(--season,var(--accent));opacity:.7}
+[data-season="christmas"]{--season:#c0392b;--season-2:#1f7a4d;--season-soft:rgba(192,57,43,.10)}
+[data-season="newyear"]{--season:#c99a2e;--season-2:#b8861b;--season-soft:rgba(201,154,46,.13)}
+[data-season="easter"]{--season:#8e6bbf;--season-2:#2e9e7e;--season-soft:rgba(142,107,191,.12)}
+[data-season="midsummer"]{--season:#2e8b57;--season-2:#d94f70;--season-soft:rgba(46,139,87,.12)}
+html[data-appearance="dark"] [data-season="newyear"]{--season:#e6bd5c;--season-2:#f0d38a}
+html[data-appearance="dark"] [data-season="christmas"]{--season:#ee7b6f;--season-2:#6fca96}
+html[data-appearance="dark"] [data-season="easter"]{--season:#c5a9ee;--season-2:#79d6bb}
+html[data-appearance="dark"] [data-season="midsummer"]{--season:#79d6a0;--season-2:#f28ea6}
+
+/* Principles strip */
+.principles{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin:14px 0 8px}
+.principle{padding:16px 17px;border-radius:16px;background:var(--panel);border:1px solid var(--line-soft)}
+.principle b{display:flex;align-items:center;gap:8px;font-size:13.5px;margin-bottom:4px}
+.principle .dot{width:7px;height:7px;border-radius:50%;background:var(--accent)}
+.principle p{margin:0;font-size:13.1px;color:var(--ink-2);line-height:1.48}
+
+/* Sections */
+.theme-section{padding:58px 0 12px;margin-top:26px;border-top:1px solid var(--line-soft);scroll-margin-top:72px}
+.theme-head{display:flex;align-items:flex-start;gap:18px;margin-bottom:24px}
+.theme-num{font-size:12.5px;font-weight:700;letter-spacing:.1em;color:var(--season);padding-top:7px;min-width:24px}
+.theme-head h2{font-size:clamp(30px,3.4vw,42px);letter-spacing:-.03em;line-height:1.05;margin:0 0 10px;font-weight:700}
+.theme-head h2 span{color:var(--ink-3);font-weight:600}
+.lede{font-size:16px;line-height:1.55;color:var(--ink-2);max-width:760px;margin:0}
+.date-pill{margin-left:auto;white-space:nowrap;font-size:12px;font-weight:650;color:var(--season);background:var(--season-soft);padding:6px 12px;border-radius:999px;border:1px solid color-mix(in srgb,var(--season) 26%,transparent);flex:none}
+
+.showcase{display:grid;grid-template-columns:310px minmax(0,1fr);gap:20px;align-items:stretch}
+.icon-panel{padding:20px;border-radius:22px;background:var(--panel);border:1px solid var(--line-soft);display:flex;flex-direction:column;gap:15px;box-shadow:var(--shadow-small)}
+.panel-label{font-size:10.5px;text-transform:uppercase;letter-spacing:.11em;font-weight:700;color:var(--ink-3)}
+.big-icon-row{display:flex;align-items:center;gap:16px}
+.app-icon{position:relative;width:132px;aspect-ratio:1;flex:none;border-radius:24%;background:linear-gradient(160deg,#4b45ba 0%,#302c80 46%,#1c1950 100%);box-shadow:inset 0 1px 0 rgba(255,255,255,.22),inset 0 0 0 1px rgba(255,255,255,.07),0 16px 34px rgba(22,18,65,.32);overflow:hidden;isolation:isolate}
+.app-icon .app-mark{position:absolute;left:50%;top:50%;width:52%;height:52%;transform:translate(-50%,-50%);color:#dfddfa;filter:drop-shadow(0 2px 4px rgba(10,8,40,.28));z-index:2}
+.app-overlay{position:absolute;inset:0;width:100%;height:100%;z-index:3;pointer-events:none}
+.app-caption{font-size:12.7px;color:var(--ink-2);line-height:1.45}
+.app-caption b{display:block;color:var(--ink);font-size:13.4px;margin-bottom:2px}
+.icon-panel hr{border:0;border-top:1px solid var(--line-soft);margin:0;width:100%}
+
+.mb-strip{display:flex;align-items:center;height:34px;padding:0 9px 0 12px;border-radius:10px;background:var(--menubar-bg);color:var(--menubar-ink);border:1px solid var(--line);box-shadow:0 2px 8px rgba(0,0,0,.12);gap:10px;overflow:hidden}
+.mb-left{display:flex;gap:9px;font-size:10.5px;font-weight:600;color:color-mix(in srgb,var(--menubar-ink) 62%,transparent);white-space:nowrap}
+.mb-right{margin-left:auto;display:flex;align-items:center;gap:8px;flex:none}
+.mb-highlight{width:28px;height:24px;border-radius:6px;display:grid;place-items:center;background:color-mix(in srgb,var(--menubar-ink) 10%,transparent)}
+.mb-icon{display:block;width:20px;height:20px;color:var(--menubar-ink)}
+.mb-sys{width:15px;height:15px;opacity:.82;display:block}
+.mb-clock{font-size:11px;font-weight:500;letter-spacing:.01em;font-variant-numeric:tabular-nums;white-space:nowrap}
+.mb-caption{font-size:12.4px;color:var(--ink-2);line-height:1.48;margin-top:7px}
+.mb-caption b{color:var(--ink);font-weight:600}
+.color-alt{display:flex;align-items:center;gap:9px;font-size:12px;color:var(--ink-2);padding-top:2px}
+.color-alt .chip{width:26px;height:26px;border-radius:8px;background:var(--panel-2);border:1px solid var(--line-soft);display:grid;place-items:center}
+
+/* App window mockup */
+.mock-window{border-radius:16px;background:var(--win-bg);border:1px solid var(--win-line);box-shadow:var(--shadow);overflow:hidden;display:flex;flex-direction:column;color:var(--win-ink);min-height:434px;position:relative}
+.mock-titlebar{height:40px;flex:none;background:var(--win-toolbar);border-bottom:1px solid var(--win-line);display:flex;align-items:center;padding:0 14px;gap:12px;position:relative;z-index:6}
+.traffic{display:flex;gap:7px}
+.traffic span{width:11px;height:11px;border-radius:50%;background:#ff5f57}
+.traffic span:nth-child(2){background:#febc2e}
+.traffic span:nth-child(3){background:#28c840}
+.mock-title{position:absolute;left:50%;transform:translateX(-50%);font-size:12.5px;font-weight:600;color:var(--win-ink-2);white-space:nowrap}
+.mock-tools{margin-left:auto;display:flex;gap:9px;align-items:center;color:var(--win-ink-2);opacity:.75}
+.mock-tools svg{width:14px;height:14px;display:block}
+.mock-body{display:flex;flex:1;min-height:394px}
+.mock-sidebar{width:148px;flex:none;background:var(--win-side);border-right:1px solid var(--win-line);padding:11px 8px 6px;display:flex;flex-direction:column;gap:2px;position:relative}
+.mock-brand{display:flex;align-items:center;gap:7px;font-size:11.5px;font-weight:700;padding:2px 8px 10px;letter-spacing:-.01em}
+.mock-brand .mini-shield{width:19px;height:19px;border-radius:6px;background:linear-gradient(160deg,#4b45ba,#24205f);color:#dfddfa;display:grid;place-items:center;flex:none}
+.mock-brand svg{width:12px;height:12px}
+.side-row{display:flex;align-items:center;gap:8px;font-size:11.8px;padding:5px 8px;border-radius:6px;color:var(--win-ink-2);font-weight:500;line-height:1.2}
+.side-row.active{background:var(--accent);color:#fff;font-weight:600}
+.side-row .sym{width:14px;height:14px;flex:none;opacity:.9;display:block}
+.side-badge{margin-left:auto;font-size:9.5px;font-weight:650;background:color-mix(in srgb,var(--win-ink) 10%,transparent);color:var(--win-ink-2);padding:1px 6px;border-radius:99px}
+.side-row.active .side-badge{background:rgba(255,255,255,.22);color:#fff}
+.side-foot{margin-top:auto;padding:8px 7px 4px 8px;display:flex;align-items:center;justify-content:space-between;min-height:52px;position:relative}
+.side-foot small{font-size:9.5px;color:var(--win-ink-2);letter-spacing:.01em}
+.side-ornament{width:34px;height:34px;display:grid;place-items:center;flex:none}
+.mock-main{flex:1;min-width:0;display:flex;flex-direction:column;position:relative;background:var(--win-bg);overflow:hidden}
+.garland{height:48px;flex:none;position:relative;z-index:2}
+.garland svg{display:block;width:100%;height:100%}
+.main-inner{padding:0 18px 16px;display:flex;flex-direction:column;gap:10px;flex:1;position:relative;z-index:3}
+.page-head{display:flex;align-items:center;gap:10px}
+.page-head h3{font-size:18px;margin:0;letter-spacing:-.025em;font-weight:700}
+.win-pill{margin-left:auto;font-size:10px;font-weight:650;color:#1a7f44;background:rgba(40,200,64,.14);padding:3px 8px;border-radius:99px}
+html[data-appearance="dark"] .win-pill{color:#6fe095;background:rgba(60,210,110,.15)}
+.device-card{border:1px solid var(--win-line);background:var(--win-bg);border-radius:12px;padding:10px 11px;display:flex;align-items:center;gap:10px;box-shadow:0 1px 2px rgba(0,0,0,.04)}
+.device-glyph{width:34px;height:34px;border-radius:9px;background:linear-gradient(160deg,#4b45ba,#24205f);display:grid;place-items:center;color:#dfddfa;flex:none}
+.device-glyph svg{width:19px;height:19px;display:block}
+.device-meta b{display:block;font-size:12.5px;letter-spacing:-.01em}
+.device-meta small{font-size:10.2px;color:var(--win-ink-2)}
+.device-actions{margin-left:auto;display:flex;gap:6px;align-items:center}
+.mini-btn{font-size:10px;font-weight:550;border:1px solid var(--win-line);border-radius:6px;padding:4px 8px;color:var(--win-ink-2);white-space:nowrap;background:var(--win-bg);line-height:1.15}
+.mini-btn.primary{background:var(--accent);border-color:transparent;color:#fff}
+.runtime-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.runtime{background:var(--win-card);border-radius:10px;padding:8px 9px;display:flex;align-items:center;gap:7px;border:1px solid var(--win-line);min-width:0}
+.runtime .dot{width:7px;height:7px;border-radius:50%;background:#30c75a;flex:none}
+.runtime b{font-size:10px;font-weight:600;display:block;line-height:1.25;white-space:nowrap}
+.runtime small{font-size:9px;color:var(--win-ink-2);white-space:nowrap}
+.empty-card{margin-top:auto;border:1px dashed var(--win-line);border-radius:12px;padding:9px 12px;display:flex;align-items:center;gap:11px;min-height:66px;position:relative;background:linear-gradient(0deg,color-mix(in srgb,var(--win-card) 65%,transparent),transparent);overflow:hidden}
+.empty-art{width:48px;height:48px;flex:none;display:grid;place-items:center}
+.empty-art svg{width:46px;height:46px;display:block}
+.empty-text b{display:block;font-size:11.5px;font-weight:650;margin-bottom:1px}
+.empty-text span{font-size:10.2px;color:var(--win-ink-2);line-height:1.35;display:block}
+
+/* Suggestion cards */
+.suggestions{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:16px}
+.suggestion{padding:16px 17px;border-radius:16px;background:var(--panel);border:1px solid var(--line-soft)}
+.suggestion h4{margin:0 0 7px;font-size:13.4px;letter-spacing:-.005em;display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.suggestion h4 .tag{font-size:9.5px;text-transform:uppercase;letter-spacing:.09em;font-weight:750;color:var(--season);background:var(--season-soft);padding:2px 7px;border-radius:99px}
+.suggestion p{margin:0;font-size:13.1px;line-height:1.5;color:var(--ink-2)}
+.suggestion p + p{margin-top:6px}
+.suggestion p b{color:var(--ink);font-weight:600}
+.variants{margin:12px 0 0;font-size:12.8px;color:var(--ink-3);line-height:1.55}
+.variants b{color:var(--ink-2);font-weight:600}
+
+/* Animation */
+@keyframes twinkle{0%,100%{opacity:.5}50%{opacity:1}}
+@keyframes glow{0%,100%{opacity:.42}50%{opacity:.95}}
+@keyframes sway{0%,100%{transform:rotate(-1.3deg)}50%{transform:rotate(1.3deg)}}
+@keyframes burst{0%{opacity:0;transform:scale(.72)}12%{opacity:1}55%{opacity:.75}100%{opacity:0;transform:scale(1.28)}}
+@keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-1.8px)}}
+@keyframes wiggle{0%,100%{transform:rotate(0)}30%{transform:rotate(-9deg)}70%{transform:rotate(9deg)}}
+.anim-twinkle{animation:twinkle 2.6s ease-in-out infinite}
+.anim-glow{animation:glow 3.4s ease-in-out infinite}
+.anim-sway{transform-box:fill-box;transform-origin:top center;animation:sway 4.2s ease-in-out infinite}
+.anim-burst{transform-box:fill-box;transform-origin:center;animation:burst 5.5s ease-out infinite}
+.anim-bob{animation:bob 3.8s ease-in-out infinite}
+.anim-star{animation:glow 2.2s ease-in-out infinite}
+body.no-motion *{animation:none !important;transition:none !important}
+.hidden-egg{cursor:pointer;pointer-events:auto;transition:opacity .2s,transform .2s}
+.hidden-egg:hover{animation:wiggle .5s ease-in-out}
+.hidden-egg:focus{outline:none}
+.hidden-egg:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:50%}
+.hidden-egg.found{opacity:.38}
+#egg-status{color:var(--ink-3);font-size:12px}
+#egg-status b{color:var(--season);font-weight:650}
+
+/* Closing rules */
+.rules{padding-top:56px;margin-top:46px;border-top:1px solid var(--line-soft);scroll-margin-top:72px}
+.section-title{font-size:clamp(25px,2.7vw,34px);letter-spacing:-.028em;line-height:1.12;margin:0 0 9px;font-weight:700}
+.section-sub{font-size:15px;color:var(--ink-2);max-width:720px;margin:0 0 22px}
+.info-grid{display:grid;grid-template-columns:1.12fr .88fr;gap:18px;align-items:start}
+.info-card{padding:22px 24px;border-radius:20px;background:var(--panel);border:1px solid var(--line-soft);box-shadow:var(--shadow-small)}
+.info-card h3{font-size:15px;margin:0 0 12px;letter-spacing:-.012em}
+.cal{width:100%;border-collapse:collapse;font-size:12.8px}
+.cal th{text-align:left;font-size:10px;text-transform:uppercase;letter-spacing:.1em;color:var(--ink-3);padding:0 10px 7px 0;border-bottom:1px solid var(--line);font-weight:700}
+.cal td{padding:10px 10px 10px 0;border-bottom:1px solid var(--line-soft);vertical-align:top;line-height:1.4}
+.cal tr:last-child td{border-bottom:0}
+.cal td:first-child{font-weight:650;white-space:nowrap}
+.cal .sdot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:7px;vertical-align:0}
+.settings-mock{background:var(--win-card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:flex;align-items:center;gap:12px;margin-bottom:11px}
+.settings-mock b{font-size:13px;font-weight:600;display:block}
+.settings-mock small{display:block;font-size:11.5px;color:var(--ink-3);line-height:1.35}
+.settings-mock .sw{width:34px;height:20px;border-radius:99px;background:#30c75a;position:relative;margin-left:auto;flex:none}
+.settings-mock .sw::after{content:"";position:absolute;width:16px;height:16px;border-radius:50%;background:#fff;top:2px;right:2px;box-shadow:0 1px 2px rgba(0,0,0,.28)}
+.mini-note{font-size:12.9px;color:var(--ink-2);line-height:1.55;margin:0 0 10px}
+.mini-note:last-child{margin-bottom:0}
+.mini-note b{color:var(--ink);font-weight:600}
+.rules-list{margin:0;padding:0;list-style:none;display:grid;gap:9px}
+.rules-list li{position:relative;padding-left:18px;font-size:12.8px;line-height:1.5;color:var(--ink-2)}
+.rules-list li::before{content:"";position:absolute;left:0;top:.52em;width:6px;height:6px;border-radius:50%;background:var(--season,var(--accent));opacity:.85}
+.rules-list li b{color:var(--ink);font-weight:600}
+.engineering{margin-top:18px}
+.foot{margin:52px 0 56px;padding-top:20px;border-top:1px solid var(--line-soft);display:flex;justify-content:space-between;gap:18px;flex-wrap:wrap;font-size:12.3px;color:var(--ink-3);line-height:1.55}
+.foot b{color:var(--ink-2);font-weight:600}
+
+/* Small SVG helpers */
+.glyph-art{display:inline-flex;align-items:center;justify-content:center}
+.plain-egg{cursor:pointer}
+.ico{display:block}
+
+@media (max-width:1040px){
+  .topnav{display:none}
+  .showcase{grid-template-columns:minmax(0,1fr)}
+  .icon-panel{flex-direction:row;flex-wrap:wrap;align-items:center;gap:20px;min-width:0;max-width:100%}
+  .icon-panel .panel-block{flex:1 1 220px;min-width:0;max-width:100%}
+  .mock-window{min-width:0;max-width:100%}
+  .mb-strip{max-width:100%}
+  .icon-panel hr{display:none}
+  .suggestions{grid-template-columns:repeat(2,1fr)}
+  .info-grid{grid-template-columns:1fr}
+  .preview-row{grid-template-columns:repeat(2,1fr)}
+}
+@media (max-width:760px){
+  .wrap{padding:0 18px}
+  .topnav{display:none}
+  .brand small{display:none}
+  .topbar-inner{min-height:52px;gap:8px}
+  .motion-btn{padding:4px 8px;font-size:11.5px}
+  .seg button{padding:4px 8px;font-size:11.5px}
+  .hero{padding:42px 0 18px}
+  .principles{grid-template-columns:1fr 1fr}
+  .theme-head{flex-wrap:wrap;gap:10px}
+  .theme-num{padding-top:10px}
+  .theme-head h2{flex-basis:calc(100% - 40px)}
+  .date-pill{margin-left:40px}
+  .lede{flex-basis:100%}
+  .suggestions{grid-template-columns:1fr}
+  .mock-sidebar{display:none}
+  .runtime-grid{grid-template-columns:repeat(2,1fr)}
+  .device-actions{display:none}
+  .icon-panel{flex-direction:column;align-items:stretch}
+}
+@media (max-width:520px){
+  .mb-left{display:none}
+  .topbar-inner{gap:6px}
+  .preview-row{grid-template-columns:1fr}
+  .principles{grid-template-columns:1fr}
+}
+.hidden-egg.found{opacity:.38;cursor:default;pointer-events:none}
+code{font:0.9em ui-monospace,"SF Mono",SFMono-Regular,Menlo,monospace;background:var(--line-soft);padding:1px 4px;border-radius:4px}
+@media (prefers-reduced-motion: reduce){
+  html{scroll-behavior:auto}
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute;overflow:hidden" aria-hidden="true" focusable="false">
+<defs>
+  <!-- CKonnekt mark, from Icon/menubar_icon.svg and Icon/AppIcon.icon -->
+  <g id="g-main"><path transform="matrix(0.0573963 0 0 0.0573963 0.902 -0.357)" d="M49.162 76.758L103.989 21.931L218.915 93.228C208.199 96.463 197.766 100.948 187.835 106.681C142.254 132.997 114.175 181.632 114.175 234.264C114.175 286.897 142.254 335.531 187.835 361.847C233.416 388.164 289.575 388.164 335.156 361.847C367.969 342.903 391.712 312.392 402.439 277.149L473.829 391.771L419.002 446.598L325.463 388.338L300.264 495.76L222.727 495.76L197.613 388.699L103.989 446.598L49.162 391.771L107.046 298.171L0 273.033L0 195.496L107.206 170.32L49.162 76.758Z" fill="currentColor" fill-rule="evenodd"/></g>
+  <g id="g-leaf"><path transform="matrix(1 0 0 1 14.5 2.921)" d="M7.834 8.008C9.662 5.889 10.895 2.937 10.558 0C7.923 0.1 4.735 1.683 2.845 3.8C1.148 5.679 -0.333 8.681 0.065 11.56C3.005 11.778 6.005 10.131 7.834 8.008Z" fill="currentColor" fill-opacity="0.35" fill-rule="evenodd"/></g>
+  <g id="g-leaf-solid"><path transform="matrix(1 0 0 1 14.5 2.921)" d="M7.834 8.008C9.662 5.889 10.895 2.937 10.558 0C7.923 0.1 4.735 1.683 2.845 3.8C1.148 5.679 -0.333 8.681 0.065 11.56C3.005 11.778 6.005 10.131 7.834 8.008Z" fill="currentColor" fill-rule="evenodd"/></g>
+  <symbol id="mark" viewBox="0 0 29 29"><use href="#g-main"/><use href="#g-leaf"/></symbol>
+  <symbol id="mark-solid" viewBox="0 0 29 29"><use href="#g-main"/><use href="#g-leaf-solid"/></symbol>
+
+  <!-- Seasonal menu bar marks (template, monochrome) -->
+  <symbol id="mb-christmas" viewBox="0 0 29 29">
+    <use href="#g-main"/>
+    <rect x="19.15" y="2.0" width="2.5" height="1.6" rx="0.8" fill="currentColor"/>
+    <rect x="18.55" y="3.4" width="3.7" height="2.1" rx="0.9" fill="currentColor"/>
+    <circle cx="20.4" cy="8.6" r="4.1" fill="currentColor"/>
+  </symbol>
+  <symbol id="mb-newyear" viewBox="0 0 29 29">
+    <use href="#g-main"/>
+    <path d="M20.4 2.2C21.1 5.4 22.9 7.2 26.1 7.9C22.9 8.6 21.1 10.4 20.4 13.6C19.7 10.4 17.9 8.6 14.7 7.9C17.9 7.2 19.7 5.4 20.4 2.2Z" fill="currentColor"/>
+    <circle cx="25.3" cy="3.7" r="1.0" fill="currentColor"/>
+  </symbol>
+  <symbol id="mb-easter" viewBox="0 0 29 29">
+    <use href="#g-main"/>
+    <ellipse cx="18.5" cy="7.0" rx="1.8" ry="5.3" fill="currentColor" transform="rotate(-13 18.5 7.0)"/>
+    <ellipse cx="22.5" cy="7.1" rx="1.8" ry="5.3" fill="currentColor" transform="rotate(14 22.5 7.1)"/>
+    <circle cx="20.5" cy="12.1" r="2.5" fill="currentColor"/>
+  </symbol>
+  <symbol id="mb-midsummer" viewBox="0 0 29 29">
+    <use href="#g-main"/>
+    <g fill="currentColor" transform="translate(20.4 7.9)">
+      <ellipse cx="0" cy="-3.1" rx="1.55" ry="2.6"/>
+      <ellipse cx="0" cy="-3.1" rx="1.55" ry="2.6" transform="rotate(60)"/>
+      <ellipse cx="0" cy="-3.1" rx="1.55" ry="2.6" transform="rotate(120)"/>
+      <ellipse cx="0" cy="-3.1" rx="1.55" ry="2.6" transform="rotate(180)"/>
+      <ellipse cx="0" cy="-3.1" rx="1.55" ry="2.6" transform="rotate(240)"/>
+      <ellipse cx="0" cy="-3.1" rx="1.55" ry="2.6" transform="rotate(300)"/>
+      <circle cx="0" cy="0" r="1.35"/>
+    </g>
+  </symbol>
+
+  <!-- Small interface icons -->
+  <symbol id="i-dash" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="2" width="4.7" height="4.7" rx="1.1"/><rect x="9.3" y="2" width="4.7" height="4.7" rx="1.1"/><rect x="2" y="9.3" width="4.7" height="4.7" rx="1.1"/><rect x="9.3" y="9.3" width="4.7" height="4.7" rx="1.1"/></g></symbol>
+  <symbol id="i-msg" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M2.6 3h10.8v7.2H8.1L4.2 13v-2.8H2.6Z"/></g></symbol>
+  <symbol id="i-call" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M3.4 2.7c.4-.3.9-.2 1.2.2l1.3 1.9c.3.4.2 1-.1 1.3l-.7.6c.5.9 1.2 1.6 2.1 2.1l.6-.7c.3-.3.9-.4 1.3-.1l1.9 1.3c.4.3.5.8.2 1.2l-.7 1c-.4.6-1.2.8-1.9.6C5.9 11 4.2 9.3 3.1 6.5c-.3-.7 0-1.5.6-1.9z"/></g></symbol>
+  <symbol id="i-bell" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"><path d="M8 2.2c-1.9 0-3.3 1.5-3.3 3.4v2L3.2 10h9.6l-1.5-2.4v-2C11.3 3.7 9.9 2.2 8 2.2Z"/><path d="M6.4 12.1c.2.9.9 1.5 1.6 1.5s1.4-.6 1.6-1.5"/></g></symbol>
+  <symbol id="i-clip" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"><rect x="3.5" y="3.3" width="9" height="10.4" rx="1.5"/><rect x="5.8" y="2.1" width="4.4" height="2.4" rx="1"/><path d="M5.7 7h4.6M5.7 9.5h3.2"/></g></symbol>
+  <symbol id="i-folder" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M2.1 4.3c0-.7.6-1.3 1.3-1.3h2.7l1.3 1.5h5.2c.7 0 1.3.6 1.3 1.3v5.7c0 .7-.6 1.3-1.3 1.3H3.4c-.7 0-1.3-.6-1.3-1.3Z"/></g></symbol>
+  <symbol id="i-phone" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="1.5"><rect x="4.2" y="1.8" width="7.6" height="12.4" rx="1.8"/><path d="M6.8 12.2h2.4" stroke-linecap="round"/></g></symbol>
+  <symbol id="i-person" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="8" cy="5.4" r="2.4"/><path d="M3.4 13.4c.4-2.3 2.2-3.6 4.6-3.6s4.2 1.3 4.6 3.6"/></g></symbol>
+  <symbol id="i-search" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="7" cy="7" r="3.8"/><path d="M10 10l3 3"/></g></symbol>
+  <symbol id="i-sidebar" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="2.6" width="12" height="10.8" rx="2"/><path d="M6 2.8v10.4"/></g></symbol>
+  <symbol id="i-wifi" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M1.7 5.6a9.4 9.4 0 0 1 12.6 0M3.9 8a6.2 6.2 0 0 1 8.2 0M6.1 10.3a3 3 0 0 1 3.8 0"/></g><circle cx="8" cy="12.5" r="1.15" fill="currentColor"/></symbol>
+  <symbol id="i-battery" viewBox="0 0 18 16"><rect x="1" y="4.3" width="13.2" height="7.4" rx="2.2" fill="none" stroke="currentColor" stroke-width="1.4"/><rect x="2.7" y="6" width="8.6" height="4" rx="1.1" fill="currentColor"/><path d="M15.6 6.6v2.8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+
+  <!-- Painted eggs -->
+  <symbol id="egg-mint" viewBox="0 0 24 30">
+    <path d="M12 2C6.8 2 2.6 9.4 2.6 16.4 2.6 23 6.8 28 12 28s9.4-5 9.4-11.6C21.4 9.4 17.2 2 12 2Z" fill="#a9e0cd"/>
+    <path d="M4 15.4l3.2-2 3.2 2 3.2-2 3.2 2 3.2-2" fill="none" stroke="#f5fffa" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+    <g fill="#f5fffa"><circle cx="8.5" cy="21.5" r="1.2"/><circle cx="14" cy="22.8" r="1.2"/><circle cx="18" cy="19.5" r="1.2"/></g>
+  </symbol>
+  <symbol id="egg-peach" viewBox="0 0 24 30">
+    <path d="M12 2C6.8 2 2.6 9.4 2.6 16.4 2.6 23 6.8 28 12 28s9.4-5 9.4-11.6C21.4 9.4 17.2 2 12 2Z" fill="#ffc9a8"/>
+    <g fill="#fff6ee"><circle cx="8" cy="10" r="1.4"/><circle cx="15.5" cy="9" r="1.1"/><circle cx="12" cy="14.5" r="1.6"/><circle cx="16.5" cy="19" r="1.3"/><circle cx="7.5" cy="19.5" r="1.2"/><circle cx="12" cy="23.5" r="1.1"/></g>
+  </symbol>
+  <symbol id="egg-lav" viewBox="0 0 24 30">
+    <path d="M12 2C6.8 2 2.6 9.4 2.6 16.4 2.6 23 6.8 28 12 28s9.4-5 9.4-11.6C21.4 9.4 17.2 2 12 2Z" fill="#d3c1f4"/>
+    <path d="M3.2 18.6c5.8 3.4 11.8 3.4 17.6 0" fill="none" stroke="#f7f1ff" stroke-width="2"/>
+    <g fill="#f7f1ff"><circle cx="8.5" cy="9.6" r="1.1"/><circle cx="12" cy="7.8" r="1.1"/><circle cx="15.5" cy="9.6" r="1.1"/></g>
+  </symbol>
+
+  <!-- Midsummer flowers -->
+  <symbol id="fl-daisy" viewBox="0 0 40 40">
+    <ellipse cx="20" cy="10.6" rx="4.2" ry="7.6" fill="#fffdf4"/><ellipse cx="20" cy="10.6" rx="4.2" ry="7.6" fill="#fffdf4" transform="rotate(45 20 20)"/><ellipse cx="20" cy="10.6" rx="4.2" ry="7.6" fill="#fffdf4" transform="rotate(90 20 20)"/><ellipse cx="20" cy="10.6" rx="4.2" ry="7.6" fill="#fffdf4" transform="rotate(135 20 20)"/><ellipse cx="20" cy="10.6" rx="4.2" ry="7.6" fill="#fffdf4" transform="rotate(180 20 20)"/><ellipse cx="20" cy="10.6" rx="4.2" ry="7.6" fill="#fffdf4" transform="rotate(225 20 20)"/><ellipse cx="20" cy="10.6" rx="4.2" ry="7.6" fill="#fffdf4" transform="rotate(270 20 20)"/><ellipse cx="20" cy="10.6" rx="4.2" ry="7.6" fill="#fffdf4" transform="rotate(315 20 20)"/>
+    <circle cx="20" cy="20" r="4.6" fill="#f3c14b"/>
+  </symbol>
+  <symbol id="fl-pink" viewBox="0 0 40 40">
+    <ellipse cx="20" cy="11.4" rx="5.2" ry="8.0" fill="#f39ab8"/><ellipse cx="20" cy="11.4" rx="5.2" ry="8.0" fill="#f39ab8" transform="rotate(60 20 20)"/><ellipse cx="20" cy="11.4" rx="5.2" ry="8.0" fill="#f39ab8" transform="rotate(120 20 20)"/><ellipse cx="20" cy="11.4" rx="5.2" ry="8.0" fill="#f39ab8" transform="rotate(180 20 20)"/><ellipse cx="20" cy="11.4" rx="5.2" ry="8.0" fill="#f39ab8" transform="rotate(240 20 20)"/><ellipse cx="20" cy="11.4" rx="5.2" ry="8.0" fill="#f39ab8" transform="rotate(300 20 20)"/>
+    <circle cx="20" cy="20" r="4.4" fill="#ffe08a"/>
+  </symbol>
+  <symbol id="fl-blue" viewBox="0 0 40 40">
+    <ellipse cx="20" cy="10.0" rx="3.4" ry="8.6" fill="#6c9be8"/><ellipse cx="20" cy="10.0" rx="3.4" ry="8.6" fill="#6c9be8" transform="rotate(45 20 20)"/><ellipse cx="20" cy="10.0" rx="3.4" ry="8.6" fill="#6c9be8" transform="rotate(90 20 20)"/><ellipse cx="20" cy="10.0" rx="3.4" ry="8.6" fill="#6c9be8" transform="rotate(135 20 20)"/><ellipse cx="20" cy="10.0" rx="3.4" ry="8.6" fill="#6c9be8" transform="rotate(180 20 20)"/><ellipse cx="20" cy="10.0" rx="3.4" ry="8.6" fill="#6c9be8" transform="rotate(225 20 20)"/><ellipse cx="20" cy="10.0" rx="3.4" ry="8.6" fill="#6c9be8" transform="rotate(270 20 20)"/><ellipse cx="20" cy="10.0" rx="3.4" ry="8.6" fill="#6c9be8" transform="rotate(315 20 20)"/>
+    <circle cx="20" cy="20" r="4.0" fill="#3e5fb5"/><circle cx="20" cy="20" r="1.6" fill="#d7e3ff"/>
+  </symbol>
+  <symbol id="fl-buttercup" viewBox="0 0 40 40">
+    <ellipse cx="20" cy="10.8" rx="5.6" ry="8.0" fill="#ffd45c"/><ellipse cx="20" cy="10.8" rx="5.6" ry="8.0" fill="#ffd45c" transform="rotate(72 20 20)"/><ellipse cx="20" cy="10.8" rx="5.6" ry="8.0" fill="#ffd45c" transform="rotate(144 20 20)"/><ellipse cx="20" cy="10.8" rx="5.6" ry="8.0" fill="#ffd45c" transform="rotate(216 20 20)"/><ellipse cx="20" cy="10.8" rx="5.6" ry="8.0" fill="#ffd45c" transform="rotate(288 20 20)"/>
+    <circle cx="20" cy="20" r="4.2" fill="#e7a62b"/>
+  </symbol>
+
+  <!-- Decorations used in the window mockups -->
+  <g id="gingerbread">
+    <g fill="#b97a3f" stroke="#8f5727" stroke-width="1.1">
+      <circle cx="24" cy="12" r="7.6"/>
+      <rect x="17.4" y="18.2" width="13.2" height="16.6" rx="6.2"/>
+      <rect x="5.4" y="20.6" width="15" height="6" rx="3" transform="rotate(24 12 23.6)"/>
+      <rect x="27.6" y="20.6" width="15" height="6" rx="3" transform="rotate(-24 36 23.6)"/>
+      <rect x="12.6" y="31.6" width="7.4" height="12" rx="3.7" transform="rotate(18 16.3 37.6)"/>
+      <rect x="28" y="31.6" width="7.4" height="12" rx="3.7" transform="rotate(-18 31.7 37.6)"/>
+    </g>
+    <g fill="#f7ead9">
+      <circle cx="21.2" cy="10.8" r="1.25"/><circle cx="26.8" cy="10.8" r="1.25"/>
+      <circle cx="24" cy="22.4" r="1.45"/><circle cx="24" cy="27.2" r="1.45"/>
+    </g>
+    <path d="M21.4 14.4c1.5 1.6 3.7 1.6 5.2 0" fill="none" stroke="#f7ead9" stroke-width="1.4" stroke-linecap="round"/>
+    <g fill="none" stroke="#f7ead9" stroke-width="1.5" stroke-linecap="round">
+      <path d="M7.4 19.6l1.8 2.4M33.2 22l1.8-2.4"/>
+      <path d="M11.2 36.6l5.8 1.6M37 36.6l-5.8 1.6"/>
+    </g>
+  </g>
+  <g id="dala">
+    <rect x="14" y="28" width="5" height="13" rx="2.2" fill="#c9312c"/>
+    <rect x="19.6" y="28" width="5" height="13" rx="2.2" fill="#a82420"/>
+    <rect x="28" y="28" width="5" height="13" rx="2.2" fill="#a82420"/>
+    <rect x="33.6" y="28" width="5" height="13" rx="2.2" fill="#c9312c"/>
+    <rect x="11" y="20" width="28" height="12.5" rx="6.2" fill="#c9312c"/>
+    <path d="M12.6 25c-1.4-6.2.8-12 4.4-14.2 2-1.2 4.4-.5 5 1.8l.6 3.4 2.6 7.2v7.4h-9.4c-1.8-1.2-2.8-3.2-3.2-5.6Z" fill="#c9312c"/>
+    <path d="M16 7.2c2.2-1.4 5-1.6 7.2-.8l-1.8 3 3 .5-2.2 4.1c-3.2.4-5.6-1.4-6.2-6.8Z" fill="#c9312c"/>
+    <path d="M15.2 8.4l-2.4-1.8 1.6 4.4Z" fill="#c9312c"/>
+    <path d="M38.4 22c3.4 1.4 5.4 4.8 5.2 9-2.8-1.4-4.6-4-5.2-9Z" fill="#c9312c"/>
+    <g fill="none" stroke="#fff4e6" stroke-linecap="round">
+      <path d="M21.6 22.6c4-1.8 8.6-1.8 12.6 0" stroke-width="2"/>
+      <path d="M25.4 26.8h5.6" stroke-width="2"/>
+      <path d="M16.6 13.8c1.6-.8 3.4-.8 5-.2" stroke-width="1.5"/>
+    </g>
+    <circle cx="28" cy="23.2" r="1.2" fill="#f6c453"/>
+  </g>
+  <g id="maypole">
+    <rect x="21.6" y="7" width="2.8" height="36" rx="1.4" fill="#8b6a3d"/>
+    <rect x="8.5" y="10.5" width="29" height="2.6" rx="1.3" fill="#a5804c"/>
+    <circle cx="23" cy="8" r="6.2" fill="none" stroke="#4c9a63" stroke-width="4.2"/>
+    <g fill="#f6a8c0"><circle cx="15.6" cy="5.2" r="2"/><circle cx="19.4" cy="14" r="1.8"/><circle cx="27.2" cy="13.4" r="1.7"/></g>
+    <g fill="#6c9be8"><circle cx="30.2" cy="6.2" r="1.9"/><circle cx="26.8" cy="3" r="1.5"/></g>
+    <g fill="none" stroke-linecap="round" stroke-width="2.4">
+      <path d="M26 14c5.2 3 9.8 8 13 7.6" stroke="#f6c453"/>
+      <path d="M26 18c4.6 5.4 9 9.4 13 10.4" stroke="#6c9be8"/>
+      <path d="M20 14c-5.4 3.6-9.4 8.4-12.6 9" stroke="#f6a8c0"/>
+      <path d="M20 19c-4.6 6-8.6 10-12.6 12" stroke="#f6c453"/>
+    </g>
+  </g>
+</defs>
+</svg>
+<svg width="0" height="0" style="position:absolute;overflow:hidden" aria-hidden="true" focusable="false">
+<defs>
+  <symbol id="ov-christmas" viewBox="0 0 200 200">
+    <g fill="#e3ecff" opacity=".78">
+      <circle cx="30" cy="34" r="2.1"/><circle cx="50" cy="17" r="1.2"/><circle cx="170" cy="33" r="2.1"/><circle cx="154" cy="19" r="1.2"/><circle cx="27" cy="156" r="1.4"/><circle cx="173" cy="160" r="1.8"/><circle cx="36" cy="110" r="1.1"/><circle cx="168" cy="108" r="1.1"/><circle cx="18" cy="74" r="1"/><circle cx="183" cy="68" r="1"/>
+    </g>
+    <circle cx="100" cy="100" r="71" fill="none" stroke="#143b28" stroke-width="18" opacity=".92"/>
+    <circle cx="100" cy="100" r="71" fill="none" stroke="#226b47" stroke-width="13"/>
+    <circle cx="100" cy="100" r="71" fill="none" stroke="#3b9a68" stroke-width="9" stroke-dasharray="2 9" stroke-linecap="round"/>
+    <circle cx="100" cy="100" r="80" fill="none" stroke="#2c8557" stroke-width="2.4" stroke-dasharray="2 7" stroke-linecap="round" opacity=".85"/>
+    <g fill="#d93636">
+      <circle cx="71" cy="44" r="4.1"/><circle cx="77" cy="37.8" r="3.5"/><circle cx="65" cy="39.2" r="3.2"/>
+      <circle cx="151" cy="141" r="4.1"/><circle cx="144" cy="147" r="3.4"/><circle cx="157" cy="147" r="3.2"/>
+      <circle cx="45" cy="127" r="3.6"/><circle cx="51" cy="134" r="3"/>
+    </g>
+    <g fill="#f6c453">
+      <circle cx="130" cy="36" r="2.4"/><circle cx="162" cy="82" r="2.4"/><circle cx="38" cy="88" r="2.4"/><circle cx="120" cy="166" r="2.4"/><circle cx="76" cy="162" r="2.2"/>
+    </g>
+    <g>
+      <path d="M100 164c-8-11-22-13-26-3-4 9 8 16 26 7Z" fill="#c62828"/>
+      <path d="M100 164c8-11 22-13 26-3 4 9-8 16-26 7Z" fill="#d93636"/>
+      <path d="M100 168c-4 9-8 16-15 21 8 1 17-6 15-21Z" fill="#b71c1c"/>
+      <path d="M100 168c4 9 8 16 15 21-8 1-17-6-15-21Z" fill="#c62828"/>
+      <circle cx="100" cy="166" r="5.2" fill="#e53935"/>
+    </g>
+  </symbol>
+
+  <symbol id="ov-newyear" viewBox="0 0 200 200">
+    <g opacity=".95">
+      <rect x="26" y="30" width="7" height="3" rx="1.5" fill="#f6c453" transform="rotate(28 29 31)"/>
+      <rect x="160" y="24" width="7" height="3" rx="1.5" fill="#ffe9a8" transform="rotate(-34 163 25)"/>
+      <rect x="172" y="84" width="6" height="2.6" rx="1.3" fill="#f28b82" transform="rotate(52 175 85)"/>
+      <rect x="22" y="138" width="6" height="2.6" rx="1.3" fill="#ffe9a8" transform="rotate(-42 25 139)"/>
+      <rect x="156" y="164" width="7" height="3" rx="1.5" fill="#f6c453" transform="rotate(18 159 165)"/>
+      <rect x="36" y="170" width="6" height="2.6" rx="1.3" fill="#f28b82" transform="rotate(64 39 171)"/>
+      <circle cx="46" cy="86" r="2" fill="#ffe9a8"/><circle cx="150" cy="112" r="2" fill="#f6c453"/><circle cx="120" cy="22" r="1.8" fill="#f28b82"/><circle cx="70" cy="180" r="1.8" fill="#f6c453"/><circle cx="180" cy="132" r="1.6" fill="#ffe9a8"/>
+    </g>
+    <g class="anim-burst" style="animation-delay:-1.2s" stroke="#f6c453" stroke-width="1.9" stroke-linecap="round">
+      <path d="M40 36L27 27M40 36L53 25M40 36L24 39M40 36L55 42M40 36L31 21M40 36L49 21M40 36L29 50M40 36L48 51"/>
+      <circle cx="40" cy="36" r="2" fill="#fff3c4" stroke="none"/>
+    </g>
+    <g class="anim-burst" style="animation-delay:-3.4s" stroke="#ffe9a8" stroke-width="1.6" stroke-linecap="round">
+      <path d="M158 162L148 154M158 162L169 155M158 162L146 163M158 162L170 167M158 162L152 151M158 162L165 152M158 162L151 173M158 162L165 173"/>
+      <circle cx="158" cy="162" r="1.7" fill="#fff8e1" stroke="none"/>
+    </g>
+    <g class="anim-star" fill="#ffe9a8">
+      <path d="M152 46C152.6 50.4 154.2 52 158.6 52.6C154.2 53.2 152.6 54.8 152 59.2C151.4 54.8 149.8 53.2 145.4 52.6C149.8 52 151.4 50.4 152 46Z"/>
+      <path d="M66 152C66.5 155.5 67.8 156.8 71.3 157.3C67.8 157.8 66.5 159.1 66 162.6C65.5 159.1 64.2 157.8 60.7 157.3C64.2 156.8 65.5 155.5 66 152Z" opacity=".8"/>
+    </g>
+  </symbol>
+
+  <symbol id="ov-easter" viewBox="0 0 200 200">
+    <g opacity=".85">
+      <circle cx="34" cy="44" r="3.2" fill="#ffd6c2"/><circle cx="166" cy="58" r="2.6" fill="#cdb8f2"/><circle cx="44" cy="140" r="2.8" fill="#a9e0cd"/><circle cx="162" cy="132" r="2.4" fill="#ffe3a3"/><circle cx="72" cy="24" r="2.2" fill="#cdb8f2"/><circle cx="140" cy="22" r="2.6" fill="#a9e0cd"/><circle cx="28" cy="96" r="2" fill="#ffe3a3"/><circle cx="174" cy="100" r="2.2" fill="#ffd6c2"/>
+    </g>
+    <g fill="none" stroke-linecap="round">
+      <path d="M36 176c22-18 46-20 64-20s44 2 64 20" stroke="#8a5a2b" stroke-width="6"/>
+      <path d="M40 170c20-14 42-17 60-17s42 3 61 18" stroke="#b07a3c" stroke-width="4"/>
+      <path d="M48 180c18-11 36-13 52-13s34 2 52 13" stroke="#6f4520" stroke-width="4"/>
+      <path d="M58 164c14-8 28-11 42-11s28 3 42 11" stroke="#c9934f" stroke-width="3"/>
+    </g>
+    <g class="anim-bob" style="animation-delay:-.6s"><use href="#egg-mint" x="58" y="132" width="34" height="44"/></g>
+    <g class="anim-bob" style="animation-delay:-1.8s"><use href="#egg-lav" x="83" y="126" width="36" height="46"/></g>
+    <g class="anim-bob" style="animation-delay:-2.9s"><use href="#egg-peach" x="110" y="133" width="34" height="44"/></g>
+    <path d="M48 170c16-9 34-12 52-12s36 3 52 12" fill="none" stroke="#9a6830" stroke-width="8" stroke-linecap="round"/>
+    <path d="M56 176c14-6 29-8 44-8s30 2 44 8" fill="none" stroke="#c9934f" stroke-width="4" stroke-linecap="round"/>
+  </symbol>
+
+  <symbol id="ov-midsummer" viewBox="0 0 200 200">
+    <circle cx="100" cy="100" r="94" fill="none" stroke="#ffd98a" stroke-opacity=".16" stroke-width="16"/>
+    <g>
+      <ellipse cx="115.6" cy="31.8" rx="4.6" ry="10.5" fill="#a8d5a2" transform="rotate(-12.1 115.6 31.8)"/>
+      <ellipse cx="143.6" cy="45.3" rx="4.6" ry="10.5" fill="#7fbf7a" transform="rotate(63.6 143.6 45.3)"/>
+      <ellipse cx="163.1" cy="69.6" rx="4.6" ry="10.5" fill="#a8d5a2" transform="rotate(39.3 163.1 69.6)"/>
+      <ellipse cx="170.0" cy="100.0" rx="4.6" ry="10.5" fill="#7fbf7a" transform="rotate(115.0 170.0 100.0)"/>
+      <ellipse cx="163.1" cy="130.4" rx="4.6" ry="10.5" fill="#a8d5a2" transform="rotate(90.7 163.1 130.4)"/>
+      <ellipse cx="143.6" cy="154.7" rx="4.6" ry="10.5" fill="#7fbf7a" transform="rotate(166.4 143.6 154.7)"/>
+      <ellipse cx="115.6" cy="168.2" rx="4.6" ry="10.5" fill="#a8d5a2" transform="rotate(142.1 115.6 168.2)"/>
+      <ellipse cx="84.4" cy="168.2" rx="4.6" ry="10.5" fill="#7fbf7a" transform="rotate(217.9 84.4 168.2)"/>
+      <ellipse cx="56.4" cy="154.7" rx="4.6" ry="10.5" fill="#a8d5a2" transform="rotate(193.6 56.4 154.7)"/>
+      <ellipse cx="36.9" cy="130.4" rx="4.6" ry="10.5" fill="#7fbf7a" transform="rotate(269.3 36.9 130.4)"/>
+      <ellipse cx="30.0" cy="100.0" rx="4.6" ry="10.5" fill="#a8d5a2" transform="rotate(245.0 30.0 100.0)"/>
+      <ellipse cx="36.9" cy="69.6" rx="4.6" ry="10.5" fill="#7fbf7a" transform="rotate(320.7 36.9 69.6)"/>
+      <ellipse cx="56.4" cy="45.3" rx="4.6" ry="10.5" fill="#a8d5a2" transform="rotate(296.4 56.4 45.3)"/>
+      <ellipse cx="84.4" cy="31.8" rx="4.6" ry="10.5" fill="#7fbf7a" transform="rotate(372.1 84.4 31.8)"/>
+    </g>
+    <use href="#fl-daisy" x="89.0" y="19.0" width="22" height="22"/>
+    <use href="#fl-pink" x="143.7" y="45.4" width="22" height="22"/>
+    <use href="#fl-buttercup" x="157.2" y="104.6" width="22" height="22"/>
+    <use href="#fl-blue" x="119.4" y="152.1" width="22" height="22"/>
+    <use href="#fl-daisy" x="58.6" y="152.1" width="22" height="22"/>
+    <use href="#fl-pink" x="20.8" y="104.6" width="22" height="22"/>
+    <use href="#fl-buttercup" x="34.3" y="45.4" width="22" height="22"/>
+  </symbol>
+</defs>
+</svg>
+<header class="topbar">
+  <div class="wrap topbar-inner">
+    <a class="brand" href="#top">
+      <span class="brand-mark"><svg viewBox="0 0 29 29" aria-hidden="true"><use href="#mark"/></svg></span>
+      CKonnekt <small>Seasonal touches · Proposal</small>
+    </a>
+    <nav class="topnav" aria-label="Themes">
+      <a href="#christmas">Christmas</a>
+      <a href="#newyear">New Year’s Eve</a>
+      <a href="#easter">Easter</a>
+      <a href="#midsummer">Midsummer</a>
+      <a href="#rules">Ground rules</a>
+    </nav>
+    <div class="top-controls">
+      <div class="seg" role="group" aria-label="Appearance">
+        <button type="button" data-appearance-set="light" aria-pressed="true">Light</button>
+        <button type="button" data-appearance-set="dark" aria-pressed="false">Dark</button>
+      </div>
+      <button type="button" class="motion-btn" id="motion-toggle" aria-pressed="true">Motion on</button>
+    </div>
+  </div>
+</header>
+
+<main id="top">
+<section class="hero">
+  <div class="wrap">
+    <p class="eyebrow">Seasonal easter egg · Design proposal · Nothing built yet</p>
+    <h1>Four quiet touches for the <em>calendar’s</em> holidays.</h1>
+    <p class="hero-lead">A seasonal theme for Christmas, New Year’s Eve, Easter and Midsummer — living on the app icon, in the menu bar item and in one decorative row in the window. Decoration only: no workflow changes, no protocol changes, and the phone never notices.</p>
+    <p class="hero-note"><strong>Recommended shape:</strong> each theme appears by itself during its holiday window, respects Reduce Motion, and sits behind a single <strong>Seasonal decorations</strong> switch in Settings ▸ Appearance. <strong>On by default</strong>, because an easter egg nobody sees is just code. <span style="opacity:.8">(Today is 24 December, so the Christmas theme would be live right now.)</span></p>
+
+    <div class="preview-row">
+      <a class="preview-card" href="#christmas" data-season="christmas">
+        <span class="arrow">↓</span>
+        <div class="app-icon">
+          <svg class="app-mark" viewBox="0 0 29 29" aria-hidden="true" style="width:41%;height:41%"><use href="#mark-solid"/></svg>
+          <svg class="app-overlay" viewBox="0 0 200 200" aria-hidden="true"><use href="#ov-christmas"/></svg>
+        </div>
+        <b>Christmas</b>
+        <span>Warm lights · Dec 1 – Jan 6</span>
+      </a>
+      <a class="preview-card" href="#newyear" data-season="newyear">
+        <span class="arrow">↓</span>
+        <div class="app-icon">
+          <svg class="app-mark" viewBox="0 0 29 29" aria-hidden="true"><use href="#mark-solid"/></svg>
+          <svg class="app-overlay" viewBox="0 0 200 200" aria-hidden="true"><use href="#ov-newyear"/></svg>
+        </div>
+        <b>New Year’s Eve</b>
+        <span>Midnight gold · Dec 31 – Jan 1</span>
+      </a>
+      <a class="preview-card" href="#easter" data-season="easter">
+        <span class="arrow">↓</span>
+        <div class="app-icon">
+          <svg class="app-mark" viewBox="0 0 29 29" aria-hidden="true" style="width:42%;height:42%;top:41%"><use href="#mark-solid"/></svg>
+          <svg class="app-overlay" viewBox="0 0 200 200" aria-hidden="true"><use href="#ov-easter"/></svg>
+        </div>
+        <b>Easter</b>
+        <span>Pastel hunt · Good Friday – Monday</span>
+      </a>
+      <a class="preview-card" href="#midsummer" data-season="midsummer">
+        <span class="arrow">↓</span>
+        <div class="app-icon">
+          <svg class="app-mark" viewBox="0 0 29 29" aria-hidden="true" style="width:41%;height:41%"><use href="#mark-solid"/></svg>
+          <svg class="app-overlay" viewBox="0 0 200 200" aria-hidden="true"><use href="#ov-midsummer"/></svg>
+        </div>
+        <b>Midsummer</b>
+        <span>Swedish Midsommar · Midsummer Eve</span>
+      </a>
+    </div>
+  </div>
+</section>
+
+<section class="wrap" aria-label="Principles">
+  <div class="principles">
+    <div class="principle"><b><span class="dot"></span>The calendar decides</b><p>A theme appears only in its holiday window, by the Mac’s local date. One theme at a time: New Year’s Eve outranks Christmas on Dec 31 – Jan 1.</p></div>
+    <div class="principle"><b><span class="dot"></span>Decoration, never chrome</b><p>Garlands and ornaments sit around the content. Layout, controls, the chosen accent color and hit targets are untouched.</p></div>
+    <div class="principle"><b><span class="dot"></span>Calm by default</b><p>Slow twinkles and small glows. Reduce Motion freezes every animation; VoiceOver skips pure decoration.</p></div>
+    <div class="principle"><b><span class="dot"></span>One switch</b><p>Settings ▸ Appearance gets a <b>Seasonal decorations</b> toggle (on by default). <code>APP_SEASON</code> overrides the date for snapshots and tests.</p></div>
+  </div>
+</section>
+
+<section class="theme-section" id="christmas" data-season="christmas">
+  <div class="wrap">
+    <div class="theme-head">
+      <span class="theme-num">01</span>
+      <div>
+        <p class="eyebrow" style="margin-bottom:8px;color:var(--season)">Winter · Decorations up through Twelfth Night</p>
+        <h2>Christmas <span>— Warm lights</span></h2>
+        <p class="lede">A string of warm bulbs across the top of the Dashboard, a frosted wreath around the app icon, and a gingerbread man in the quiet corners. The glyph keeps its shape and the indigo stays CKonnekt; only the garnish changes.</p>
+      </div>
+      <span class="date-pill">Dec 1 – Jan 6</span>
+    </div>
+
+    <div class="showcase">
+      <div class="icon-panel">
+        <div class="panel-block">
+          <div class="panel-label">App icon · while running</div>
+          <div class="big-icon-row" style="margin-top:12px">
+            <div class="app-icon">
+              <svg class="app-mark" viewBox="0 0 29 29" aria-hidden="true" style="width:41%;height:41%"><use href="#mark-solid"/></svg>
+              <svg class="app-overlay" viewBox="0 0 200 200" aria-hidden="true"><use href="#ov-christmas"/></svg>
+            </div>
+            <div class="app-caption"><b>Wreath &amp; snow</b>Pine wreath, red berries and a bow around the glyph, with a few pale snow specks in the indigo field.</div>
+          </div>
+        </div>
+        <hr>
+        <div class="panel-block">
+          <div class="panel-label">Menu bar icon · template</div>
+          <div class="mb-strip" style="margin-top:10px">
+            <div class="mb-left"><span>Finder</span><span>File</span><span>Edit</span><span>View</span></div>
+            <div class="mb-right">
+              <span class="mb-highlight"><svg class="mb-icon" viewBox="0 0 29 29" aria-hidden="true"><use href="#mb-christmas"/></svg></span>
+              <svg class="mb-sys" viewBox="0 0 16 16" aria-hidden="true"><use href="#i-wifi"/></svg>
+              <svg class="mb-sys" viewBox="0 0 18 16" style="width:17px;height:15px" aria-hidden="true"><use href="#i-battery"/></svg>
+              <span class="mb-clock">Dec 24&nbsp; 09:41</span>
+            </div>
+          </div>
+          <div class="mb-caption"><b>Bauble.</b> The little leaf becomes a glass ornament, drawn as a template so macOS tints it for light and dark menu bars. Alternates: holly sprig, or a full-color red bauble.</div>
+        </div>
+        <hr>
+        <div class="color-alt">
+          <span class="chip">
+            <svg viewBox="0 0 29 29" width="22" height="22" style="color:var(--ink)" aria-hidden="true">
+              <use href="#g-main"/>
+              <rect x="19.15" y="2.0" width="2.5" height="1.6" rx="0.8" fill="#c9a35c"/>
+              <rect x="18.55" y="3.4" width="3.7" height="2.1" rx="0.9" fill="#c9a35c"/>
+              <circle cx="20.4" cy="8.6" r="4.1" fill="#d93636"/>
+              <circle cx="19" cy="7.2" r="1.2" fill="#fff" opacity=".45"/>
+            </svg>
+          </span>
+          <span><b style="color:var(--ink);font-weight:600">Optional color variant</b> — a red bauble with a brass cap, if a full-color status item is acceptable in December.</span>
+        </div>
+      </div>
+
+      <div class="mock-window">
+        <div class="mock-titlebar">
+          <div class="traffic"><span></span><span></span><span></span></div>
+          <div class="mock-title">Dashboard</div>
+          <div class="mock-tools"><svg viewBox="0 0 16 16"><use href="#i-sidebar"/></svg><svg viewBox="0 0 16 16"><use href="#i-search"/></svg></div>
+        </div>
+        <div class="mock-body">
+          <aside class="mock-sidebar">
+            <div class="mock-brand"><span class="mini-shield"><svg viewBox="0 0 29 29"><use href="#mark"/></svg></span>CKonnekt</div>
+            <div class="side-row active"><svg class="sym" viewBox="0 0 16 16"><use href="#i-dash"/></svg>Dashboard</div>
+            <div class="side-row"><svg class="sym" viewBox="0 0 16 16"><use href="#i-msg"/></svg>Messages<span class="side-badge">2</span></div>
+            <div class="side-row"><svg class="sym" viewBox="0 0 16 16"><use href="#i-call"/></svg>Calls</div>
+            <div class="side-row"><svg class="sym" viewBox="0 0 16 16"><use href="#i-bell"/></svg>Notifications</div>
+            <div class="side-row"><svg class="sym" viewBox="0 0 16 16"><use href="#i-clip"/></svg>Clipboard</div>
+            <div class="side-row"><svg class="sym" viewBox="0 0 16 16"><use href="#i-folder"/></svg>Files</div>
+            <div class="side-row"><svg class="sym" viewBox="0 0 16 16"><use href="#i-phone"/></svg>Phone Files</div>
+            <div class="side-row"><svg class="sym" viewBox="0 0 16 16"><use href="#i-person"/></svg>Contacts</div>
+            <div class="side-foot">
+              <small>v1.0.2</small>
+              <span class="side-ornament"><svg viewBox="0 0 48 48" width="30" height="30" aria-hidden="true"><use href="#gingerbread"/></svg></span>
+            </div>
+          </aside>
+          <div class="mock-main">
+            <div class="garland" aria-hidden="true">
+              <svg viewBox="0 0 620 48" preserveAspectRatio="xMidYMid slice">
+                <path d="M-2 6 C 70 34 130 34 195 12 C 260 34 330 34 398 12 C 466 34 540 34 622 6" fill="none" stroke="#2c6e4f" stroke-width="2" stroke-linecap="round"/>
+                <g class="anim-twinkle" style="animation-delay:-.1s">
+                  <circle cx="52" cy="25" r="14" fill="#ffb84d" opacity=".16"/>
+                  <rect x="49.4" y="18" width="5.2" height="4.4" rx="1.4" fill="#34443b"/>
+                  <ellipse cx="52" cy="27" rx="4.7" ry="6.3" fill="#ffc35c"/>
+                  <ellipse cx="50.6" cy="25.2" rx="1.4" ry="2.4" fill="#fff3cf" opacity=".8"/>
+                </g>
+                <g class="anim-twinkle" style="animation-delay:-1.1s">
+                  <circle cx="122" cy="30" r="14" fill="#e8483e" opacity=".15"/>
+                  <rect x="119.4" y="23" width="5.2" height="4.4" rx="1.4" fill="#34443b"/>
+                  <ellipse cx="122" cy="32" rx="4.7" ry="6.3" fill="#e8483e"/>
+                  <ellipse cx="120.6" cy="30.2" rx="1.4" ry="2.4" fill="#ffd9d4" opacity=".65"/>
+                </g>
+                <g class="anim-twinkle" style="animation-delay:-2.1s">
+                  <circle cx="194" cy="21" r="14" fill="#45b86b" opacity=".16"/>
+                  <rect x="191.4" y="14" width="5.2" height="4.4" rx="1.4" fill="#34443b"/>
+                  <ellipse cx="194" cy="23" rx="4.7" ry="6.3" fill="#45b86b"/>
+                  <ellipse cx="192.6" cy="21.2" rx="1.4" ry="2.4" fill="#e2ffe9" opacity=".7"/>
+                </g>
+                <g class="anim-twinkle" style="animation-delay:-.7s">
+                  <circle cx="266" cy="30" r="14" fill="#ffe08a" opacity=".2"/>
+                  <rect x="263.4" y="23" width="5.2" height="4.4" rx="1.4" fill="#34443b"/>
+                  <ellipse cx="266" cy="32" rx="4.7" ry="6.3" fill="#ffe08a"/>
+                  <ellipse cx="264.6" cy="30.2" rx="1.4" ry="2.4" fill="#fffbe8" opacity=".85"/>
+                </g>
+                <g class="anim-twinkle" style="animation-delay:-1.7s">
+                  <circle cx="332" cy="31" r="14" fill="#f28b30" opacity=".15"/>
+                  <rect x="329.4" y="24" width="5.2" height="4.4" rx="1.4" fill="#34443b"/>
+                  <ellipse cx="332" cy="33" rx="4.7" ry="6.3" fill="#f28b30"/>
+                  <ellipse cx="330.6" cy="31.2" rx="1.4" ry="2.4" fill="#ffe6cc" opacity=".75"/>
+                </g>
+                <g class="anim-twinkle" style="animation-delay:-2.7s">
+                  <circle cx="398" cy="21" r="14" fill="#ffc35c" opacity=".16"/>
+                  <rect x="395.4" y="14" width="5.2" height="4.4" rx="1.4" fill="#34443b"/>
+                  <ellipse cx="398" cy="23" rx="4.7" ry="6.3" fill="#ffc35c"/>
+                  <ellipse cx="396.6" cy="21.2" rx="1.4" ry="2.4" fill="#fff3cf" opacity=".8"/>
+                </g>
+                <g class="anim-twinkle" style="animation-delay:-.4s">
+                  <circle cx="470" cy="30" r="14" fill="#e8483e" opacity=".15"/>
+                  <rect x="467.4" y="23" width="5.2" height="4.4" rx="1.4" fill="#34443b"/>
+                  <ellipse cx="470" cy="32" rx="4.7" ry="6.3" fill="#e8483e"/>
+                  <ellipse cx="468.6" cy="30.2" rx="1.4" ry="2.4" fill="#ffd9d4" opacity=".65"/>
+                </g>
+                <g class="anim-twinkle" style="animation-delay:-1.4s">
+                  <circle cx="540" cy="30" r="14" fill="#45b86b" opacity=".16"/>
+                  <rect x="537.4" y="23" width="5.2" height="4.4" rx="1.4" fill="#34443b"/>
+                  <ellipse cx="540" cy="32" rx="4.7" ry="6.3" fill="#45b86b"/>
+                  <ellipse cx="538.6" cy="30.2" rx="1.4" ry="2.4" fill="#e2ffe9" opacity=".7"/>
+                </g>
+                <g class="anim-twinkle" style="animation-delay:-2.4s">
+                  <circle cx="596" cy="22" r="14" fill="#ffc35c" opacity=".16"/>
+                  <rect x="593.4" y="15" width="5.2" height="4.4" rx="1.4" fill="#34443b"/>
+                  <ellipse cx="596" cy="24" rx="4.7" ry="6.3" fill="#ffc35c"/>
+                  <ellipse cx="594.6" cy="22.2" rx="1.4" ry="2.4" fill="#fff3cf" opacity=".8"/>
+                </g>
+              </svg>
+            </div>
+            <div class="main-inner">
+              <div class="page-head">
+                <h3>Dashboard</h3>
+                <span class="win-pill">Connected</span>
+              </div>
+              <div class="device-card">
+                <span class="device-glyph"><svg viewBox="0 0 29 29" aria-hidden="true"><use href="#mark"/></svg></span>
+                <div class="device-meta"><b>Liberty X</b><small>Phone · Connected · 76% battery</small></div>
+                <div class="device-actions">
+                  <span class="mini-btn">Locate</span>
+                  <span class="mini-btn">Ping</span>
+                  <span class="mini-btn primary">Send Files…</span>
+                </div>
+              </div>
+              <div class="runtime-grid">
+                <div class="runtime"><span class="dot"></span><div><b>Device</b><small>Ready</small></div></div>
+                <div class="runtime"><span class="dot"></span><div><b>Clipboard</b><small>Ready</small></div></div>
+                <div class="runtime"><span class="dot"></span><div><b>Messages</b><small>Ready</small></div></div>
+                <div class="runtime"><span class="dot"></span><div><b>Alerts</b><small>Ready</small></div></div>
+              </div>
+              <div class="empty-card">
+                <span class="empty-art"><svg viewBox="0 0 48 48" aria-hidden="true"><use href="#gingerbread"/></svg></span>
+                <div class="empty-text"><b>All quiet here</b><span>The gingerbread man keeps watch over the empty states — no extra buttons, just company.</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="suggestions">
+      <article class="suggestion">
+        <h4><span class="tag">App icon</span> Wreath &amp; snow</h4>
+        <p>The glyph sits inside a pine wreath with red berries and a small bow. A handful of pale snow specks drift in the indigo field.</p>
+        <p><b>Quieter variant:</b> just a holly sprig tucked into the upper corner, no full wreath.</p>
+      </article>
+      <article class="suggestion">
+        <h4><span class="tag">Menu bar</span> Bauble</h4>
+        <p>The leaf at the top right becomes a tiny glass ornament, in the same template style so it takes the menu bar’s tint.</p>
+        <p><b>Alternates:</b> holly sprig (template) or a full-color red bauble with a brass cap.</p>
+      </article>
+      <article class="suggestion">
+        <h4><span class="tag">In the window</span> A string of lights</h4>
+        <p>A single row of warm bulbs swagged under the title bar, above the Dashboard content. Amber, red, green and warm white, slowly twinkling; steady with Reduce Motion.</p>
+        <p><b>Fuller option:</b> a very light snowfall behind the page content.</p>
+      </article>
+      <article class="suggestion">
+        <h4><span class="tag">Playful detail</span> Gingerbread men</h4>
+        <p>A small gingerbread man sits at the foot of the sidebar all December, and one waits in the Dashboard empty state. He is decoration, not a button.</p>
+        <p><b>No:</b> Santa hats on controls, red/green buttons, or replacing the user’s accent color.</p>
+      </article>
+    </div>
+    <p class="variants"><b>Window placement:</b> the bulb row belongs to the Dashboard page only, scrolling with it, so Messages, Files and Settings stay untouched. The sidebar ornament replaces nothing — it sits beside the version label.</p>
+  </div>
+</section>
+
+<section class="theme-section" id="newyear" data-season="newyear">
+  <div class="wrap">
+    <div class="theme-head">
+      <span class="theme-num">02</span>
+      <div>
+        <p class="eyebrow" style="margin-bottom:8px;color:var(--season)">New Year · Outranks Christmas for 24 hours</p>
+        <h2>New Year’s Eve <span>— Midnight gold</span></h2>
+        <p class="lede">The lights turn gold, the app icon catches a firework burst, and at local midnight one firework blooms once behind the Dashboard before the app settles quietly into the new year.</p>
+      </div>
+      <span class="date-pill">Dec 31 – Jan 1</span>
+    </div>
+
+    <div class="showcase">
+      <div class="icon-panel">
+        <div class="panel-block">
+          <div class="panel-label">App icon · while running</div>
+          <div class="big-icon-row" style="margin-top:12px">
+            <div class="app-icon">
+              <svg class="app-mark" viewBox="0 0 29 29" aria-hidden="true"><use href="#mark-solid"/></svg>
+              <svg class="app-overlay" viewBox="0 0 200 200" aria-hidden="true"><use href="#ov-newyear"/></svg>
+            </div>
+            <div class="app-caption"><b>Midnight burst</b>Fine gold fireworks and champagne confetti on the same indigo field, with a warm gold rim. No year digits, so it never goes stale.</div>
+          </div>
+        </div>
+        <hr>
+        <div class="panel-block">
+          <div class="panel-label">Menu bar icon · template</div>
+          <div class="mb-strip" style="margin-top:10px">
+            <div class="mb-left"><span>Finder</span><span>File</span><span>Edit</span><span>View</span></div>
+            <div class="mb-right">
+              <span class="mb-highlight"><svg class="mb-icon" viewBox="0 0 29 29" aria-hidden="true"><use href="#mb-newyear"/></svg></span>
+              <svg class="mb-sys" viewBox="0 0 16 16" aria-hidden="true"><use href="#i-wifi"/></svg>
+              <svg class="mb-sys" viewBox="0 0 18 16" style="width:17px;height:15px" aria-hidden="true"><use href="#i-battery"/></svg>
+              <span class="mb-clock">Dec 31&nbsp; 23:48</span>
+            </div>
+          </div>
+          <div class="mb-caption"><b>Spark.</b> The leaf becomes a four-point star. At local midnight it gives one small pulse — its only movement all year.</div>
+        </div>
+        <hr>
+        <div class="color-alt">
+          <span class="chip">
+            <svg viewBox="0 0 29 29" width="22" height="22" style="color:var(--ink)" aria-hidden="true">
+              <use href="#g-main"/>
+              <path d="M20.4 2.2C21.1 5.4 22.9 7.2 26.1 7.9C22.9 8.6 21.1 10.4 20.4 13.6C19.7 10.4 17.9 8.6 14.7 7.9C17.9 7.2 19.7 5.4 20.4 2.2Z" fill="#f2c14e"/>
+              <circle cx="25.3" cy="3.7" r="1.0" fill="#f7d57a"/>
+            </svg>
+          </span>
+          <span><b style="color:var(--ink);font-weight:600">Optional color variant</b> — a champagne-gold spark, the one day a colored status item feels earned.</span>
+        </div>
+      </div>
+
+      <div class="mock-window">
+        <div class="mock-titlebar">
+          <div class="traffic"><span></span><span></span><span></span></div>
+          <div class="mock-title">Dashboard</div>
+          <div class="mock-tools"><svg viewBox="0 0 16 16"><use href="#i-sidebar"/></svg><svg viewBox="0 0 16 16"><use href="#i-search"/></svg></div>
+        </div>
+        <div class="mock-body">
+          <aside class="mock-sidebar">
+            <div class="mock-brand"><span class="mini-shield"><svg viewBox="0 0 29 29"><use href="#mark"/></svg></span>CKonnekt</div>
+            <div class="side-row active"><svg class="sym" viewBox="0 0 16 16"><use href="#i-dash"/></svg>Dashboard</div>
+            <div class="side-row"><svg class="sym" viewBox="0 0 16 16"><use href="#i-msg"/></svg>Messages<span class="side-badge">2</span></div>
+            <div class="side-row"><svg class="sym" viewBox="0 0 16 16"><use href="#i-call"/></svg>Calls</div>
+            <div class="side-row"><svg class="sym" viewBox="0 0 16 16"><use href="#i-bell"/></svg>Notifications</div>
+            <div class="side-row"><svg class="sym" viewBox="0 0 16 16"><use href="#i-clip"/></svg>Clipboard</div>
+            <div class="side-row"><svg class="sym" viewBox="0 0 16 16"><use href="#i-folder"/></svg>Files</div>
+            <div class="side-row"><svg class="sym" viewBox="0 0 16 16"><use href="#i-phone"/></svg>Phone Files</div>
+            <div class="side-row"><svg class="sym" viewBox="0 0 16 16"><use href="#i-person"/></svg>Contacts</div>
+            <div class="side-foot">
+              <small>v1.0.2</small>
+              <span class="side-ornament"><svg viewBox="0 0 36 36" width="28" height="28" aria-hidden="true"><path d="M18 3C19.4 11 22 13.6 30 15C22 16.4 19.4 19 18 27C16.6 19 14 16.4 6 15C14 13.6 16.6 11 18 3Z" fill="#e8bd5a"/><circle cx="28.5" cy="7" r="1.7" fill="#f7d57a"/><circle cx="8" cy="27" r="1.3" fill="#f7d57a"/></svg></span>
+            </div>
+          </aside>
+          <div class="mock-main">
+            <div class="garland" aria-hidden="true">
+              <svg viewBox="0 0 620 48" preserveAspectRatio="xMidYMid slice">
+                <path d="M-2 7 C 70 32 130 32 195 11 C 260 32 330 32 398 11 C 466 32 540 32 622 7" fill="none" stroke="#b8944a" stroke-width="1.8" stroke-linecap="round" opacity=".75"/>
+                <g fill="#f28b82" opacity=".85">
+                  <rect x="24" y="15" width="6" height="2.4" rx="1.2" transform="rotate(28 27 16)"/><rect x="150" y="24" width="5.4" height="2.2" rx="1.1" transform="rotate(-34 153 25)"/><rect x="300" y="18" width="6" height="2.4" rx="1.2" transform="rotate(48 303 19)"/><rect x="444" y="25" width="5.4" height="2.2" rx="1.1" transform="rotate(-22 447 26)"/><rect x="570" y="17" width="6" height="2.4" rx="1.2" transform="rotate(36 573 18)"/>
+                </g>
+                <g class="anim-star" style="animation-delay:-.2s"><path d="M0 -7C.7 -2.4 2.4 -.7 7 0C2.4 .7 .7 2.4 0 7C-.7 2.4 -2.4 .7 -7 0C-2.4 -.7 -.7 -2.4 0 -7Z" fill="#e8bd5a" transform="translate(55 27)"/></g>
+                <g class="anim-star" style="animation-delay:-1.1s"><path d="M0 -5C.5 -1.7 1.7 -.5 5 0C1.7 .5 .5 1.7 0 5C-.5 1.7 -1.7 .5 -5 0C-1.7 -.5 -.5 -1.7 0 -5Z" fill="#ffe9a8" transform="translate(122 32)"/></g>
+                <g class="anim-star" style="animation-delay:-1.9s"><path d="M0 -7C.7 -2.4 2.4 -.7 7 0C2.4 .7 .7 2.4 0 7C-.7 2.4 -2.4 .7 -7 0C-2.4 -.7 -.7 -2.4 0 -7Z" fill="#e8bd5a" transform="translate(194 24)"/></g>
+                <g class="anim-star" style="animation-delay:-2.6s"><path d="M0 -5C.5 -1.7 1.7 -.5 5 0C1.7 .5 .5 1.7 0 5C-.5 1.7 -1.7 .5 -5 0C-1.7 -.5 -.5 -1.7 0 -5Z" fill="#f7d57a" transform="translate(266 31)"/></g>
+                <g class="anim-star" style="animation-delay:-.7s"><path d="M0 -7C.7 -2.4 2.4 -.7 7 0C2.4 .7 .7 2.4 0 7C-.7 2.4 -2.4 .7 -7 0C-2.4 -.7 -.7 -2.4 0 -7Z" fill="#e8bd5a" transform="translate(332 33)"/></g>
+                <g class="anim-star" style="animation-delay:-1.5s"><path d="M0 -5C.5 -1.7 1.7 -.5 5 0C1.7 .5 .5 1.7 0 5C-.5 1.7 -1.7 .5 -5 0C-1.7 -.5 -.5 -1.7 0 -5Z" fill="#ffe9a8" transform="translate(398 24)"/></g>
+                <g class="anim-star" style="animation-delay:-2.2s"><path d="M0 -7C.7 -2.4 2.4 -.7 7 0C2.4 .7 .7 2.4 0 7C-.7 2.4 -2.4 .7 -7 0C-2.4 -.7 -.7 -2.4 0 -7Z" fill="#e8bd5a" transform="translate(470 31)"/></g>
+                <g class="anim-star" style="animation-delay:-.4s"><path d="M0 -5C.5 -1.7 1.7 -.5 5 0C1.7 .5 .5 1.7 0 5C-.5 1.7 -1.7 .5 -5 0C-1.7 -.5 -.5 -1.7 0 -5Z" fill="#f7d57a" transform="translate(540 32)"/></g>
+                <g class="anim-star" style="animation-delay:-1.3s"><path d="M0 -7C.7 -2.4 2.4 -.7 7 0C2.4 .7 .7 2.4 0 7C-.7 2.4 -2.4 .7 -7 0C-2.4 -.7 -.7 -2.4 0 -7Z" fill="#e8bd5a" transform="translate(596 24)"/></g>
+                <g fill="#ffe9a8" opacity=".8"><circle cx="40" cy="34" r="1.5"/><circle cx="168" cy="33" r="1.3"/><circle cx="306" cy="35" r="1.4"/><circle cx="436" cy="34" r="1.3"/><circle cx="566" cy="34" r="1.5"/></g>
+              </svg>
+            </div>
+            <div class="main-inner">
+              <div class="page-head">
+                <h3>Dashboard</h3>
+                <span class="win-pill">Connected</span>
+              </div>
+              <div class="device-card">
+                <span class="device-glyph"><svg viewBox="0 0 29 29" aria-hidden="true"><use href="#mark"/></svg></span>
+                <div class="device-meta"><b>Liberty X</b><small>Phone · Connected · 76% battery</small></div>
+                <div class="device-actions">
+                  <span class="mini-btn">Locate</span>
+                  <span class="mini-btn">Ping</span>
+                  <span class="mini-btn primary">Send Files…</span>
+                </div>
+              </div>
+              <div class="runtime-grid">
+                <div class="runtime"><span class="dot"></span><div><b>Device</b><small>Ready</small></div></div>
+                <div class="runtime"><span class="dot"></span><div><b>Clipboard</b><small>Ready</small></div></div>
+                <div class="runtime"><span class="dot"></span><div><b>Messages</b><small>Ready</small></div></div>
+                <div class="runtime"><span class="dot"></span><div><b>Alerts</b><small>Ready</small></div></div>
+              </div>
+              <div class="empty-card">
+                <span class="empty-art">
+                  <svg viewBox="0 0 48 48" aria-hidden="true">
+                    <g stroke="#e0ae42" stroke-width="1.7" stroke-linecap="round" fill="none">
+                      <path d="M24 24L24 9M24 24L34 11M24 24L39 19M24 24L41 28M24 24L36 37M24 24L24 40M24 24L12 37M24 24L7 28M24 24L9 19M24 24L15 11"/>
+                    </g>
+                    <circle cx="24" cy="24" r="2.3" fill="#f6c453"/>
+                    <circle cx="9" cy="12" r="1.4" fill="#f28b82"/><circle cx="39" cy="11" r="1.3" fill="#f7d57a"/><circle cx="40" cy="38" r="1.3" fill="#f28b82"/>
+                  </svg>
+                </span>
+                <div class="empty-text"><b>One firework at midnight</b><span>It blooms once for about four seconds on the first Dashboard draw after 00:00, then fades out.</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="suggestions">
+      <article class="suggestion">
+        <h4><span class="tag">App icon</span> Midnight burst</h4>
+        <p>Fine gold firework rays and champagne confetti in the corners of the indigo field, plus a thin warm rim. The glyph stays the brightest thing in the icon.</p>
+        <p><b>Deliberately absent:</b> a year number. An icon that ages in January is a bug.</p>
+      </article>
+      <article class="suggestion">
+        <h4><span class="tag">Menu bar</span> Spark</h4>
+        <p>The leaf becomes a four-point spark in the template style. On local midnight it pulses once, then stays still for the rest of the year.</p>
+        <p><b>Color option:</b> a champagne-gold spark, if colored status items are allowed for this one day.</p>
+      </article>
+      <article class="suggestion">
+        <h4><span class="tag">In the window</span> The lights turn gold</h4>
+        <p>For Dec 31 – Jan 1 the December bulb row becomes a string of small gold stars and confetti. One firework blooms once behind the Dashboard on the first draw after midnight.</p>
+        <p><b>Demo note:</b> the bursts loop on this page; in the app the firework is a single 4-second bloom.</p>
+      </article>
+      <article class="suggestion">
+        <h4><span class="tag">Playful detail</span> A quiet greeting</h4>
+        <p>Optional: a small line under the Dashboard title — “Happy New Year” — until noon on Jan 1. No countdown timer, no sound, no notification, no interaction with the phone.</p>
+        <p><b>No:</b> fireworks across other pages or repeated bursts every time the window opens.</p>
+      </article>
+    </div>
+    <p class="variants"><b>Calendar precedence:</b> New Year’s Eve replaces the Christmas theme from Dec 31 through Jan 1; the Christmas lights return Jan 2 – 6 for the last days of Christmas. New Year’s Eve starts at 00:00 on Dec 31 rather than waiting for the evening, so the gold is there when the day begins.</p>
+  </div>
+</section>
+
+<section class="theme-section" id="easter" data-season="easter">
+  <div class="wrap">
+    <div class="theme-head">
+      <span class="theme-num">03</span>
+      <div>
+        <p class="eyebrow" style="margin-bottom:8px;color:var(--season)">Spring · A movable feast, worked out each year</p>
+        <h2>Easter <span>— Pastel hunt</span></h2>
+        <p class="lede">Painted eggs in a nest at the foot of the app icon, bunny ears on the menu bar, and four tiny eggs tucked around the window for anyone who looks closely.</p>
+      </div>
+      <span class="date-pill">Good Friday – Easter Monday</span>
+    </div>
+
+    <div class="showcase">
+      <div class="icon-panel">
+        <div class="panel-block">
+          <div class="panel-label">App icon · while running</div>
+          <div class="big-icon-row" style="margin-top:12px">
+            <div class="app-icon">
+              <svg class="app-mark" viewBox="0 0 29 29" aria-hidden="true" style="width:42%;height:42%;top:41%"><use href="#mark-solid"/></svg>
+              <svg class="app-overlay" viewBox="0 0 200 200" aria-hidden="true"><use href="#ov-easter"/></svg>
+            </div>
+            <div class="app-caption"><b>Nest</b>A woven twig nest with three painted eggs — mint, peach and lavender — beneath the glyph, plus a few pastel specks.</div>
+          </div>
+        </div>
+        <hr>
+        <div class="panel-block">
+          <div class="panel-label">Menu bar icon · template</div>
+          <div class="mb-strip" style="margin-top:10px">
+            <div class="mb-left"><span>Finder</span><span>File</span><span>Edit</span><span>View</span></div>
+            <div class="mb-right">
+              <span class="mb-highlight"><svg class="mb-icon" viewBox="0 0 29 29" aria-hidden="true"><use href="#mb-easter"/></svg></span>
+              <svg class="mb-sys" viewBox="0 0 16 16" aria-hidden="true"><use href="#i-wifi"/></svg>
+              <svg class="mb-sys" viewBox="0 0 18 16" style="width:17px;height:15px" aria-hidden="true"><use href="#i-battery"/></svg>
+              <span class="mb-clock">Apr 5&nbsp; 10:12</span>
+            </div>
+          </div>
+          <div class="mb-caption"><b>Bunny ears.</b> The leaf becomes two ears, drawn as a template. Color option: cream ears with pink centres, the one colored menu bar mark that feels at home in spring.</div>
+        </div>
+        <hr>
+        <div class="color-alt">
+          <span class="chip">
+            <svg viewBox="0 0 29 29" width="22" height="22" style="color:var(--ink)" aria-hidden="true">
+              <use href="#g-main"/>
+              <g stroke="#cdb9a7" stroke-width=".25">
+                <ellipse cx="18.5" cy="7.0" rx="1.8" ry="5.3" fill="#fdf8ef" transform="rotate(-13 18.5 7.0)"/>
+                <ellipse cx="22.5" cy="7.1" rx="1.8" ry="5.3" fill="#fdf8ef" transform="rotate(14 22.5 7.1)"/>
+                <circle cx="20.5" cy="12.1" r="2.5" fill="#fdf8ef"/>
+              </g>
+              <ellipse cx="18.5" cy="7.0" rx="0.8" ry="2.8" fill="#f4a8bf" transform="rotate(-13 18.5 7.0)"/>
+              <ellipse cx="22.5" cy="7.1" rx="0.8" ry="2.8" fill="#f4a8bf" transform="rotate(14 22.5 7.1)"/>
+            </svg>
+          </span>
+          <span><b style="color:var(--ink);font-weight:600">Optional color variant</b> — cream ears with pink centres.</span>
+        </div>
+        <hr>
+        <div class="panel-block">
+          <div class="panel-label">Try it · hidden eggs</div>
+          <div class="mb-caption" style="margin-top:8px">Four tiny eggs are tucked into the window on the right. Click one — it wiggles, then settles. <b id="egg-status">0 of 4 found</b></div>
+        </div>
+      </div>
+
+      <div class="mock-window">
+        <div class="mock-titlebar">
+          <div class="traffic"><span></span><span></span><span></span></div>
+          <div class="mock-title">Dashboard</div>
+          <div class="mock-tools"><svg viewBox="0 0 16 16"><use href="#i-sidebar"/></svg><svg viewBox="0 0 16 16"><use href="#i-search"/></svg></div>
+        </div>
+        <div class="mock-body">
+          <aside class="mock-sidebar">
+            <div class="mock-brand"><span class="mini-shield"><svg viewBox="0 0 29 29"><use href="#mark"/></svg></span>CKonnekt</div>
+            <div class="side-row active"><svg class="sym" viewBox="0 0 16 16"><use href="#i-dash"/></svg>Dashboard</div>
+            <div class="side-row"><svg class="sym" viewBox="0 0 16 16"><use href="#i-msg"/></svg>Messages<span class="side-badge">2</span></div>
+            <div class="side-row"><svg class="sym" viewBox="0 0 16 16"><use href="#i-call"/></svg>Calls</div>
+            <div class="side-row"><svg class="sym" viewBox="0 0 16 16"><use href="#i-bell"/></svg>Notifications</div>
+            <div class="side-row"><svg class="sym" viewBox="0 0 16 16"><use href="#i-clip"/></svg>Clipboard</div>
+            <div class="side-row"><svg class="sym" viewBox="0 0 16 16"><use href="#i-folder"/></svg>Files</div>
+            <div class="side-row"><svg class="sym" viewBox="0 0 16 16"><use href="#i-phone"/></svg>Phone Files</div>
+            <div class="side-row"><svg class="sym" viewBox="0 0 16 16"><use href="#i-person"/></svg>Contacts</div>
+            <div class="side-foot">
+              <small>v1.0.2</small>
+              <span class="hidden-egg" data-egg="1" role="button" tabindex="0" aria-label="Find hidden Easter egg" title="An egg?"><svg viewBox="0 0 24 30" width="15" height="19" aria-hidden="true"><use href="#egg-peach"/></svg></span>
+            </div>
+          </aside>
+          <div class="mock-main">
+            <div class="garland" aria-hidden="true">
+              <svg viewBox="0 0 620 48" preserveAspectRatio="xMidYMid slice">
+                <path d="M-2 22 C 100 34 160 30 220 24 C 300 34 360 34 430 24 C 500 34 560 30 622 22" fill="none" stroke="#9a7a52" stroke-width="2.4" stroke-linecap="round"/>
+                <g fill="#9fcf9a">
+                  <ellipse cx="36" cy="26" rx="7" ry="3.2" transform="rotate(-24 36 26)"/><ellipse cx="160" cy="30" rx="7" ry="3" transform="rotate(20 160 30)"/><ellipse cx="252" cy="28" rx="7" ry="3" transform="rotate(-18 252 28)"/><ellipse cx="352" cy="31" rx="7" ry="3" transform="rotate(22 352 31)"/><ellipse cx="466" cy="27" rx="7" ry="3" transform="rotate(-20 466 27)"/><ellipse cx="566" cy="29" rx="7" ry="3" transform="rotate(22 566 29)"/>
+                </g>
+                <g class="anim-bob" style="animation-delay:-.4s"><use href="#egg-mint" x="74" y="13" width="17" height="22" transform="rotate(-8 82 24)"/></g>
+                <g class="anim-bob" style="animation-delay:-1.6s"><use href="#egg-peach" x="146" y="14" width="17" height="22" transform="rotate(7 154 25)"/></g>
+                <g class="anim-bob" style="animation-delay:-2.4s"><use href="#egg-lav" x="218" y="14" width="17" height="22" transform="rotate(-3 226 25)"/></g>
+                <g class="anim-bob" style="animation-delay:-.9s"><use href="#egg-mint" x="290" y="13" width="17" height="22" transform="rotate(6 298 24)"/></g>
+                <g class="anim-bob" style="animation-delay:-2.1s"><use href="#egg-peach" x="362" y="14" width="17" height="22" transform="rotate(-6 370 25)"/></g>
+                <g class="anim-bob" style="animation-delay:-3s"><use href="#egg-lav" x="434" y="14" width="17" height="22" transform="rotate(4 442 25)"/></g>
+                <g class="anim-bob" style="animation-delay:-1.2s"><use href="#egg-mint" x="506" y="13" width="17" height="22" transform="rotate(-5 514 24)"/></g>
+                <g class="anim-bob" style="animation-delay:-2.7s"><use href="#egg-peach" x="574" y="14" width="17" height="22" transform="rotate(5 582 25)"/></g>
+                <g fill="#fff8f0">
+                  <circle cx="120" cy="18" r="3"/><circle cx="120" cy="18" r="1.2" fill="#f6c453"/>
+                  <circle cx="410" cy="16" r="3"/><circle cx="410" cy="16" r="1.2" fill="#f6c453"/>
+                  <circle cx="548" cy="18" r="2.6"/><circle cx="548" cy="18" r="1" fill="#f6c453"/>
+                </g>
+              </svg>
+            </div>
+            <div class="main-inner">
+              <div class="page-head" style="position:relative">
+                <h3>Dashboard</h3>
+                <span class="win-pill">Connected</span>
+                <span class="hidden-egg" data-egg="2" role="button" tabindex="0" aria-label="Find hidden Easter egg" title="An egg?" style="position:absolute;right:88px;top:1px"><svg viewBox="0 0 24 30" width="13" height="17" aria-hidden="true"><use href="#egg-lav"/></svg></span>
+              </div>
+              <div class="device-card" style="position:relative">
+                <span class="device-glyph"><svg viewBox="0 0 29 29" aria-hidden="true"><use href="#mark"/></svg></span>
+                <div class="device-meta"><b>Liberty X</b><small>Phone · Connected · 76% battery</small></div>
+                <div class="device-actions">
+                  <span class="mini-btn">Locate</span>
+                  <span class="mini-btn">Ping</span>
+                  <span class="mini-btn primary">Send Files…</span>
+                </div>
+                <span class="hidden-egg" data-egg="3" role="button" tabindex="0" aria-label="Find hidden Easter egg" title="An egg?" style="position:absolute;right:10px;bottom:-9px;background:var(--win-bg);border-radius:50%;padding:1px"><svg viewBox="0 0 24 30" width="14" height="18" aria-hidden="true"><use href="#egg-mint"/></svg></span>
+              </div>
+              <div class="runtime-grid">
+                <div class="runtime"><span class="dot"></span><div><b>Device</b><small>Ready</small></div></div>
+                <div class="runtime"><span class="dot"></span><div><b>Clipboard</b><small>Ready</small></div></div>
+                <div class="runtime"><span class="dot"></span><div><b>Messages</b><small>Ready</small></div></div>
+                <div class="runtime"><span class="dot"></span><div><b>Alerts</b><small>Ready</small></div></div>
+              </div>
+              <div class="empty-card">
+                <span class="empty-art">
+                  <svg viewBox="0 0 48 48" aria-hidden="true">
+                    <path d="M7 38c10-9 24-9 34 0" fill="none" stroke="#b07a3c" stroke-width="4" stroke-linecap="round"/>
+                    <use href="#egg-mint" x="11" y="13" width="15" height="20" transform="rotate(-8 18.5 23)"/>
+                    <use href="#egg-lav" x="23" y="10" width="16" height="21" transform="rotate(5 31 21)"/>
+                    <use href="#egg-peach" x="18" y="20" width="14" height="18"/>
+                    <path d="M9 34c9-5 21-5 30 0M13 39c6-3 14-3 20 0" fill="none" stroke="#9a6830" stroke-width="3" stroke-linecap="round"/>
+                  </svg>
+                </span>
+                <div class="empty-text"><b>All quiet here</b><span>A little nest sits in the empty state — and four more eggs are hidden nearby for anyone who looks.</span></div>
+                <span class="hidden-egg" data-egg="4" role="button" tabindex="0" aria-label="Find hidden Easter egg" title="An egg?" style="position:absolute;right:12px;top:50%;transform:translateY(-50%)"><svg viewBox="0 0 24 30" width="15" height="19" aria-hidden="true"><use href="#egg-peach"/></svg></span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="suggestions">
+      <article class="suggestion">
+        <h4><span class="tag">App icon</span> Nest</h4>
+        <p>The glyph floats just above a woven twig nest holding three painted eggs, with pastel flecks in the indigo field.</p>
+        <p><b>Bolder variant:</b> a pastel zig-zag painted across the lower part of the background, like a giant Easter egg; the nest stays.</p>
+      </article>
+      <article class="suggestion">
+        <h4><span class="tag">Menu bar</span> Bunny ears</h4>
+        <p>The leaf becomes two long ears in the template style. Static, except for a tiny twitch when the app becomes active.</p>
+        <p><b>Color option:</b> cream ears with pink centres.</p>
+      </article>
+      <article class="suggestion">
+        <h4><span class="tag">In the window</span> A row of painted eggs</h4>
+        <p>For Easter weekend the top row becomes small pastel eggs resting along a twig with a few white blossoms; they bob by a pixel or two. Steady under Reduce Motion.</p>
+        <p><b>Where:</b> Dashboard only, like the Christmas lights.</p>
+      </article>
+      <article class="suggestion">
+        <h4><span class="tag">Playful detail</span> The egg hunt</h4>
+        <p>Four tiny eggs are tucked into the sidebar footer, beside the Connected pill, on the device card’s corner and in the empty state. Click one and it wiggles, then settles.</p>
+        <p><b>When all four are found:</b> the sidebar footer reads “You found every egg” until Easter Monday ends. No points, no sound, nothing leaves the Mac.</p>
+      </article>
+    </div>
+    <p class="variants"><b>Dates &amp; access:</b> Easter is Good Friday through Easter Monday, from the computus date (2027: Mar 26 – 29; 2028: Apr 14 – 17). Hidden eggs are real buttons with labels and focus rings, and they disappear when decorations are switched off. Everything in Easter is local — the phone is never asked to do anything.</p>
+  </div>
+</section>
+
+<section class="theme-section" id="midsummer" data-season="midsummer">
+  <div class="wrap">
+    <div class="theme-head">
+      <span class="theme-num">04</span>
+      <div>
+        <p class="eyebrow" style="margin-bottom:8px;color:var(--season)">Summer · Midsommarafton, the Friday between 19 and 25 June</p>
+        <h2>Midsummer <span>— A Swedish Midsommar</span></h2>
+        <p class="lede">A crown of seven summer flowers around the app icon, a birch-and-wildflower garland across the Dashboard, and a little red Dala horse keeping an eye on the sidebar footer.</p>
+      </div>
+      <span class="date-pill">Midsummer Eve – Midsummer Day</span>
+    </div>
+
+    <div class="showcase">
+      <div class="icon-panel">
+        <div class="panel-block">
+          <div class="panel-label">App icon · while running</div>
+          <div class="big-icon-row" style="margin-top:12px">
+            <div class="app-icon">
+              <svg class="app-mark" viewBox="0 0 29 29" aria-hidden="true" style="width:42%;height:42%"><use href="#mark-solid"/></svg>
+              <svg class="app-overlay" viewBox="0 0 200 200" aria-hidden="true"><use href="#ov-midsummer"/></svg>
+            </div>
+            <div class="app-caption"><b>Midsommarkrans</b>A crown of seven summer flowers — daisies, buttercups, cornflowers and pink clover — with birch leaves around the glyph. Seven blooms nod to the Swedish tradition of picking seven flowers.</div>
+          </div>
+        </div>
+        <hr>
+        <div class="panel-block">
+          <div class="panel-label">Menu bar icon · template</div>
+          <div class="mb-strip" style="margin-top:10px">
+            <div class="mb-left"><span>Finder</span><span>File</span><span>Edit</span><span>View</span></div>
+            <div class="mb-right">
+              <span class="mb-highlight"><svg class="mb-icon" viewBox="0 0 29 29" aria-hidden="true"><use href="#mb-midsummer"/></svg></span>
+              <svg class="mb-sys" viewBox="0 0 16 16" aria-hidden="true"><use href="#i-wifi"/></svg>
+              <svg class="mb-sys" viewBox="0 0 18 16" style="width:17px;height:15px" aria-hidden="true"><use href="#i-battery"/></svg>
+              <span class="mb-clock">Jun 19&nbsp; 15:05</span>
+            </div>
+          </div>
+          <div class="mb-caption"><b>Summer flower.</b> The leaf becomes a small blossom, drawn as a template. Color option: a blue cornflower with a golden centre.</div>
+        </div>
+        <hr>
+        <div class="color-alt">
+          <span class="chip">
+            <svg viewBox="0 0 29 29" width="22" height="22" style="color:var(--ink)" aria-hidden="true">
+              <use href="#g-main"/>
+              <g transform="translate(20.4 7.9)">
+                <g fill="#6c9be8">
+                  <ellipse cx="0" cy="-3.1" rx="1.55" ry="2.6"/>
+                  <ellipse cx="0" cy="-3.1" rx="1.55" ry="2.6" transform="rotate(60)"/>
+                  <ellipse cx="0" cy="-3.1" rx="1.55" ry="2.6" transform="rotate(120)"/>
+                  <ellipse cx="0" cy="-3.1" rx="1.55" ry="2.6" transform="rotate(180)"/>
+                  <ellipse cx="0" cy="-3.1" rx="1.55" ry="2.6" transform="rotate(240)"/>
+                  <ellipse cx="0" cy="-3.1" rx="1.55" ry="2.6" transform="rotate(300)"/>
+                </g>
+                <circle cx="0" cy="0" r="1.35" fill="#f6c453"/>
+              </g>
+            </svg>
+          </span>
+          <span><b style="color:var(--ink);font-weight:600">Optional color variant</b> — a blue cornflower with a golden centre.</span>
+        </div>
+      </div>
+
+      <div class="mock-window">
+        <div class="mock-titlebar">
+          <div class="traffic"><span></span><span></span><span></span></div>
+          <div class="mock-title">Dashboard</div>
+          <div class="mock-tools"><svg viewBox="0 0 16 16"><use href="#i-sidebar"/></svg><svg viewBox="0 0 16 16"><use href="#i-search"/></svg></div>
+        </div>
+        <div class="mock-body">
+          <aside class="mock-sidebar">
+            <div class="mock-brand"><span class="mini-shield"><svg viewBox="0 0 29 29"><use href="#mark"/></svg></span>CKonnekt</div>
+            <div class="side-row active"><svg class="sym" viewBox="0 0 16 16"><use href="#i-dash"/></svg>Dashboard</div>
+            <div class="side-row"><svg class="sym" viewBox="0 0 16 16"><use href="#i-msg"/></svg>Messages<span class="side-badge">2</span></div>
+            <div class="side-row"><svg class="sym" viewBox="0 0 16 16"><use href="#i-call"/></svg>Calls</div>
+            <div class="side-row"><svg class="sym" viewBox="0 0 16 16"><use href="#i-bell"/></svg>Notifications</div>
+            <div class="side-row"><svg class="sym" viewBox="0 0 16 16"><use href="#i-clip"/></svg>Clipboard</div>
+            <div class="side-row"><svg class="sym" viewBox="0 0 16 16"><use href="#i-folder"/></svg>Files</div>
+            <div class="side-row"><svg class="sym" viewBox="0 0 16 16"><use href="#i-phone"/></svg>Phone Files</div>
+            <div class="side-row"><svg class="sym" viewBox="0 0 16 16"><use href="#i-person"/></svg>Contacts</div>
+            <div class="side-foot">
+              <small>v1.0.2</small>
+              <span class="side-ornament"><svg viewBox="0 0 48 48" width="31" height="31" aria-hidden="true"><use href="#dala"/></svg></span>
+            </div>
+          </aside>
+          <div class="mock-main">
+            <div class="garland" aria-hidden="true">
+              <svg viewBox="0 0 620 48" preserveAspectRatio="xMidYMid slice">
+                <path d="M-2 21.8 C 7.0 22.5 32.0 25.1 52 26.0 C 72.0 26.9 95.7 27.8 118 27.3 C 140.3 26.7 164.0 24.6 186 23.0 C 208.0 21.5 228.0 19.0 250 18.0 C 272.0 16.9 295.3 16.3 318 16.8 C 340.7 17.3 363.7 19.6 386 21.1 C 408.3 22.7 429.7 25.3 452 26.3 C 474.3 27.3 497.7 27.7 520 27.1 C 542.3 26.5 569.0 23.9 586 22.7 C 603.0 21.4 616.0 20.1 622 19.6" fill="none" stroke="#9a7a52" stroke-width="2" stroke-linecap="round" opacity=".8"/>
+                <ellipse cx="18" cy="16.6" rx="3.4" ry="8.4" fill="#a8d5a2" transform="rotate(-44 18 16.6)"/>
+                <ellipse cx="52" cy="33.0" rx="3.4" ry="8.4" fill="#7fbf7a" transform="rotate(34 52 33.0)"/>
+                <ellipse cx="86" cy="20.4" rx="3.4" ry="8.4" fill="#a8d5a2" transform="rotate(-32 86 20.4)"/>
+                <ellipse cx="120" cy="34.2" rx="3.4" ry="8.4" fill="#7fbf7a" transform="rotate(28 120 34.2)"/>
+                <ellipse cx="154" cy="18.5" rx="3.4" ry="8.4" fill="#a8d5a2" transform="rotate(-38 154 18.5)"/>
+                <ellipse cx="188" cy="29.9" rx="3.4" ry="8.4" fill="#7fbf7a" transform="rotate(40 188 29.9)"/>
+                <ellipse cx="222" cy="12.9" rx="3.4" ry="8.4" fill="#a8d5a2" transform="rotate(-44 222 12.9)"/>
+                <ellipse cx="256" cy="24.6" rx="3.4" ry="8.4" fill="#7fbf7a" transform="rotate(34 256 24.6)"/>
+                <ellipse cx="290" cy="9.5" rx="3.4" ry="8.4" fill="#a8d5a2" transform="rotate(-32 290 9.5)"/>
+                <ellipse cx="324" cy="24.0" rx="3.4" ry="8.4" fill="#7fbf7a" transform="rotate(28 324 24.0)"/>
+                <ellipse cx="358" cy="11.9" rx="3.4" ry="8.4" fill="#a8d5a2" transform="rotate(-38 358 11.9)"/>
+                <ellipse cx="392" cy="28.7" rx="3.4" ry="8.4" fill="#7fbf7a" transform="rotate(40 392 28.7)"/>
+                <ellipse cx="426" cy="17.5" rx="3.4" ry="8.4" fill="#a8d5a2" transform="rotate(-44 426 17.5)"/>
+                <ellipse cx="460" cy="33.7" rx="3.4" ry="8.4" fill="#7fbf7a" transform="rotate(34 460 33.7)"/>
+                <ellipse cx="494" cy="20.5" rx="3.4" ry="8.4" fill="#a8d5a2" transform="rotate(-32 494 20.5)"/>
+                <ellipse cx="528" cy="33.8" rx="3.4" ry="8.4" fill="#7fbf7a" transform="rotate(28 528 33.8)"/>
+                <ellipse cx="562" cy="17.7" rx="3.4" ry="8.4" fill="#a8d5a2" transform="rotate(-38 562 17.7)"/>
+                <ellipse cx="596" cy="28.8" rx="3.4" ry="8.4" fill="#7fbf7a" transform="rotate(40 596 28.8)"/>
+                <g class="anim-sway"><use href="#fl-daisy" x="42" y="14.0" width="20" height="20"/></g>
+                <g class="anim-sway" style="animation-delay:-.5s"><use href="#fl-blue" x="140" y="13.8" width="20" height="20"/></g>
+                <g class="anim-sway" style="animation-delay:-1.0s"><use href="#fl-buttercup" x="236" y="6.2" width="20" height="20"/></g>
+                <g class="anim-sway" style="animation-delay:-1.5s"><use href="#fl-pink" x="335" y="6.0" width="20" height="20"/></g>
+                <g class="anim-sway" style="animation-delay:-2.0s"><use href="#fl-daisy" x="430" y="13.5" width="20" height="20"/></g>
+                <g class="anim-sway" style="animation-delay:-2.5s"><use href="#fl-blue" x="518" y="14.8" width="20" height="20"/></g>
+                <g class="anim-sway" style="animation-delay:-3.0s"><use href="#fl-buttercup" x="582" y="10.2" width="20" height="20"/></g>
+              </svg>
+            </div>
+            <div class="main-inner">
+              <div class="page-head">
+                <h3>Dashboard</h3>
+                <span class="win-pill">Connected</span>
+              </div>
+              <div class="device-card">
+                <span class="device-glyph"><svg viewBox="0 0 29 29" aria-hidden="true"><use href="#mark"/></svg></span>
+                <div class="device-meta"><b>Liberty X</b><small>Phone · Connected · 76% battery</small></div>
+                <div class="device-actions">
+                  <span class="mini-btn">Locate</span>
+                  <span class="mini-btn">Ping</span>
+                  <span class="mini-btn primary">Send Files…</span>
+                </div>
+              </div>
+              <div class="runtime-grid">
+                <div class="runtime"><span class="dot"></span><div><b>Device</b><small>Ready</small></div></div>
+                <div class="runtime"><span class="dot"></span><div><b>Clipboard</b><small>Ready</small></div></div>
+                <div class="runtime"><span class="dot"></span><div><b>Messages</b><small>Ready</small></div></div>
+                <div class="runtime"><span class="dot"></span><div><b>Alerts</b><small>Ready</small></div></div>
+              </div>
+              <div class="empty-card">
+                <span class="empty-art"><svg viewBox="0 0 48 48" aria-hidden="true"><use href="#maypole"/></svg></span>
+                <div class="empty-text"><b>A maypole in the quiet corner</b><span>With no devices yet, a little majstång with its flower crown and ribbons keeps the empty state company.</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="suggestions">
+      <article class="suggestion">
+        <h4><span class="tag">App icon</span> Midsommarkrans</h4>
+        <p>A full crown of seven summer flowers and birch leaves around the glyph, with a warm golden-hour glow along the indigo edge.</p>
+        <p><b>Bolder variant:</b> a tiny red Dala horse in the lower corner; quieter variant: one birch sprig at the top right.</p>
+      </article>
+      <article class="suggestion">
+        <h4><span class="tag">Menu bar</span> Summer flower</h4>
+        <p>The leaf becomes one small blossom, seven petals for seven flowers, in the template style so it stays legible in both menu bar modes.</p>
+        <p><b>Color option:</b> a blue cornflower with a golden centre.</p>
+      </article>
+      <article class="suggestion">
+        <h4><span class="tag">In the window</span> Wildflower garland</h4>
+        <p>A birch-leaf garland with daisies, buttercups, cornflowers and pink clover across the top of the Dashboard. A slow sway, frozen under Reduce Motion.</p>
+        <p><b>System colours only:</b> the garland uses its own summer palette; the user’s accent stays on the buttons.</p>
+      </article>
+      <article class="suggestion">
+        <h4><span class="tag">Playful detail</span> Dala horse &amp; maypole</h4>
+        <p>A tiny red Dala horse stands at the foot of the sidebar, opposite the version label. In the Dashboard empty state, a small maypole with a flower crown and ribbons sits beside the existing wording.</p>
+        <p><b>Not changed:</b> the empty-state text or device list. Both ornaments are decoration, hidden from VoiceOver.</p>
+      </article>
+    </div>
+    <p class="variants"><b>Dates:</b> Midsommarafton is the Friday between 19 and 25 June, through Midsommardagen the next day (2027: Jun 25 – 26; 2028: Jun 23 – 24). Optional: keep it through Sunday evening as a Midsummer weekend. Like all four themes it is local-only, with no protocol changes.</p>
+  </div>
+</section>
+
+<section class="rules" id="rules">
+  <div class="wrap">
+    <p class="eyebrow">Ground rules</p>
+    <h2 class="section-title">Quiet enough to leave on all year.</h2>
+    <p class="section-sub">The four themes share one calendar, one switch and three surfaces. Nothing here adds a control to the main workflow, overrides the user’s accent color, or sends a packet to the phone.</p>
+
+    <div class="info-grid">
+      <div class="info-card">
+        <h3>Calendar &amp; precedence</h3>
+        <table class="cal">
+          <thead><tr><th>Theme</th><th>Window · local time</th><th>Soon</th></tr></thead>
+          <tbody>
+            <tr><td><span class="sdot" style="background:#c0392b"></span>Christmas</td><td>Dec 1 – Jan 6</td><td>Every year · live on 24 Dec</td></tr>
+            <tr><td><span class="sdot" style="background:#c99a2e"></span>New Year’s Eve</td><td>Dec 31 – Jan 1</td><td>Replaces Christmas for 24 h</td></tr>
+            <tr><td><span class="sdot" style="background:#8e6bbf"></span>Easter</td><td>Good Friday – Easter Monday</td><td>2027: Mar 26 – 29<br>2028: Apr 14 – 17</td></tr>
+            <tr><td><span class="sdot" style="background:#2e8b57"></span>Midsummer</td><td>Midsummer Eve – Midsummer Day</td><td>2027: Jun 25 – 26<br>2028: Jun 23 – 24</td></tr>
+          </tbody>
+        </table>
+        <p class="mini-note" style="margin-top:12px">Checked against the Mac’s local date at launch and at midnight while running. New Year’s Eve outranks Christmas on Dec 31 – Jan 1; the Christmas lights return Jan 2 – 6. Easter and Midsummer never overlap with anything.</p>
+      </div>
+
+      <div class="info-card">
+        <h3>One switch · Settings ▸ Appearance</h3>
+        <div class="settings-mock">
+          <div><b>Seasonal decorations</b><small>Christmas, New Year’s Eve, Easter and Midsummer</small></div>
+          <span class="sw" aria-hidden="true"></span>
+        </div>
+        <p class="mini-note">On by default. Turning it off removes every garland, ornament, icon variant and hidden egg at once, and restores the standard icons immediately.</p>
+        <h3 style="margin-top:18px">For the build &amp; tests</h3>
+        <p class="mini-note"><b><code>APP_SEASON=christmas</code></b> (or <code>newyear</code>, <code>easter</code>, <code>midsummer</code>, <code>none</code>) overrides the calendar for snapshots and self-tests, matching <code>APP_ACCENT</code>. Date windows and precedence live in <code>CKonnektKit</code> with boundary unit tests; the clock is injected, never read inside a view.</p>
+        <p class="mini-note">The menu bar mark stays a template image. The Dock icon swaps only while the app runs, so the bundle icon on disk is untouched and system icon-tinting questions stay contained.</p>
+      </div>
+    </div>
+
+    <div class="info-card engineering">
+      <h3>If this looks right, what I’d build</h3>
+      <ul class="rules-list">
+        <li><b>One seasonal model in CKonnektKit:</b> date windows, precedence, Easter computus, the Midsummer Eve rule and the opt-out flag — with unit tests pinning every boundary and the 2027/2028 examples.</li>
+        <li><b>Three render points:</b> a SwiftUI decoration layer for the Dashboard row and ornaments, a seasonal template symbol for the menu bar, and a runtime Dock icon image. No model, store or protocol code changes.</li>
+        <li><b>Snapshots:</b> four seasons × light/dark, plus Reduce Motion, added to the normal snapshot and grid/OCR run through <code>APP_SEASON</code>.</li>
+        <li><b>Restraint:</b> pure decoration is hidden from VoiceOver; the four hidden eggs are real buttons with labels; the phone is never contacted; Reduce Motion freezes every animation.</li>
+      </ul>
+    </div>
+
+    <div class="info-card engineering">
+      <h3>Worth deciding before work begins</h3>
+      <div class="principles" style="margin:0">
+        <div class="principle"><b><span class="dot"></span>All four, or some?</b><p>The page proposes all four; each is independent, so we can ship one and add the others later.</p></div>
+        <div class="principle"><b><span class="dot"></span>Default on or off?</b><p>Recommended: on by default, with the single Seasonal decorations switch to turn it off.</p></div>
+        <div class="principle"><b><span class="dot"></span>Monochrome or color menu bar?</b><p>Recommended: template shapes all year, with color as an optional extra. Full-color status icons are the one big departure from macOS habit.</p></div>
+        <div class="principle"><b><span class="dot"></span>How playful is Easter?</b><p>The hidden eggs and “You found every egg” note are the most game-like piece. They can be reduced to a purely visual nest if you prefer.</p></div>
+      </div>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer class="wrap foot">
+  <span><b>Proposal only — nothing built yet.</b> Drafted 24 Dec 2026 for CKonnekt as one self-contained page.</span>
+  <span>App icon, menu bar mark and window mockups are drawn from the real glyph path in <code>Icon/</code>.</span>
+</footer>
+
+<script>
+(function(){
+  var html=document.documentElement;
+  var appearanceButtons=document.querySelectorAll('[data-appearance-set]');
+  function setAppearance(mode){
+    html.setAttribute('data-appearance',mode);
+    appearanceButtons.forEach(function(b){
+      b.setAttribute('aria-pressed', b.dataset.appearanceSet===mode ? 'true' : 'false');
+    });
+  }
+  appearanceButtons.forEach(function(b){
+    b.addEventListener('click',function(){ setAppearance(b.dataset.appearanceSet); });
+  });
+
+  var motion=document.getElementById('motion-toggle');
+  var prefersReduced=window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var motionOn=!prefersReduced;
+  function setMotion(on){
+    motionOn=on;
+    document.body.classList.toggle('no-motion', !on);
+    motion.setAttribute('aria-pressed', on ? 'true' : 'false');
+    motion.textContent = on ? 'Motion on' : 'Motion off';
+  }
+  setMotion(motionOn);
+  motion.addEventListener('click',function(){ setMotion(!motionOn); });
+
+  var eggs=Array.prototype.slice.call(document.querySelectorAll('.hidden-egg'));
+  var status=document.getElementById('egg-status');
+  var found={};
+  function updateStatus(){
+    if(!status) return;
+    var count=Object.keys(found).length;
+    if(count===eggs.length){
+      status.textContent='All 4 found — “You found every egg.”';
+    } else {
+      status.textContent=count+' of '+eggs.length+' found';
+    }
+  }
+  function findEgg(el){
+    if(el.classList.contains('found')) return;
+    el.classList.add('found');
+    found[el.dataset.egg]=true;
+    el.setAttribute('aria-pressed','true');
+    updateStatus();
+  }
+  eggs.forEach(function(el){
+    el.addEventListener('click',function(){ findEgg(el); });
+    el.addEventListener('keydown',function(e){
+      if(e.key==='Enter' || e.key===' '){ e.preventDefault(); findEgg(el); }
+    });
+  });
+  updateStatus();
+})();
+</script>
+</body>
+</html>
