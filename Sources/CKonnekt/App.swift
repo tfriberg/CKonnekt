@@ -31,8 +31,9 @@ struct CKonnektApp: App {
     var body: some Scene {
         Window("CKonnekt", id: "main") {
             ContentView()
-                .environment(model)
                 .themed()
+                .overlay(alignment: .top) { SeasonalGarlandLayer() }
+                .contentUnderTitlebar()
                 .overlay { if GridOverlay.enabled { GridOverlay() } }
                 // The window has a proper minimum width. A device card
                 // holds a name, a state, a last-seen time, two actions and a
@@ -40,6 +41,9 @@ struct CKonnektApp: App {
                 // window the name was squeezed into a column of single
                 // letters.
                 .frame(minWidth: 920, minHeight: 480)
+                // The model is set on the whole window content, so views in
+                // the overlays above see it too.
+                .environment(model)
         }
         .modelContainer(model.container)
         .defaultSize(width: 1100, height: 720)

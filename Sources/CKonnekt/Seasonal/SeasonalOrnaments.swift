@@ -87,6 +87,13 @@ struct SeasonalSidebarFooter: View {
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                         .lineLimit(2)
+                } else if seasonal.theme == .newyear, seasonal.greetingVisible {
+                    // The greeting lives here rather than on the Dashboard so
+                    // the garland band over the page stays purely decorative.
+                    Text("Happy New Year")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
                 }
             }
             Spacer(minLength: Space.xs)
@@ -111,5 +118,24 @@ struct SeasonalSidebarFooter: View {
         case nil:
             EmptyView()
         }
+    }
+}
+
+/// The seasonal garland as a band over the window's title area, shown while
+/// the Dashboard page is open. It hangs in front of the page and the title
+/// band, so the season never rearranges the layout; it takes no clicks and
+/// hides itself from VoiceOver, and the buttons under it keep working.
+struct SeasonalGarlandLayer: View {
+    @Environment(AppModel.self) private var model
+    @Bindable private var seasonal = SeasonalStore.shared
+
+    var body: some View {
+        ZStack(alignment: .top) {
+            if model.sidebar == .dashboard, let theme = seasonal.theme {
+                SeasonalGarland(theme: theme)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .ignoresSafeArea(.container, edges: .top)
     }
 }

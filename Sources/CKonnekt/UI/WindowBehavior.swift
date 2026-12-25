@@ -10,11 +10,38 @@ extension View {
         background(WindowHook())
     }
 
+    /// Lets the window's content reach the top edge: the title bar turns
+    /// transparent and the content extends under it, the way Finder's
+    /// full-height sidebar does. The title and the toolbar keep drawing over
+    /// the content, and the traffic lights keep working; a decoration pinned
+    /// to the top can then hang across the title bar without moving anything.
+    func contentUnderTitlebar() -> some View {
+        background(WindowChromeHook())
+    }
+
     /// Sizes a Form, List, or ScrollView to its content, up to `max` points.
     /// A Settings page or sheet then grows to fit, and scrolls only when its
     /// content is taller than `max`.
     func fitsContent(max: CGFloat = 640) -> some View {
         modifier(FitsContent(max: max))
+    }
+}
+
+/// Reaches the NSWindow and lets its content draw under the title bar.
+private struct WindowChromeHook: NSViewRepresentable {
+    func makeNSView(context: Context) -> Probe {
+        Probe()
+    }
+
+    func updateNSView(_ probe: Probe, context: Context) {}
+
+    final class Probe: NSView {
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            guard let window else { return }
+            window.titlebarAppearsTransparent = true
+            window.styleMask.insert(.fullSizeContentView)
+        }
     }
 }
 

@@ -1463,8 +1463,13 @@ the proposal mock, which was drawn for a generic window: CKonnekt has no
 page-head Connected pill, so the lavender egg hangs beside the device card's
 Connected pill in the card's own leading padding, taking no part in the
 row's layout; the mint egg stays inside the card's bottom-trailing corner
-instead of hanging below the card, so it never covers the next card; and the
-empty-state egg hangs on the right side, halfway down, as the mock does.
+instead of hanging below the card, so it never covers the next card; the
+empty-state egg hangs on the right side, halfway down, as the mock does; and
+the garland hangs over the Dashboard as an overlay pinned to the top, not in
+flow as the mock draws it, so a season never rearranges the page — the New
+Year greeting therefore lives in the sidebar footer beside the version
+label, where the Easter completion message is, keeping the top band purely
+decorative.
 
 ---
 

@@ -10,11 +10,13 @@ and the project uses [semantic versioning](https://semver.org/).
 ### Added
 
 - The app dresses for the seasons. Christmas brings a garland of fir and
-  baubles, a gingerbread ornament in the sidebar and a gingerbread heart in
-  the empty state, from Dec 1 to Jan 6. New Year's Eve takes over on Dec 31
-  and Jan 1 with gold stars and sparks, one firework that blooms behind the
-  Dashboard on the first draw after midnight, and a quiet *Happy New Year*
-  that lasts until noon. Easter paints eggs on a twig between Good Friday
+  baubles hung over the top of the Dashboard — in front of the page, so the
+  season never rearranges the layout — with a gingerbread ornament in the
+  sidebar and a gingerbread heart in the empty state, from Dec 1 to Jan 6.
+  New Year's Eve takes over on Dec 31 and Jan 1 with gold stars and sparks,
+  one firework that blooms behind the Dashboard on the first draw after
+  midnight, and a quiet *Happy New Year* beside the version label in the
+  sidebar until noon. Easter paints eggs on a twig between Good Friday
   and Easter Monday and hides four eggs about the app — beside the
   Connected pill on a device card, in the sidebar footer, in a device
   card's corner and in the empty state; finding all four says so in the

@@ -13,33 +13,22 @@ struct DashboardView: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 0) {
-                if let theme = seasonal.theme {
-                    SeasonalGarland(theme: theme)
-                }
-                VStack(alignment: .leading, spacing: Space.md) {
-                    if seasonal.theme == .newyear, seasonal.greetingVisible {
-                        Text("Happy New Year")
-                            .font(.headline)
-                            .foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: Space.md) {
+                if model.pairedDevices.isEmpty {
+                    NoDeviceView()
+                } else {
+                    DeviceSection(devices: model.pairedDevices) { device in
+                        deviceToRemove = device
                     }
-                    if model.pairedDevices.isEmpty {
-                        NoDeviceView()
-                    } else {
-                        DeviceSection(devices: model.pairedDevices) { device in
-                            deviceToRemove = device
-                        }
-                    }
-                    RuntimeStatusSection()
                 }
-                .padding(Space.margin)
-                // The page is as wide as the window. The scroll view then covers
-                // the whole panel, so the page can be scrolled with the mouse
-                // anywhere over it, and nothing is cut off on a narrow window.
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .gridArea("page")
+                RuntimeStatusSection()
             }
-            .frame(maxWidth: .infinity)
+            .padding(Space.margin)
+            // The page is as wide as the window. The scroll view then covers
+            // the whole panel, so the page can be scrolled with the mouse
+            // anywhere over it, and nothing is cut off on a narrow window.
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .gridArea("page")
         }
         .background(alignment: .top) {
             if let fireworkStart {
