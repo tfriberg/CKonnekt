@@ -16,6 +16,11 @@ shots=${APP_SNAPSHOT_DIR:-/tmp/CKonnekt-shots}
 # frame the last run left behind, and the layout probes would compare shots
 # taken at different widths. 943x687 is the size the design checks pass at.
 size=${APP_SNAPSHOT_SIZE:-943x687}
+# A second instance binds the announce ports, and on macOS the new bind
+# takes the arriving datagrams: the running app would go deaf until it is
+# restarted (T-22). A snapshot run is a test instance, so quit the live app.
+osascript -e 'quit app "CKonnekt"' >/dev/null 2>&1 || true
+sleep 1
 # A crashed run leaves saved window state, and the next launch would wait on a "reopen windows?" alert.
 rm -rf "$HOME/Library/Saved Application State/$bundle_id.savedState"
 # Seed data only fills an empty store, so start from nothing.

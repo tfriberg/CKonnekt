@@ -121,21 +121,22 @@ struct SeasonalSidebarFooter: View {
     }
 }
 
-/// The seasonal garland as a band over the window's title area, shown while
-/// the Dashboard page is open. It hangs in front of the page and the title
-/// band, so the season never rearranges the layout; it takes no clicks and
-/// hides itself from VoiceOver, and the buttons under it keep working.
-struct SeasonalGarlandLayer: View {
-    @Environment(AppModel.self) private var model
+/// The seasonal garland as a band over the window's title area, above the
+/// Dashboard only. It hangs in front of the page and the title band, so the
+/// season never rearranges the layout; the sidebar keeps its own top band,
+/// standing in front of the decoration. The band takes no clicks and hides
+/// itself from VoiceOver, and the buttons under it keep working.
+struct SeasonalGarlandBand: View {
     @Bindable private var seasonal = SeasonalStore.shared
 
     var body: some View {
         ZStack(alignment: .top) {
-            if model.sidebar == .dashboard, let theme = seasonal.theme {
+            if let theme = seasonal.theme {
                 SeasonalGarland(theme: theme)
             }
         }
         .frame(maxWidth: .infinity)
         .ignoresSafeArea(.container, edges: .top)
+        .allowsHitTesting(false)
     }
 }

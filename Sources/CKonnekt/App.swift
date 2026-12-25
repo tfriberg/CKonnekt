@@ -32,7 +32,6 @@ struct CKonnektApp: App {
         Window("CKonnekt", id: "main") {
             ContentView()
                 .themed()
-                .overlay(alignment: .top) { SeasonalGarlandLayer() }
                 .contentUnderTitlebar()
                 .overlay { if GridOverlay.enabled { GridOverlay() } }
                 // The window has a proper minimum width. A device card

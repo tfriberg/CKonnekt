@@ -30,6 +30,12 @@ struct DashboardView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .gridArea("page")
         }
+        // The garland hangs over the page and the title band, so the season
+        // never rearranges the layout. The sidebar stands in front of it: the
+        // band belongs to the page column and does not reach over the sidebar.
+        .overlay(alignment: .top) {
+            SeasonalGarlandBand()
+        }
         .background(alignment: .top) {
             if let fireworkStart {
                 NewYearFirework(startedAt: fireworkStart)
