@@ -15,6 +15,10 @@ struct BuildInfo: Equatable {
     let number: String
     /// The short Git commit the build was made from.
     let commit: String
+    /// The Git branch the build was made from, or `unknown` for a detached
+    /// head. This is how a build installed for testing says which line it
+    /// came from.
+    let branch: String
     /// Whether the installed app's build inputs had uncommitted changes when
     /// it was built.
     let hasUncommittedChanges: Bool
@@ -37,6 +41,7 @@ struct BuildInfo: Equatable {
             version: info["CFBundleVersion"] as? String ?? "development",
             number: info["CKonnektBuildNumber"] as? String ?? "local",
             commit: info["CKonnektBuildCommit"] as? String ?? "unknown",
+            branch: info["CKonnektBuildBranch"] as? String ?? "unknown",
             hasUncommittedChanges: info["CKonnektBuildDirty"] as? String == "true",
             configuration: info["CKonnektBuildConfiguration"] as? String ?? "development",
             builtAt: info["CKonnektBuildDate"] as? String ?? "unknown",
@@ -44,21 +49,33 @@ struct BuildInfo: Equatable {
         )
     }
 
-    /// The source shown on the Dashboard.
+    /// The source shown on the build tab: the branch and the commit the
+    /// build came from, so a build installed for testing says which line it
+    /// is. A build from `main` is named by its commit alone.
     var sourceDescription: String {
         guard commit != "unknown" else { return "Unknown source" }
+        let line = isDevelopmentBranch ? "\(branch) @ \(commit)" : commit
         return hasUncommittedChanges
-            ? "\(commit) (uncommitted changes)"
-            : "\(commit) (clean build inputs)"
+            ? "\(line) (uncommitted changes)"
+            : "\(line) (clean build inputs)"
+    }
+
+    /// True when the build was made from a line someone is working on. Such
+    /// a build is a build someone is testing, however its configuration was
+    /// made, and it says so.
+    var isDevelopmentBranch: Bool {
+        branch != "main" && branch != "unknown"
     }
 
     /// True when the build details are shown.
     ///
-    /// The commit, the configuration and the time the build was made are for
-    /// the person building CKonnekt. A release build shows the version
-    /// only, so the people who use the app never see a commit hash.
+    /// The branch, the commit, the configuration and the time the build was
+    /// made are for the person building CKonnekt. A release build made from
+    /// `main` shows the version only, so the people who use the app never
+    /// see a commit hash; a build made from a development branch says which
+    /// line it is, because that is the build someone is testing.
     var showsBuildDetails: Bool {
-        configuration != "release"
+        configuration != "release" || isDevelopmentBranch
     }
 
     /// The build time in words people can read.
